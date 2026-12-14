@@ -1,0 +1,45 @@
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+.dev.vars
+.claude/settings.local.json
+
+# --- Data (never commit; lives in pipeline/data or on R2) ---
+data/
+sample_data/
+out/
+cache/
+*.tif
+*.tiff
+*.vrt
+*.gtx
+*.nc
+*.laz
+*.las
+*.bag
+*.000
+*.pmtiles
+*.mbtiles
+*.gpkg
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.ipynb_checkpoints/
+
+# --- Node ---
+node_modules/
+dist/
+.vite/
+.wrangler/
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

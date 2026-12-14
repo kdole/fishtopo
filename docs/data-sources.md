@@ -1,0 +1,65 @@
+# Data sources
+
+**Status key:** ✅ verified (downloaded; datum + licence confirmed from the file's own metadata) · 🔎 found in a catalogue, not yet downloaded · ⚠️ to verify · ❌ rejected
+**Rule:** nothing is published from a source whose licence isn't ✅.
+
+## Bathymetry — used in Phase 1
+
+### CSMP — USGS DS 781, Offshore of Pacifica ✅ (checked 2026-12-10)
+- **Download:** `https://pubs.usgs.gov/ds/781/OffshorePacifica/data/Bathymetry_OffshorePacifica.zip` (14 MB zip → 194 MB GeoTIFF + overviews). Catalogue: [data_catalog_OffshorePacifica](https://pubs.usgs.gov/ds/781/OffshorePacifica/data_catalog_OffshorePacifica.html); report OFR 2014-1260.
+- **Grid:** float32, 2 m, 8964 × 8961, EPSG:26910 (NAD83 / UTM 10N), nodata −3.4028e38. Map-area bounds −122.65…−122.40, 37.54…37.70.
+- **Vertical:** NAVD88, metres, negative down (processing notes: "projected horizontally from WGS 1984 relative to NAVD 1988 to NAD 1983 relative to NAVD 1988"; no `altdatum` tag). In the Phase 1 box: −45.1 to −2.7 m.
+- **Surveys:** CSMP blocks CC-01, CC-02, CC-03, CC-05 and Entrance to SF Bay; Fugro Pelagos and CSUMB, 2005–2007; tides from kinematic GPS.
+- **Licence:** "USGS-authored or produced data and information are in the public domain. Acknowledge the U.S. Geological Survey and California State University, Monterey Bay, Seafloor Mapping Lab in products derived from these data. Share data products developed using these data with the U.S. Geological Survey." Not for navigation. "Uses of these data should not violate the spatial resolution of the data."
+- **Coverage (Phase 0 plot box, lon −122.545…−122.49, lat 37.565…37.615):** 93 % of the water; missing a thin inshore strip and around the rocks off Pedro Point.
+
+### NOAA BlueTopo ✅ (checked 2026-12-10)
+- **Find tiles:** tile-scheme GeoPackage in `s3://noaa-ocs-nationalbathymetry-pds/BlueTopo/_BlueTopo_Tile_Scheme/` (public, anonymous HTTPS listing; filename is dated and changes, so list the prefix). Columns: `tile, GeoTIFF_Link, RAT_Link, Delivered_Date, Resolution, UTM, GeoTIFF_SHA256_Checksum, RAT_SHA256_Checksum`; geometry EPSG:4326.
+- **Tiles near Pedro Point:** `BH44F5D2` (−122.55…−122.475, 37.575…37.65) covers the whole Phase 1 region; `BH44F5CZ` is just south (37.5…37.575). Delivered 2026-09-15, 4 m, ~6 MB each. West neighbours `BH44D5CZ`, `BH44D5D2`.
+- **Grid:** 3 bands `Elevation`, `Uncertainty`, `Contributor`; float32, NaN nodata; compound CRS NAD83 / UTM 10N + NAVD88 (rasterio `to_epsg()` → None).
+- **Vertical:** NAVD88 (`VERTICALDATUMWKT`; built with VDatum region `CAsanfrb12_8301`, geoid12b). Includes land elevations from lidar (up to ~294 m here): positive = above NAVD88.
+- **Contributor band + RAT** (`.tiff.aux.xml`): per-pixel survey ID with dates, institution, coverage flags. In the Phase 1 tiles: NOAA H04977/H04978/H05345/H05365/H05395 (1929–34 lead-line, many `.interpolated`); **NOAA H12110, H12113 multibeam (2009, 1 m/2 m MLLW natively)**; **USACE NCMP 2014 topobathy lidar DEM**; NOAA 2016 El Niño lidar; chart 18645/18682-derived surfaces; "NBS Generalization".
+- **Licence:** CC0-1.0 (`TIFFTAG_COPYRIGHT`). Not for navigation.
+- **Agreement with CSMP** (4 m grid, overlap with BlueTopo modern surveys only): median CSMP − BlueTopo = −0.08 m, IQR −0.21…+0.02 m, n = 364 k.
+
+### NOAA surveys H12113, H12110 — native BAGs ✅ (checked 2026-12-13; top merge priority, ADR-018)
+- **Download:** `https://data.ngdc.noaa.gov/platforms/ocean/nos/coast/H12001-H14000/<survey>/BAG/` (plain HTTPS listing). Each survey has `<survey>_MB_1m_MLLW_1of2.bag` and `<survey>_MB_2m_MLLW_2of2.bag`; sizes H12113 358 MB + 53 MB, H12110 2.6 MB + 150 MB. Whole files only (HDF5): the pipeline downloads, crops to the region and deletes them (`data/raw/noaa_bag/<grid>.<region>.tif`).
+- **Grid:** float32, 1 m (shallower than ~20–23 m) and 2 m (deeper than ~20 m); NAD83 / UTM 10N; nodata 1e6; band 1 elevation, band 2 uncertainty (~0.3–0.4 m). GDAL warns "cornerPoints not consistent with resolution" on H12110 2 m; the extent looked right.
+- **Vertical:** MLLW, elevation positive up (already our internal convention; no datum shift).
+- **Surveys:** NOAA OCS multibeam, July–August 2009. These are the "modern" contributors inside BlueTopo, which resamples them to 4 m.
+- **Licence:** NOAA hydrographic survey, U.S. Government work, distributed by NCEI without restriction (not yet confirmed in the BAG metadata). Not for navigation.
+- **Coverage (`pedro-point` water):** 1 m 48 %, 2 m 22 %, together 61 %: Linda Mar bay and offshore north of Pedro Point; reaches further onto the Pedro Point reef than CSMP, but not the strip right against the rocks. Nothing south of Pedro Point.
+- **Against CSMP** (overlap, 1 m grid, CSMP shifted to MLLW): median CSMP − NOAA = −0.04 m, IQR −0.20…+0.05 m, n = 8.0 M. Sand-edge and ribbon positions differ between the surveys (sand moved 2006 → 2009).
+- **Detail:** high-pass std on the overlap (Gaussian σ = 1.5 m) is NOAA 1 m 0.023 m, the same NOAA averaged to 2 m 0.024 m, CSMP 0.006 m. CSMP's 2 m grid is smoothed; most of NOAA's extra detail survives at 2 m. In sand and gravel the NOAA grids show patchy bedform texture bounded by sediment edges (real), and CSMP shows survey-line streaks instead. A few isolated spikes (about 450 px deviate > 1 m from a 5 × 5 median); the pipeline's despike removed 221 px in H12113 1 m, none elsewhere.
+
+### CSUMB Seafloor Mapping Lab — Block 03 images (shared by email; checked 2026-12-13)
+- **What:** `CC_Blk03_2m_GeoTiffs.zip` (2008), sent to Krishna by CSUMB because their site is down; kept in `data/raw/csumb/` (gitignored), extracted to `extracted/GeoTiffs/`.
+- **Contents:** rendered images, not depth grids: `_gs` 8-bit grey hillshade, `_10clr` 8-bit RGB colour-shaded relief, each also as `_interp` (gaps filled with a 3 × 3 neighbourhood interpolation, per the `.tif.xml` metadata). 2 m, WGS 84 / UTM 10N, extent 530 302…550 512 E, 4 153 823…4 166 503 N.
+- **Use:** visual reference only (can't be merged). Same survey as CSMP Offshore of Pacifica (CC-03): around Pedro Point the coverage matches the USGS grid, gaps included. Useful to spot where our map loses detail the survey has (ADR-021).
+
+## Vertical datum
+| Station | MLLW − NAVD88 | Source |
+|---|---|---|
+| Pillar Point Harbor 9414131 (37.5025, −122.4822) | +0.013 m | CO-OPS datums API, epoch 1983–2001 ✅ |
+| San Francisco 9414290 (37.8063, −122.4659) | +0.018 m | same ✅ |
+
+API: `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datums.json?units=metric`. Ocean Beach 9414275 and SE Farallon 9414262 have no datums there.
+
+**NOAA VDatum** — regional package "California – San Francisco Bay Vicinity, v3" (`CAsfbay13`), from https://vdatum.noaa.gov/download.php. ⚠️ The site returned 403 "Request Not Allowed" to curl on 2026-12-10, also with an identifying User-Agent: download by hand in a browser when Phase 2 needs it. GTX file names inside region folders changed in VDatum 4.6: check after unzipping. PROJ's CDN has only the geoid grids (`us_noaa_g2018u0.tif`), not tidal grids.
+
+## Land mask ✅ (ADR-011)
+OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpreter`, POST `data=[out:json];way["natural"="coastline"](S,W,N,E);out geom;`), ODbL. For the padded Phase 1 box: 13 ways, 851 nodes; the query took ~1 min on 2026-12-10. Cached in `data/raw/osm/coastline_<region>.json`.
+
+## Base map
+**OpenFreeMap** (ADR-013) — style `https://tiles.openfreemap.org/styles/positron`, OSM data (ODbL), no key. ✅ in the app (one style request timed out on 2026-12-10, fine on retry). Phase 3: Protomaps basemap extract. ⚠️
+
+## Candidates (Phase 2+)
+- **USGS SF Bay DEMs** (Fregoso, Jaffe & Foxgrover 2021, DOI 10.5066/P9TJTS8M): north/central/south bay, 1 m, NAVD88, public domain per catalogue. 🔎
+- **USACE NCMP 2014 California topobathy lidar** (JALBTCX), NOAA Digital Coast: surf zone and beaches. 🔎
+- **Other CSMP map areas** (USGS DS 781 and later CSMP releases): state waters (to 3 nm) along the whole target coast, 2 m; per-map-area zips like Offshore of Pacifica. Rank against NOAA native surveys per ADR-019. 🔎
+- **NOAA survey BAGs beyond H12110/H12113**: discover from BlueTopo's contributor band per tile, fetch from NCEI (same layout as data-sources §NOAA surveys) (ADR-019). 🔎
+- **MBARI Monterey Bay / Monterey Canyon multibeam**: high-resolution, licence and datum to check. 🔎
+- **Open-coast tide-station datums** for the per-pixel MLLW offset (ADR-004 update): North Spit 9418767, Arena Cove 9416841, Point Reyes 9415020, Monterey 9413450 and others along the target coast, from the CO-OPS datums API (above). 🔎
+- **OSM land polygons** (osmdata.openstreetmap.de, split, WGS84), ODbL: land mask at scale (ADR-011 update). 🔎
+- **NOAA ENC (S-57)** — nav aids (Phase 4). Public domain. 🔎
+- **NOAA CO-OPS** tide/current predictions (Phase 5). Public domain. 🔎

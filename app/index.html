@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>FishTopo</title>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div id="panel">
+      <div class="title">FishTopo <span class="nfn">Not for navigation</span></div>
+      <label><input type="checkbox" id="t-relief" checked /> Shaded relief</label>
+      <div class="sub" id="relief-mode">
+        <label><input type="radio" name="mode" value="baked" checked /> pre-rendered</label>
+        <label><input type="radio" name="mode" value="device" /> drawn on device</label>
+      </div>
+      <label><input type="checkbox" id="t-contours" checked /> Contours (10 ft)</label>
+      <div id="legend"></div>
+    </div>
+    <div id="readout" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

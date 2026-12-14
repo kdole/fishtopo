@@ -1,0 +1,23 @@
+# Depth bands (ADR-012). Each line: upper depth in feet below MLLW (band starts at the previous line), R G B.
+# Shallow = deeper blue, fading toward pale blue/white offshore; most steps in 0–100 ft. Last line: everything deeper.
+# depth_ft  R   G   B
+0     72 140 196
+5     84 150 203
+10    97 160 209
+15    110 170 214
+20    122 179 219
+25    134 188 224
+30    146 196 228
+40    158 204 232
+50    169 211 236
+60    180 217 239
+70    190 223 242
+80    199 228 244
+90    207 232 246
+100   214 236 248
+125   220 239 249
+150   225 242 250
+200   230 244 251
+250   234 246 252
+300   238 248 253
+99999 242 250 254

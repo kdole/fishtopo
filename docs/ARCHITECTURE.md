@@ -1,0 +1,75 @@
+# FishTopo — Architecture
+
+_As built for the Phase 1 prototype (2026-12-10)._
+
+## Overview
+
+```
+ sources (data-sources.md) ──▶ pipeline/  (Python + GDAL, run by hand on a local machine)
+                                 fetch → normalize → datum (→ MLLW) → merge → mask
+                                 → derive (hillshade, bands, contours, DEM) → tile → publish
+                                        │
+                                        ▼
+               Cloudflare R2, public at https://data.fishtopo.com (CORS, Range)
+                 tiles/<region>/<build-id>/*.pmtiles     manifest.json
+                                        ▲  HTTP range requests (pmtiles protocol)
+                                        │
+               app/ (Vite + MapLibre GL JS) on Cloudflare Pages → https://fishtopo.com
+               later: same build in Capacitor (iOS/Android), PMTiles stored on-device
+```
+
+The bathymetry pipeline is a **batch build** run when sources or styling change, not a schedule. Later
+recurring jobs (tide predictions, ENC updates) can use GitHub Actions.
+
+## Repo layout
+```
+fishtopo/
+├── CLAUDE.md  README.md
+├── docs/
+├── pipeline/
+│   ├── pyproject.toml          uv-managed
+│   ├── config.yaml             regions, priority, datum stations, render/tile settings
+│   ├── src/fishtopo/
+│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours]`
+│   │   ├── config.py           config + region grid (bbox → snapped grid in the working CRS)
+│   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, land.py (Overpass coastline)
+│   │   ├── build.py            fetch → normalize → datum → merge → mask; BlueTopo clean-up
+│   │   ├── datum.py  merge.py  NAVD88 → MLLW; priority merge with spline seam bands
+│   │   ├── fill.py             harmonic / biharmonic / tension-spline fills (sparse solves)
+│   │   ├── render.py           depth bands, hillshade (gdaldem), Terrarium encoding
+│   │   ├── tiles.py            per-zoom raster pyramids → PMTiles; tile stats
+│   │   └── contours.py         smoothed DEM in ft → gdal_contour → tippecanoe → PMTiles
+│   ├── data/                   gitignored: raw/<source>/, work/<region>/, out/<region>/
+│   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom)
+│   └── tests/
+├── app/                        Vite + TS + MapLibre GL JS 6
+│   ├── src/main.ts             map, layers, panel, tap → depth
+│   ├── src/lib/depth.ts        ramp parsing, Terrarium decode, ft formatting, color-relief expression (+ tests)
+│   ├── scripts/smoke.mjs       headless Chromium check against the dev server (+ screenshots)
+│   └── vite.config.ts          dev middleware serving pipeline/data/out at /data/ with Range
+└── styles/ramps/depth-ft.txt   depth bands, read by the pipeline and the app
+```
+
+## Pipeline (`fishtopo build`)
+1. **Fetch** — NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip; BlueTopo tiles from the newest tile-scheme GeoPackage (SHA-256 checked); OSM coastline for the padded bbox from Overpass. Files already present are skipped.
+2. **Normalize** — each source warped onto the region grid (`work_crs`, 2 m, snapped to whole metres), metres, NaN nodata.
+3. **NOAA BAG surface** (ADR-018) — each grid despiked at native resolution, averaged onto the region grid, blended in config order (1 m before 2 m), small holes filled. **BlueTopo clean-up** (ADR-010, ADR-022) — contributor band + RAT → class per pixel (modern / chart / old); fragments < 200 m² absorbed. Modern pixels (minus 2 px next to low-confidence ones) form the merge layer, seams between modern surveys blurred ±10 m from modern pixels only. Chart/old areas only give a σ 20 m smoothed trend.
+4. **Datum** — per source `vertical_datum`: NAVD88 → MLLW by a station-interpolated constant (ADR-004); MLLW sources (NOAA BAGs) unchanged.
+5. **Merge** — NOAA BAG over CSMP over BlueTopo modern (`priority` in config; NOAA and CSMP edges trimmed 4 m); each layer unchanged up to its edge; within 60 m outside it, the lower surface is shifted by a tension-spline correction that matches the actual difference at the edge (ADR-021, ADR-022; solvers in `fill.py`). Then low-confidence areas are filled: trend + tension-spline correction tied to the merged surface around them (`build.fill_low_confidence`). Writes `dem_mllw_full.tif` (incl. land), `dem_mllw.tif` (water only), `source_class.tif` (1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG; `merge.SOURCE_CLASS`).
+6. **Mask** — land polygon from the coastline ways (land on the left; islands = closed ways) → `land.geojson`, rasterized for the water-only DEM (ADR-011).
+7. **Tiles** — for each zoom, the DEM is warped (average; bilinear past the data's zoom) onto that zoom's whole-tile Web-Mercator grid, rendered, cut into 256 px tiles and written with the `pmtiles` Python writer (ADR-016):
+   - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × `gdaldem hillshade`, one NW light (ADR-017; z-factor grows per zoom out; one extra zoom past the data; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast). WebP q85.
+   - `bathy-dem.pmtiles`: Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
+   - `contours.pmtiles`: σ 4 m smoothed water DEM in feet → `gdal_contour -i 10` → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
+8. **Out** — `data/out/<region>/`: the three PMTiles, `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²). Publishing to R2 is not built yet (ADR-014).
+
+## App
+- MapLibre GL JS 6 + `pmtiles` protocol; OpenFreeMap positron base map (ADR-013). The worker URL is set explicitly (`setWorkerUrl`); Vite's dependency pre-bundling breaks MapLibre 6's default worker path.
+- Layer order, inserted after the base map's `water`: baked relief (raster) **or** device relief (`color-relief` with the same bands + `hillshade` `basic` with the same NW light, from the DEM tiles) → contour lines → outside-region mask (base-map water colour) → our land polygon (base-map background colour) → contour labels → base map land use, roads, labels.
+- Panel: relief on/off, pre-rendered vs drawn on device (ADR-008 comparison), contours, band legend, "Not for navigation".
+- Tap → depth at DEM max zoom from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon.
+- Flat north-up chart (no tilt/rotation); scale bars in nautical miles and feet; geolocate button.
+- Data URL: `?data=<base>` or `VITE_DATA_URL`, default `/data/` (dev middleware). Region name is fixed to `pedro-point` for now.
+
+## Secrets
+R2 access keys in `pipeline/.env` (gitignored), added when publishing starts (ADR-014).

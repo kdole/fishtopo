@@ -1,0 +1,155 @@
+"""`fishtopo build --region <name> [--steps merge relief dem contours]`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import time
+
+import numpy as np
+from rasterio.enums import Resampling
+from shapely.geometry import shape
+
+from . import build, contours, render, tiles
+from .config import REPO_DIR, dirs, load_config, region
+
+STEPS = ("merge", "relief", "dem", "contours")
+log = logging.getLogger("fishtopo")
+
+
+def cmd_build(args):
+    cfg = load_config()
+    reg = region(cfg, args.region)
+    d = dirs(cfg, reg.name)
+    steps = args.steps or STEPS
+    paths = {
+        "dem_full": d["work"] / "dem_mllw_full.tif",
+        "dem": d["work"] / "dem_mllw.tif",
+        "land": d["work"] / "land.geojson",
+    }
+    t0 = time.time()
+    if "merge" in steps:
+        paths.update(build.run(cfg, reg, d["raw"], d["work"]))
+    land = shape(json.loads(paths["land"].read_text())["geometry"])
+    zooms = range(reg.min_zoom, reg.max_zoom + 1)
+    tcfg, dcfg = cfg["tiles"], cfg["derive"]
+    meta = {
+        "name": f"FishTopo {reg.name}",
+        "attribution": "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation.",
+        "vertical_datum": "MLLW",
+    }
+    w, s, e, n = reg.bbox
+    area = (e - w) * 111.32 * np.cos(np.radians((s + n) / 2)) * (n - s) * 110.57
+
+    if "relief" in steps:
+        ramp = render.load_ramp(REPO_DIR / "styles/ramps/depth-ft.txt")
+        hs = dcfg["hillshade"]
+
+        def relief(z, tr, shp, px):
+            # Hillshade from the full DEM (land included) so the coast edge isn't a false cliff.
+            # Past the data's zoom, interpolate (averaging would give blocky 2 m steps).
+            rs = Resampling.average if z <= reg.max_zoom else Resampling.bilinear
+            zf = np.minimum(
+                tiles.warp_to(paths["dem_full"], tr, shp, rs), hs["land_cap_m"]
+            )
+            zw = tiles.warp_to(paths["dem"], tr, shp, rs)
+            zfac = hs["z_factor"] * hs["z_factor_per_zoom_out"] ** max(
+                reg.max_zoom - z, 0
+            )
+            rgb = render.relief_rgb(zf, px, ramp, hs, zfac, dcfg["band_gradient"])
+            a = tiles.water_alpha(land, tr, shp)
+            a[np.isnan(zw) & np.isnan(zf)] = 0
+            return np.dstack([rgb, a])
+
+        out = d["out"] / "bathy-relief.pmtiles"
+        st = tiles.write_pyramid(
+            out,
+            reg.bbox,
+            range(reg.min_zoom, reg.relief_max_zoom + 1),
+            tcfg["tile_size"],
+            relief,
+            tcfg["relief_format"],
+            tcfg["relief_quality"],
+            {**meta, "layer": "relief"},
+            tcfg["relief_webp_method"],
+        )
+        tiles.write_stats(d["out"] / "bathy-relief.stats.json", st, area)
+
+    if "dem" in steps:
+        q = tcfg["dem_quantum_m"]
+        cap = dcfg["hillshade"]["land_cap_m"]
+
+        def dem(z, tr, shp, px):
+            # Land capped (the app draws land on top; avoids cliff noise), rounded to q (compression).
+            zz = np.minimum(tiles.warp_to(paths["dem_full"], tr, shp), cap)
+            return render.terrarium(np.round(zz / q) * q)
+
+        out = d["out"] / "bathy-dem.pmtiles"
+        st = tiles.write_pyramid(
+            out,
+            reg.bbox,
+            zooms,
+            tcfg["tile_size"],
+            dem,
+            "png",
+            0,
+            {**meta, "layer": "dem", "encoding": "terrarium"},
+        )
+        tiles.write_stats(d["out"] / "bathy-dem.stats.json", st, area)
+
+    if "contours" in steps:
+        contours.build(
+            paths["dem"],
+            d["work"],
+            d["out"] / "contours.pmtiles",
+            dcfg["contours"],
+            reg.min_zoom,
+            reg.max_zoom,
+        )
+
+    # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
+    (d["out"] / "land.geojson").write_text(paths["land"].read_text())
+    (d["out"] / "manifest.json").write_text(
+        json.dumps(
+            {
+                "region": reg.name,
+                "bbox": reg.bbox,
+                "min_zoom": reg.min_zoom,
+                "max_zoom": reg.max_zoom,
+                "relief_max_zoom": reg.relief_max_zoom,
+                "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "layers": {
+                    **{
+                        k: f"{k}.pmtiles"
+                        for k in ("bathy-relief", "bathy-dem", "contours")
+                    },
+                    "land": "land.geojson",
+                },
+                "dem": {
+                    "encoding": "terrarium",
+                    "format": tcfg["dem_format"],
+                    "max_zoom": reg.max_zoom,
+                },
+                "attribution": meta["attribution"],
+            },
+            indent=1,
+        )
+    )
+    log.info("done in %.1f s → %s", time.time() - t0, d["out"])
+
+
+def main():
+    p = argparse.ArgumentParser(prog="fishtopo")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build", help="build a region's tilesets")
+    b.add_argument("--region", required=True)
+    b.add_argument("--steps", nargs="+", choices=STEPS)
+    b.set_defaults(func=cmd_build)
+    args = p.parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    args.func(args)

@@ -1,0 +1,84 @@
+# FishTopo pipeline configuration. Docs refer here for numbers; don't repeat them there.
+
+work_crs: "EPSG:26910"      # NAD83 / UTM 10N, native CRS of CSMP and BlueTopo (ADR-006)
+data_dir: data              # raw/, work/<region>/, out/<region>/ (gitignored)
+
+regions:
+  pedro-point:              # Phase 1 (ADR-009): Pedro Point reefs → Mori Point, inshore to the beaches
+    bbox: [-122.540, 37.580, -122.488, 37.622]   # lon/lat W S E N
+    resolution_m: 2.0
+    min_zoom: 10
+    max_zoom: 16            # 2 m data ≈ z16 at this latitude; the app overzooms beyond
+    relief_max_zoom: 17     # one zoom past the data: crisper shading on 2–3× phone screens (ADR-017)
+    sources: [noaa_bag, csmp_pacifica, bluetopo]
+
+# Merge priority, high → low (ADR-018). BlueTopo's modern surveys are one layer; its low-confidence areas are filled after the merge (ADR-022).
+priority:
+  - {source: noaa_bag, erode_edge_m: 4}        # NOAA 2009 multibeam: newest and sharpest where it exists
+  - {source: csmp_pacifica, erode_edge_m: 4}   # trim noisy edge-of-survey pixels
+  - {source: bluetopo}
+feather_m: 60
+fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
+min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them
+
+sources:
+  noaa_bag:
+    base_url: https://data.ngdc.noaa.gov/platforms/ocean/nos/coast/H12001-H14000
+    grids:                          # high → low priority within the source; 1 m (shallow) before 2 m (deep)
+      - H12113_MB_1m_MLLW_1of2
+      - H12110_MB_1m_MLLW_1of2
+      - H12113_MB_2m_MLLW_2of2
+      - H12110_MB_2m_MLLW_2of2
+    crs: "EPSG:26910"
+    crop_pad_m: 200                 # crop margin past the region grid
+    internal_feather_m: 10          # blend between the grids (same surveys: small steps only)
+    despike: {min_m: 0.3, k: 6, size: 5}   # at native resolution; see noaa_bag.despike
+    max_hole_px: 25                 # holes left by despiking / gaps in the grids, on the region grid
+    vertical_datum: MLLW
+  csmp_pacifica:
+    url: https://pubs.usgs.gov/ds/781/OffshorePacifica/data/Bathymetry_OffshorePacifica.zip
+    tif: Bathymetry_OffshorePacifica/Bathymetry_OffshorePacifica.tif
+    vertical_datum: NAVD88
+  bluetopo:
+    bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com
+    scheme_prefix: BlueTopo/_BlueTopo_Tile_Scheme/
+    modern_min_year: 1990           # older surveys, *.interpolated and chart-derived = low confidence
+    low_confidence_sigma_m: 20      # smoothing there (TIN facets, sparse soundings)
+    seam_blend_m: 10                # blur across seams between contributing surveys
+    vertical_datum: NAVD88
+
+# NAVD88 → MLLW (ADR-004, Phase 1 method): MLLW − NAVD88 at tide stations, interpolated by latitude.
+datum:
+  method: station_offset
+  stations:
+    - {id: "9414131", name: Pillar Point Harbor, lat: 37.5025, mllw_minus_navd88_m: 0.013}
+    - {id: "9414290", name: San Francisco, lat: 37.8063, mllw_minus_navd88_m: 0.018}
+
+land:
+  overpass_url: https://overpass-api.de/api/interpreter
+  pad_deg: 0.03             # coastline query extends this far past the bbox
+
+derive:
+  hillshade:                # single light from the NW (ADR-017); multidirectional: true for the old look
+    multidirectional: false
+    azimuth: 315
+    altitude: 35
+    z_factor: 5.0           # at max_zoom and above
+    z_factor_per_zoom_out: 1.3    # multiply per zoom level below max_zoom (low zooms flatten otherwise; more brings out survey-line streaks)
+    strength: 1.0           # 0 = colour only, 1 = full hillshade multiply
+    land_cap_m: 2.0         # land elevations clamped to this (m MLLW) so cliffs don't shade the water
+  band_gradient: 0.12       # lightening across each depth band (fine variation inside a band)
+  contours:
+    interval_ft: 10
+    major_ft: 50
+    index_ft: 100
+    smooth_sigma_m: 4
+    min_zoom: {index: 11, major: 13, minor: 14}
+
+tiles:
+  tile_size: 256
+  relief_format: webp
+  relief_quality: 85
+  relief_webp_method: 4       # encoder effort; 6 is 13× slower for 2 % smaller tiles, same quality
+  dem_format: webp-lossless   # Terrarium RGB; must stay lossless
+  dem_quantum_m: 0.03125      # depth rounding before encoding (survey accuracy is decimetres)

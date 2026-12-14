@@ -1,0 +1,57 @@
+# FishTopo
+
+Offline-capable boating/kayak map for the California coast from Cape Mendocino to Point Sur, including SF Bay (ADR-020). Killer feature: high-resolution
+shaded-relief bathymetry for fishing. Later: nav aids (NOAA S-57 ENC), tides/currents,
+waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. Single developer (Krishna), personal use.
+
+## Start / end of every session
+- Read `docs/PROGRESS.md` first. Update it before ending (done / in progress / next / open questions).
+- Any non-trivial choice (library, format, data product, datum, infra) → add an entry to `docs/DECISIONS.md`.
+- If a decision causes problems, say so and propose superseding it; Krishna wants decisions re-opened rather than worked around.
+
+## Where things live (each fact in one place; elsewhere, link to it)
+| Doc | Holds |
+|---|---|
+| `docs/PLAN.md` | goals, phases as checklists, risks |
+| `docs/ARCHITECTURE.md` | how the system works (as built): pipeline steps, file layouts, app structure |
+| `docs/DECISIONS.md` | why: one ADR per choice; supersede, never rewrite |
+| `docs/data-sources.md` | facts about each source: URLs, resolution, CRS, vertical datum, **licence**, coverage, quirks |
+| `docs/PROGRESS.md` | status log, next steps, **open questions**, setup checklist, credential expiry |
+| `pipeline/config.yaml` | region bboxes, source priority, zooms, contour intervals (the docs don't repeat the numbers) |
+
+## Layout
+- `pipeline/` — Python + GDAL batch build: fetch → normalize → MLLW → merge → mask → derive → tile → publish
+- `app/` — Vite + TypeScript + MapLibre GL JS (PMTiles over HTTP range requests); later Capacitor for iOS/Android
+- `styles/` — MapLibre style and depth color ramps, shared by pipeline and app
+- `docs/` — see table above
+
+## Commands
+- Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
+- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours]` (from scratch ~40 s once downloads are cached; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/`)
+- Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
+- Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
+- App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --device --zoom 16 --center=-122.5175,37.5975]`
+- Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
+
+## Gotchas
+- Use absolute paths in Bash (`/Users/krishna/Documents/code/fishtopo/...`); the working directory persists between calls.
+- Run shell loops that rely on word splitting with `bash -c`; the default shell is zsh.
+- `vdatum.noaa.gov` refuses automated downloads (403); grids must be fetched by Krishna in a browser. Don't try to get around it.
+- BlueTopo GeoTIFFs carry a compound CRS (NAD83 / UTM 10N + NAVD88): rasterio's `crs.to_epsg()` returns None; use the WKT.
+- MapLibre GL JS 6: no default export (use named imports), and the worker URL must be set (`setWorkerUrl(workerUrl)` with `?url` import) or Vite breaks it.
+- `color-relief` takes only an `interpolate` expression; bands are paired stops 1 mm apart (`app/src/lib/depth.ts`).
+- Installing GDAL via Homebrew upgraded `simdjson` and broke Homebrew `node` (dyld error) on 2026-12-10; `brew upgrade node` fixed it (now Node 26). If `node` fails with a missing dylib after a `brew install`, upgrade node.
+- The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out.
+- Overpass can take ~1 min; the coastline is cached per region in `data/raw/osm/`.
+- Local disk is ~90 % full: download only what intersects the bbox; clean `pipeline/data/work/` between builds.
+- Never print secret values; only check whether they're set.
+
+## Conventions
+- Python 3.12, `uv`, `ruff` (lint+format), `pytest`. rasterio / numpy / scipy; GDAL CLI tools (`gdaldem`, `gdal_contour`) via `subprocess` where they're the best tool.
+- TypeScript strict, `npm`, no UI framework unless a decision says otherwise.
+- Internal units: metres, **elevation positive up relative to MLLW** (depth negative). Feet only in the UI and contour labels.
+- Never hard-code bboxes or source priorities: read `pipeline/config.yaml`.
+- Never commit downloaded data, rasters, tiles, or credentials.
+- Pipeline steps are idempotent and skip work whose inputs haven't changed.
+- Test numerical code (datum shift, merge/feathering, contour levels) on small synthetic grids.
+- The app and every published tileset say "Not for navigation".
