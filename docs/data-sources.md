@@ -13,8 +13,17 @@
 - **Licence:** "USGS-authored or produced data and information are in the public domain. Acknowledge the U.S. Geological Survey and California State University, Monterey Bay, Seafloor Mapping Lab in products derived from these data. Share data products developed using these data with the U.S. Geological Survey." Not for navigation. "Uses of these data should not violate the spatial resolution of the data."
 - **Coverage (Phase 0 plot box, lon −122.545…−122.49, lat 37.565…37.615):** 93 % of the water; missing a thin inshore strip and around the rocks off Pedro Point.
 
+### CSMP — USGS DS 781, Offshore of Half Moon Bay ✅ (checked 2026-12-13; region `pacifica-hmb`, ADR-023)
+- **Download:** `https://pubs.usgs.gov/ds/781/OffshoreHalfMoonBay/data/Bathymetry_OffshoreHalfMoonBay.zip` (117 MB zip). Catalogue: [data_catalog_OffshoreHalfMoonBay](https://pubs.usgs.gov/ds/781/OffshoreHalfMoonBay/data_catalog_OffshoreHalfMoonBay.html); report OFR 2014-1214.
+- **Grid:** float32, 2 m, 8971 × 8981, EPSG:26910, nodata −3.4028e38. Bounds −122.598…−122.394, 37.385…37.548 (overlaps the Pacifica block's southern edge).
+- **Vertical:** NAVD88, metres, negative down (same processing as Pacifica).
+- **Surveys:** CSMP blocks CC-03, CC-05, CC-06, CC-07; Fugro Pelagos and CSUMB, 2006–2007, Reson 7125 / 8101; KGPS tides. Vertical accuracy "no less than 20 cm".
+- **Coverage:** "from about the 10-m isobath" to past 3 nm: **no data in water shallower than ~10 m (33 ft)**, so inside Half Moon Bay and along the beaches only BlueTopo (mostly 1929–34 lead-line, interpolated) is left.
+- **Licence:** same as Pacifica: public domain; acknowledge USGS and CSUMB; share derived products with USGS; not for navigation; don't violate the spatial resolution.
+
 ### NOAA BlueTopo ✅ (checked 2026-12-10)
 - **Find tiles:** tile-scheme GeoPackage in `s3://noaa-ocs-nationalbathymetry-pds/BlueTopo/_BlueTopo_Tile_Scheme/` (public, anonymous HTTPS listing; filename is dated and changes, so list the prefix). Columns: `tile, GeoTIFF_Link, RAT_Link, Delivered_Date, Resolution, UTM, GeoTIFF_SHA256_Checksum, RAT_SHA256_Checksum`; geometry EPSG:4326.
+- **South of Pedro Point** (tiles `BH44F5CX`, `BH44G5CX`, `BH44F5CZ`, checked 2026-12-13 for `pacifica-hmb`): no modern multibeam. Water is 93–99 % 1929–34 lead-line surveys (H04977/H04978/H05345/H05365/H05395, interpolated), plus slivers of 2014 USACE and 2016 El Niño lidar at the shore. No native NOAA survey to add there (ADR-019 check).
 - **Tiles near Pedro Point:** `BH44F5D2` (−122.55…−122.475, 37.575…37.65) covers the whole Phase 1 region; `BH44F5CZ` is just south (37.5…37.575). Delivered 2026-09-15, 4 m, ~6 MB each. West neighbours `BH44D5CZ`, `BH44D5D2`.
 - **Grid:** 3 bands `Elevation`, `Uncertainty`, `Contributor`; float32, NaN nodata; compound CRS NAD83 / UTM 10N + NAVD88 (rasterio `to_epsg()` → None).
 - **Vertical:** NAVD88 (`VERTICALDATUMWKT`; built with VDatum region `CAsanfrb12_8301`, geoid12b). Includes land elevations from lidar (up to ~294 m here): positive = above NAVD88.

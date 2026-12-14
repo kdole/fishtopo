@@ -56,18 +56,21 @@ def _warp(path: Path, band: int, reg: Region, resampling: Resampling) -> np.ndar
     return a
 
 
-def noaa_bag_surface(cfg: dict, reg: Region, paths: list[Path]) -> np.ndarray:
+def noaa_bag_surface(
+    cfg: dict, reg: Region, paths: list[Path]
+) -> tuple[np.ndarray, np.ndarray]:
     """NOAA survey grids → one MLLW surface on the region grid (ADR-018): despike each grid at its
     native resolution, average it down to the region grid, blend the grids by config order, fill
-    small holes."""
+    small holes. Also returns each pixel's native cell size (m; of the dominant grid, NaN = none)."""
     from rasterio.warp import reproject
 
     s = cfg["sources"]["noaa_bag"]
-    layers = []
+    layers, cells = [], [np.nan]
     for p in paths:
         with rasterio.open(p) as src:
             z = src.read(1).astype("float64")
             t, crs, res = src.transform, src.crs, src.res[0]
+        cells.append(res)
         z, n = noaa_bag.despike(z, **s["despike"])
         log.info("%s: %d spikes removed", p.stem, n)
         dst = np.full(reg.shape, np.nan)
@@ -85,9 +88,12 @@ def noaa_bag_surface(cfg: dict, reg: Region, paths: list[Path]) -> np.ndarray:
         )
         layers.append(dst)
     if not layers:
-        return np.full(reg.shape, np.nan)
-    z, _ = merge.feather_merge(layers, s["internal_feather_m"] / reg.res)
-    return noaa_bag.fill_small_holes(z, s["max_hole_px"])
+        return np.full(reg.shape, np.nan), np.full(reg.shape, np.nan)
+    z, idx = merge.feather_merge(layers, s["internal_feather_m"] / reg.res)
+    z = noaa_bag.fill_small_holes(z, s["max_hole_px"])
+    cell = np.asarray(cells)[idx]
+    cell[np.isnan(cell) & ~np.isnan(z)] = max(cells[1:])  # filled holes: coarsest grid
+    return z, cell
 
 
 def smooth_masked(z: np.ndarray, sigma_px: float) -> np.ndarray:
@@ -224,21 +230,32 @@ def erode_edges(z: np.ndarray, px: int) -> np.ndarray:
     return np.where(keep, z, np.nan)
 
 
-def normalize(cfg: dict, reg: Region, fetched: dict) -> dict[tuple, np.ndarray]:
+def _res(path: Path) -> float:
+    with rasterio.open(path) as d:
+        return float(d.res[0])
+
+
+def normalize(
+    cfg: dict, reg: Region, fetched: dict
+) -> tuple[dict[tuple, np.ndarray], dict[str, float | np.ndarray]]:
     """One elevation array on the region grid per priority layer (source, class), in the source's own
-    vertical datum (`sources.<name>.vertical_datum`); `run` shifts them to MLLW."""
+    vertical datum (`sources.<name>.vertical_datum`); `run` shifts them to MLLW. Also each source's
+    native cell size in m (a number, or per pixel for NOAA's mixed 1 m / 2 m grids)."""
     layers: dict[tuple, np.ndarray] = {}
+    cells: dict[str, float | np.ndarray] = {}
     for name, paths in fetched.items():
         if name.startswith("csmp"):
             layers[(name, None, 0, 0)] = _warp(paths[0], 1, reg, Resampling.bilinear)
+            cells[name] = _res(paths[0])
         elif name == "bluetopo":
             z, trend, cls = bluetopo_surface(cfg, reg, paths)
             layers[(name, None, 0, 0)] = z
             layers[("bluetopo_trend", None, 0, 0)] = trend
             layers[("bluetopo_class", None, 0, 0)] = cls
+            cells[name] = _res(paths[0])
         elif name == "noaa_bag":
-            layers[(name, None, 0, 0)] = noaa_bag_surface(cfg, reg, paths)
-    return layers
+            layers[(name, None, 0, 0)], cells[name] = noaa_bag_surface(cfg, reg, paths)
+    return layers, cells
 
 
 def land_mask(cfg: dict, reg: Region, coastline: Path):
@@ -277,14 +294,16 @@ def write_tif(path: Path, reg: Region, arr: np.ndarray, dtype="float32", nodata=
 
 def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
     fetched = fetch(cfg, reg, raw)
-    layers = normalize(cfg, reg, fetched)
+    layers, cells = normalize(cfg, reg, fetched)
 
     lat_c = (reg.bbox[1] + reg.bbox[3]) / 2
     off = datum.mllw_offset(cfg["datum"], lat_c)
     log.info("datum: MLLW − NAVD88 = %+.3f m at lat %.3f", off, lat_c)
 
+    # Priority entries for this region's sources only (layer indices from feather_merge follow this list).
+    prio = [p for p in cfg["priority"] if p["source"] in reg.sources]
     ordered = []
-    for p in cfg["priority"]:
+    for p in prio:
         z = layers[(p["source"], None, 0, 0)]
         if p.get("erode_edge_m"):
             z = erode_edges(z, round(p["erode_edge_m"] / reg.res))
@@ -309,7 +328,7 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
         "uint8"
     )
     cls = np.zeros(reg.shape, dtype="uint8")
-    for i, p in enumerate(cfg["priority"], start=1):
+    for i, p in enumerate(prio, start=1):
         here = layer_idx == i
         if p["source"] == "bluetopo":
             cls[here] = bt_cls[here]
@@ -317,6 +336,15 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
             cls[here] = merge.source_class(p["source"])
     if trend is not None:
         cls[filled] = bt_cls[filled]
+    # Native cell size per pixel (ADR-025), never finer than the region grid: where the relief gets a z18 overlay.
+    cell = np.full(reg.shape, np.nan)
+    for i, p in enumerate(prio, start=1):
+        here = layer_idx == i
+        c = cells[p["source"]]
+        cell[here] = c[here] if isinstance(c, np.ndarray) else c
+    if trend is not None:
+        cell[filled] = cells["bluetopo"]
+    cell = np.maximum(cell, reg.res)
 
     poly, is_land = land_mask(cfg, reg, fetched["coastline"])
     water = ~is_land
@@ -327,6 +355,7 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
         / "dem_mllw_full.tif",  # incl. land elevations (for hillshade context, DEM tiles)
         "dem": work / "dem_mllw.tif",  # water only
         "class": work / "source_class.tif",
+        "cell": work / "cell_m.tif",  # native cell size, water only
         "land": work / "land.geojson",
     }
     write_tif(out["dem_full"], reg, z)
@@ -338,6 +367,7 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
         dtype="uint8",
         nodata=0,
     )
+    write_tif(out["cell"], reg, np.where(water, cell, np.nan))
     import json
 
     from shapely.geometry import mapping

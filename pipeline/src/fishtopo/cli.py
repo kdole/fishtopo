@@ -27,6 +27,7 @@ def cmd_build(args):
         "dem_full": d["work"] / "dem_mllw_full.tif",
         "dem": d["work"] / "dem_mllw.tif",
         "land": d["work"] / "land.geojson",
+        "cell": d["work"] / "cell_m.tif",
     }
     t0 = time.time()
     if "merge" in steps:
@@ -76,6 +77,36 @@ def cmd_build(args):
         )
         tiles.write_stats(d["out"] / "bathy-relief.stats.json", st, area)
 
+        # One more zoom only where the data has ≤ 1 m cells, as an overlay file (ADR-025).
+        hd = tcfg["relief_hd"]
+        out_hd = d["out"] / "bathy-relief-hd.pmtiles"
+        if not paths["cell"].exists():
+            log.warning("no %s: run the merge step for relief-hd", paths["cell"].name)
+            frac = {}
+        else:
+            frac = tiles.tile_fractions(
+                paths["cell"], reg.bbox, hd["zoom"], lambda c: c <= hd["max_cell_m"]
+            )
+        pick = {k for k, f in frac.items() if f >= hd["min_fraction"]}
+        if pick and hd["zoom"] > reg.relief_max_zoom:
+            st = tiles.write_pyramid(
+                out_hd,
+                reg.bbox,
+                range(hd["zoom"], hd["zoom"] + 1),
+                tcfg["tile_size"],
+                relief,
+                tcfg["relief_format"],
+                tcfg["relief_quality"],
+                {**meta, "layer": "relief-hd"},
+                tcfg["relief_webp_method"],
+                want=lambda z, x, y: (x, y) in pick,
+            )
+            tiles.write_stats(d["out"] / "bathy-relief-hd.stats.json", st, area)
+        else:
+            log.info("no relief-hd tiles: no data with cells ≤ %s m", hd["max_cell_m"])
+            out_hd.unlink(missing_ok=True)
+            (d["out"] / "bathy-relief-hd.stats.json").unlink(missing_ok=True)
+
     if "dem" in steps:
         q = tcfg["dem_quantum_m"]
         cap = dcfg["hillshade"]["land_cap_m"]
@@ -122,7 +153,13 @@ def cmd_build(args):
                 "layers": {
                     **{
                         k: f"{k}.pmtiles"
-                        for k in ("bathy-relief", "bathy-dem", "contours")
+                        for k in (
+                            "bathy-relief",
+                            "bathy-relief-hd",
+                            "bathy-dem",
+                            "contours",
+                        )
+                        if (d["out"] / f"{k}.pmtiles").exists()
                     },
                     "land": "land.geojson",
                 },

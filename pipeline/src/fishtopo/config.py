@@ -51,11 +51,13 @@ def region(cfg: dict, name: str) -> Region:
         [np.full(50, s), np.linspace(s, n, 50), np.full(50, n), np.linspace(n, s, 50)]
     )
     xs, ys = t.transform(lons, lats)
-    # Snap outward to whole pixels on a grid aligned to multiples of res.
-    left = np.floor(xs.min() / res) * res
-    right = np.ceil(xs.max() / res) * res
-    bottom = np.floor(ys.min() / res) * res
-    top = np.ceil(ys.max() / res) * res
+    # Snap outward to whole pixels on a grid with edges at off + k·res, so a source on the same grid is
+    # copied cell for cell (a half-cell offset would average 2×2 cells: ADR-024).
+    off = float(r.get("grid_offset_m", 0.0))
+    left = np.floor((xs.min() - off) / res) * res + off
+    right = np.ceil((xs.max() - off) / res) * res + off
+    bottom = np.floor((ys.min() - off) / res) * res + off
+    top = np.ceil((ys.max() - off) / res) * res + off
     return Region(
         name=name,
         bbox=(w, s, e, n),

@@ -27,7 +27,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 
 ## Commands
 - Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
-- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours]` (from scratch ~40 s once downloads are cached; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/`)
+- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours]` (from scratch ~2 min once downloads are cached, since pedro-point is on a 1 m grid; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/`)
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --device --zoom 16 --center=-122.5175,37.5975]`

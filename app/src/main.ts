@@ -16,7 +16,8 @@ import { colorReliefExpression, decodeTerrarium, formatDepth, parseRamp } from "
 import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
-const REGION = "pedro-point";
+/** Region (pipeline/config.yaml): `?region=<name>` overrides; pedro-point is the small test region. */
+const REGION = new URLSearchParams(location.search).get("region") ?? "pacifica-hmb";
 
 interface Manifest {
   region: string;
@@ -41,7 +42,12 @@ addProtocol("pmtiles", protocol.tile);
 
 async function main() {
   const base = dataBase();
-  const manifest = (await (await fetch(base + "manifest.json")).json()) as Manifest;
+  const res = await fetch(base + "manifest.json");
+  // A missing region gets the dev server's index.html (200, text/html), not a 404.
+  if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
+    throw new Error(`Region "${REGION}" has no tiles at ${base}: build it with \`fishtopo build --region ${REGION}\`, or pick another with ?region=`);
+  }
+  const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];
   const dem = new PMTiles(url("bathy-dem"));
   protocol.add(dem);
@@ -89,6 +95,16 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
     url: `pmtiles://${url("bathy-relief")}`,
     tileSize: 256,
   });
+  // z18 relief only where the data has 1 m cells (ADR-025): a separate file drawn over the z17 relief, which
+  // shows through where it has no tile (a missing tile in one source would draw as a hole instead).
+  const hd = "bathy-relief-hd" in m.layers;
+  if (hd) {
+    map.addSource("relief-hd", {
+      type: "raster",
+      url: `pmtiles://${url("bathy-relief-hd")}`,
+      tileSize: 256,
+    });
+  }
   map.addSource("dem", {
     type: "raster-dem",
     url: `pmtiles://${url("bathy-dem")}`,
@@ -117,6 +133,16 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
 
   const add: LayerSpecification[] = [
     { id: "relief-baked", type: "raster", source: "relief", paint: { "raster-resampling": "linear" } },
+    ...(hd
+      ? [
+          {
+            id: "relief-baked-hd",
+            type: "raster",
+            source: "relief-hd",
+            paint: { "raster-resampling": "linear" },
+          } as LayerSpecification,
+        ]
+      : []),
     {
       id: "relief-device-color",
       type: "color-relief",
@@ -130,13 +156,13 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
       source: "dem",
       layout: { visibility: "none" },
       paint: {
-        // Same single NW light as the pre-rendered relief (ADR-017).
+        // Same single light as the pre-rendered relief (NE, ADR-023).
         "hillshade-method": "basic",
-        "hillshade-illumination-direction": 315,
+        "hillshade-illumination-direction": 45,
         "hillshade-illumination-altitude": 35,
         "hillshade-illumination-anchor": "map",
         "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.85],
-        "hillshade-shadow-color": "rgba(10,30,60,0.85)",
+        "hillshade-shadow-color": "rgba(20,20,25,0.85)", // neutral: the bands carry the hue (ADR-023)
         "hillshade-highlight-color": "rgba(255,255,255,0.5)",
       } as never,
     },
@@ -147,7 +173,7 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
       source: "contours",
       "source-layer": "contours",
       paint: {
-        "line-color": "rgba(30,60,100,0.55)",
+        "line-color": "rgba(35,35,45,0.55)",
         "line-width": ["match", ["get", "kind"], "index", 1.4, "major", 1.1, 0.6],
       },
     },
@@ -167,14 +193,14 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
         "text-font": ["Noto Sans Regular"],
         "symbol-spacing": 300,
       },
-      paint: { "text-color": "#1e3c64", "text-halo-color": "rgba(255,255,255,0.85)", "text-halo-width": 1.5 },
+      paint: { "text-color": "#23232d", "text-halo-color": "rgba(255,255,255,0.85)", "text-halo-width": 1.5 },
     },
   ];
   for (const l of add) map.addLayer(l, before);
 }
 
 function setVis(map: MlMap, ids: string[], on: boolean) {
-  for (const id of ids) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+  for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
 
 function wirePanel(map: MlMap) {
@@ -183,7 +209,7 @@ function wirePanel(map: MlMap) {
   const modeInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
   const apply = () => {
     const mode = modeInputs.find((i) => i.checked)?.value ?? "baked";
-    setVis(map, ["relief-baked"], relief.checked && mode === "baked");
+    setVis(map, ["relief-baked", "relief-baked-hd"], relief.checked && mode === "baked");
     setVis(map, ["relief-device-color", "relief-device-shade"], relief.checked && mode === "device");
     setVis(map, ["contours-line", "contours-label"], contours.checked);
   };
@@ -228,4 +254,10 @@ async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
   out.hidden = false;
 }
 
-void main();
+main().catch((err: unknown) => {
+  const div = document.createElement("div");
+  div.style.cssText = "position:fixed;inset:auto 1rem 1rem 1rem;padding:.75rem;background:#fff;border:1px solid #c33;font:14px system-ui;z-index:10";
+  div.textContent = String(err instanceof Error ? err.message : err);
+  document.body.append(div);
+  throw err;
+});

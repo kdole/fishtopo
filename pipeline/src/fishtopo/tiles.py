@@ -111,23 +111,42 @@ def write_pyramid(
     quality: int,
     metadata: dict,
     method: int = 6,
+    block_tiles: int = 8,
+    margin_px: int = 8,
+    want: Callable[[int, int, int], bool] | None = None,
 ) -> dict:
-    """render(z, transform, shape, pixel_m) → (H,W,3|4) uint8 for the zoom's whole-tile grid."""
+    """render(z, transform, shape, pixel_m) → (H,W,3|4) uint8 for a grid of whole tiles. Each zoom is
+    rendered in blocks of `block_tiles`² tiles (memory stays flat as regions grow, ADR-020), each with a
+    `margin_px` border that is cut off again, so neighbourhood operations (hillshade) have no seams.
+    `want(z, x, y)`, if given, picks the tiles to write; blocks with none are not rendered."""
     tiles = {}
     stats = {}
     for z in zooms:
-        tr, shape, (x0, y0, nx, ny), px = zoom_grid(bbox, z, size)
-        img = render(z, tr, shape, px)
+        tr, _, (x0, y0, nx, ny), px = zoom_grid(bbox, z, size)
         n = nbytes = 0
-        for j in range(ny):
-            for i in range(nx):
-                t = img[j * size : (j + 1) * size, i * size : (i + 1) * size]
-                if t.shape[2] == 4 and not t[..., 3].any():
-                    continue  # all transparent
-                data = encode(t, fmt, quality, method)
-                tiles[zxy_to_tileid(z, x0 + i, y0 + j)] = data
-                n += 1
-                nbytes += len(data)
+        m = margin_px
+        for bj in range(0, ny, block_tiles):
+            for bi in range(0, nx, block_tiles):
+                bnx, bny = min(block_tiles, nx - bi), min(block_tiles, ny - bj)
+                keep = {
+                    (i, j)
+                    for j in range(bny)
+                    for i in range(bnx)
+                    if want is None or want(z, x0 + bi + i, y0 + bj + j)
+                }
+                if not keep:
+                    continue
+                btr = tr * Affine.translation(bi * size - m, bj * size - m)
+                img = render(z, btr, (bny * size + 2 * m, bnx * size + 2 * m), px)
+                img = img[m : m + bny * size, m : m + bnx * size]
+                for i, j in sorted(keep):
+                    t = img[j * size : (j + 1) * size, i * size : (i + 1) * size]
+                    if t.shape[2] == 4 and not t[..., 3].any():
+                        continue  # all transparent
+                    data = encode(t, fmt, quality, method)
+                    tiles[zxy_to_tileid(z, x0 + bi + i, y0 + bj + j)] = data
+                    n += 1
+                    nbytes += len(data)
         stats[z] = (n, nbytes)
         log.info("%s z%d: %d tiles, %.1f KB", out.name, z, n, nbytes / 1024)
     w, s, e, nn = bbox
@@ -150,6 +169,24 @@ def write_pyramid(
             metadata,
         )
     return stats
+
+
+def tile_fractions(
+    path: Path,
+    bbox,
+    z: int,
+    test: Callable[[np.ndarray], np.ndarray],
+    samples: int = 16,
+) -> dict[tuple[int, int], float]:
+    """{(x, y): share of the tile where `test(values)` holds} for the zoom-z tiles over bbox, from a
+    `samples`² nearest-neighbour sample of the raster per tile (NaN counts as false)."""
+    tr, shape, (x0, y0, nx, ny), _ = zoom_grid(bbox, z, samples)
+    v = warp_to(path, tr, shape, Resampling.nearest)
+    hit = np.zeros(v.shape, bool)
+    ok = ~np.isnan(v)
+    hit[ok] = test(v[ok])
+    f = hit.reshape(ny, samples, nx, samples).mean(axis=(1, 3))
+    return {(x0 + i, y0 + j): float(f[j, i]) for j in range(ny) for i in range(nx)}
 
 
 def write_stats(path: Path, stats: dict, area_km2: float):
