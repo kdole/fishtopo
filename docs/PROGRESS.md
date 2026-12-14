@@ -50,4 +50,4 @@ _Last updated: 2026-12-13 (ADR-022 accepted after phone look; build 121 s → 39
 ## Credentials expiry log
 | Credential | Expires |
 |---|---|
-| _(none yet)_ | |
+| GitHub fine-grained PAT `fishtopo-push` (kdole/fishtopo: Contents RW; stored in macOS Keychain) | 2027-12-13 |
