@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-13 (ADR-025: z18 relief overlay where data is 1 m)_
+_Last updated: 2026-12-13 (ADR-026: no device-drawn relief; DEM tiles one zoom)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -26,10 +26,11 @@ _Last updated: 2026-12-13 (ADR-025: z18 relief overlay where data is 1 m)_
 - 2026-12-13 — Krishna: extend to 3 nm south of Pillar Point Harbor, light from the NE, better colours than a rainbow → ADR-023. New region `pacifica-hmb` (199 km² box, 83 km² water) with CSMP Offshore of Half Moon Bay; no modern NOAA survey south of Pedro Point. Tile rendering in 8 × 8-tile blocks (peak 1.4 GB; new test `test_tiles.py`). Ramp candidate E chosen from a side-by-side preview. App: `?region=` (default `pacifica-hmb`), error message when a region isn't built. Water by class: CSMP 80 %, NOAA 10 %, BlueTopo modern 2 %, low-confidence 8 %. Smoke test passes. Tests: pipeline 22; app 3; typecheck clean.
 - 2026-12-13 — Krishna: reef relief still a little smoother than Navionics (screenshot of the patch reef NE of Pedro Point, −122.5187, 37.6058). Cause: the 2 m grid averaged NOAA's 1 m data, and our grid was half a cell off NOAA's, which blurred it 2×2 even at 1 m. → ADR-024: `pedro-point` on a 1 m grid with pixel edges at x.5 m (`grid_offset_m`). The merged DEM keeps 95 % of the raw fine relief (was ~50 %); crisper rock and sand at z16–17, no new seams. Build 39 → 117 s, relief 1.82 → 2.51 MB. `pacifica-hmb` still at 2 m. Tests: pipeline 23 (new `test_config.py`); ruff clean; smoke passes on `?region=pedro-point`.
 - 2026-12-13 — Krishna, after a z17 / z18 comparison (`pipeline/data/scratch/z17-vs-z18-reef.png`): "big difference" → ADR-025: `cell_m.tif` (native cell size per pixel) from the merge; `bathy-relief-hd.pmtiles` with z18 only where ≥ 5 % of a tile has 1 m cells (486 of 1,008 tiles, 4.9 MB for `pedro-point`); app draws it over the z17 relief; offline packs include it by default. Checked in the app at z18 with and without the overlay. Tests: pipeline 25; app 3; typecheck clean; smoke passes on `pedro-point` (z18) and `pacifica-hmb`.
+- 2026-12-13 — Krishna: device-drawn relief "looks like garbage"; drop it → ADR-026. App: panel option, `color-relief` / `hillshade` layers and the `raster-dem` source removed; smoke `--device` removed. DEM tiles now one zoom (`tiles.dem_zoom` 15) for tap-for-depth: 99 % of taps within 0.7 ft of z16 (whole-foot readout; on rough rock a tap can read 1 ft off the 1 m cell). Also fixed: DEM tiles were written as PNG though config and ADR-008 said lossless WebP (`dem_format` was ignored). DEM `pedro-point` 1.72 → 0.26 MB, `pacifica-hmb` 13 → 2.1 MB. Manifest `dem.max_zoom` → `dem.zoom`. Tests: pipeline 25, app 3; typecheck clean; smoke passes on both regions.
 
 ## Next
 0. Krishna approved the 1 m `pedro-point` look ("beautiful"): 1 m where NOAA has 1 m data is now planned for `pacifica-hmb` via per-block grids in Phase 2a (PLAN 2a, ADR-024).
-1. Krishna's phone look at `pacifica-hmb` (new colours, NE light, Pillar Point / Half Moon Bay): ramp / shading / contours → tune `config.yaml` `derive.hillshade` (z-factor, strength) and `styles/ramps/depth-ft.txt`; pick pre-rendered vs device (ADR-008).
+1. Krishna's phone look at `pacifica-hmb` (new colours, NE light, Pillar Point / Half Moon Bay): ramp / shading / contours → tune `config.yaml` `derive.hillshade` (z-factor, strength) and `styles/ramps/depth-ft.txt`.
 2. First commit; create the public GitHub repo `fishtopo` (ADR-014).
 3. Publish step: R2 bucket `fishtopo-data` + `data.fishtopo.com` + CORS; `fishtopo publish`; Cloudflare Pages for `app/`.
 4. Phase 2a (PLAN): per-pixel MLLW offset first, then survey discovery (ADR-019), block-wise pipeline (ADR-020). VDatum packages for the region's bays (Krishna, by hand in a browser).
@@ -37,10 +38,9 @@ _Last updated: 2026-12-13 (ADR-025: z18 relief overlay where data is 1 m)_
 ## Open questions
 - Build machine for Phase 2: external disk on the laptop, or a cloud runner (ADR-020)?
 - Offshore limit: ~20 nm everywhere, or to a depth (e.g. 200 m) where that's closer?
-- Pre-rendered or drawn-on-device relief as the default (ADR-008)? Pre-rendered is now clearly sharper (ADR-017).
 - Shading strength: survey-line streaks in open sand are now visible. Acceptable, or soften?
 - z17 relief pushes the full-region offline download to ~520 MB: keep it offline, make it online only, or lower its quality (ADR-015)?
-- Depth bands (ADR-012): distinct enough? The device mode shows them more crisply than the pre-rendered one.
+- Depth bands (ADR-012): distinct enough?
 - Low-confidence areas (chart-derived / 1929 surveys, ~8 % of the water here, mostly inshore around Pedro Point): show them differently (hatching or a note on tap)?
 - Half Moon Bay inshore (< ~10 m) is a smooth 1930s fill (ADR-023): worth adding the native 2014 USACE / 2016 NOAA topobathy lidar next, before Phase 2a?
 - Contour line colour: now neutral grey to suit the spectral ramp; check it reads on red/orange shallows.

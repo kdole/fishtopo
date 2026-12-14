@@ -26,10 +26,10 @@ How it works: ARCHITECTURE.md.
 - [x] `config.yaml` + CLI (`fishtopo build --region pedro-point`); full build from an empty `data/` in ~2 min
 - [x] fetch → normalize → datum (ADR-004) → BlueTopo clean-up + merge (ADR-010) → land mask (ADR-011)
 - [x] relief (hillshade × depth bands, ADR-012, ADR-017), DEM, 10 ft contours → PMTiles (ADR-016)
-- [x] `app/`: MapLibre viewer, base map (ADR-013), toggles, pre-rendered vs device relief, contour labels, tap depth, scale bars, "Not for navigation"
+- [x] `app/`: MapLibre viewer, base map (ADR-013), toggles, pre-rendered relief (device-drawn relief tried and dropped, ADR-026), contour labels, tap depth, scale bars, "Not for navigation"
 - [x] Tests: merge/feathering, fragments, datum, Terrarium, bands (pipeline 9); depth helpers (app 3); headless smoke test
 - [x] Size per km² measured (ADR-008, ADR-015)
-- [ ] Look on a phone (Krishna): ramp, hillshade strength, pre-rendered vs device (ADR-008), contour density
+- [ ] Look on a phone (Krishna): ramp, hillshade strength, contour density (pre-rendered vs device settled: ADR-026)
 - [ ] Publish: R2 bucket + `data.fishtopo.com`, Cloudflare Pages, upload step (ADR-014)
 - **Done when:** on a phone at max zoom around Pedro Point and Linda Mar, reefs and ledges read clearly, no seams show between sources, 10 ft contours agree with the relief, and the whole build runs from scratch with one command. (Desktop screenshots: yes for all four; the phone check is still to do.)
 

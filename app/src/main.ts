@@ -12,7 +12,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 import rampText from "../../styles/ramps/depth-ft.txt?raw";
-import { colorReliefExpression, decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
+import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
 import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
@@ -25,7 +25,7 @@ interface Manifest {
   min_zoom: number;
   max_zoom: number;
   layers: Record<string, string>;
-  dem: { encoding: "terrarium"; format: string; max_zoom: number };
+  dem: { encoding: "terrarium"; format: string; zoom: number };
   attribution: string;
 }
 
@@ -49,8 +49,7 @@ async function main() {
   }
   const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];
-  const dem = new PMTiles(url("bathy-dem"));
-  protocol.add(dem);
+  const dem = new PMTiles(url("bathy-dem")); // one zoom, read directly for tap-for-depth (ADR-026)
   const bands = parseRamp(rampText);
 
   const [w, s, e, n] = manifest.bbox;
@@ -76,14 +75,14 @@ async function main() {
   );
 
   map.on("load", () => {
-    addLayers(map, manifest, url, bands);
+    addLayers(map, manifest, url);
     wirePanel(map);
     renderLegend(bands);
   });
   map.on("click", (ev: { lngLat: LngLat }) => void showDepth(map, dem, manifest, ev.lngLat));
 }
 
-function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: ReturnType<typeof parseRamp>) {
+function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   const bg = (map.getPaintProperty("background", "background-color") as string) ?? "rgb(242,243,240)";
   // Insert right above the base map's water, below its land use, roads and labels.
   const layers = map.getStyle().layers;
@@ -105,15 +104,9 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
       tileSize: 256,
     });
   }
-  map.addSource("dem", {
-    type: "raster-dem",
-    url: `pmtiles://${url("bathy-dem")}`,
-    tileSize: 256,
-    encoding: "terrarium",
-  });
   map.addSource("contours", { type: "vector", url: `pmtiles://${url("contours")}` });
   map.addSource("land", { type: "geojson", data: url("land") });
-  // Outside the region the tiles have no data (DEM tiles decode it as 0 m): cover it with the base map's water.
+  // Outside the region there are no tiles: cover it with the base map's water.
   const [w, s, e, n] = m.bbox;
   map.addSource("outside", {
     type: "geojson",
@@ -143,29 +136,6 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string, bands: R
           } as LayerSpecification,
         ]
       : []),
-    {
-      id: "relief-device-color",
-      type: "color-relief",
-      source: "dem",
-      layout: { visibility: "none" },
-      paint: { "color-relief-color": colorReliefExpression(bands) as never },
-    },
-    {
-      id: "relief-device-shade",
-      type: "hillshade",
-      source: "dem",
-      layout: { visibility: "none" },
-      paint: {
-        // Same single light as the pre-rendered relief (NE, ADR-023).
-        "hillshade-method": "basic",
-        "hillshade-illumination-direction": 45,
-        "hillshade-illumination-altitude": 35,
-        "hillshade-illumination-anchor": "map",
-        "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 12, 1, 16, 0.85],
-        "hillshade-shadow-color": "rgba(20,20,25,0.85)", // neutral: the bands carry the hue (ADR-023)
-        "hillshade-highlight-color": "rgba(255,255,255,0.5)",
-      } as never,
-    },
     { id: "fishtopo-outside", type: "fill", source: "outside", paint: { "fill-color": water } },
     {
       id: "contours-line",
@@ -206,14 +176,11 @@ function setVis(map: MlMap, ids: string[], on: boolean) {
 function wirePanel(map: MlMap) {
   const relief = document.getElementById("t-relief") as HTMLInputElement;
   const contours = document.getElementById("t-contours") as HTMLInputElement;
-  const modeInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
   const apply = () => {
-    const mode = modeInputs.find((i) => i.checked)?.value ?? "baked";
-    setVis(map, ["relief-baked", "relief-baked-hd"], relief.checked && mode === "baked");
-    setVis(map, ["relief-device-color", "relief-device-shade"], relief.checked && mode === "device");
+    setVis(map, ["relief-baked", "relief-baked-hd"], relief.checked);
     setVis(map, ["contours-line", "contours-label"], contours.checked);
   };
-  for (const el of [relief, contours, ...modeInputs]) el.addEventListener("change", apply);
+  for (const el of [relief, contours]) el.addEventListener("change", apply);
   apply();
 }
 
@@ -225,10 +192,10 @@ function renderLegend(bands: ReturnType<typeof parseRamp>) {
     .join("") + '<span class="unit">ft</span>';
 }
 
-/** Tap → depth from the DEM tiles at their max zoom. */
+/** Tap → depth from the DEM tiles (one zoom: manifest `dem.zoom`). */
 async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
   const out = document.getElementById("readout")!;
-  const z = m.dem.max_zoom;
+  const z = m.dem.zoom;
   const n = 2 ** z;
   const x = ((ll.lng + 180) / 360) * n;
   const latR = (ll.lat * Math.PI) / 180;

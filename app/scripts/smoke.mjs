@@ -1,6 +1,6 @@
 // Browser smoke test against a running dev server (`npm run dev`): the map loads, the bathymetry
 // layers render, a tap on the water shows a depth, and nothing errors. Optionally saves screenshots.
-//   node scripts/smoke.mjs [--url http://localhost:5173/] [--screenshot out.png] [--device] [--zoom 15]
+//   node scripts/smoke.mjs [--url http://localhost:5173/] [--screenshot out.png] [--zoom 15] [--center lon,lat]
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 
@@ -8,7 +8,6 @@ const { values: o } = parseArgs({
   options: {
     url: { type: "string", default: "http://localhost:5173/" },
     screenshot: { type: "string" },
-    device: { type: "boolean", default: false }, // also screenshot the drawn-on-device mode
     zoom: { type: "string" },
     center: { type: "string" }, // "lon,lat"
     width: { type: "string", default: "900" },
@@ -66,11 +65,6 @@ console.log("readout:", readout);
 if (!/ft \(MLLW\)/.test(readout)) errors.push(`unexpected readout: ${readout}`);
 
 if (o.screenshot) await page.screenshot({ path: o.screenshot });
-if (o.device) {
-  await page.check('input[name="mode"][value="device"]');
-  await idle();
-  await page.screenshot({ path: o.screenshot.replace(/\.png$/, "-device.png") });
-}
 await browser.close();
 if (errors.length) {
   console.error("FAIL\n" + errors.join("\n"));

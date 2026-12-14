@@ -44,7 +44,7 @@ fishtopo/
 │   └── tests/
 ├── app/                        Vite + TS + MapLibre GL JS 6
 │   ├── src/main.ts             map, layers, panel, tap → depth
-│   ├── src/lib/depth.ts        ramp parsing, Terrarium decode, ft formatting, color-relief expression (+ tests)
+│   ├── src/lib/depth.ts        ramp parsing, Terrarium decode, ft formatting (+ tests)
 │   ├── scripts/smoke.mjs       headless Chromium check against the dev server (+ screenshots)
 │   └── vite.config.ts          dev middleware serving pipeline/data/out at /data/ with Range
 └── styles/ramps/depth-ft.txt   depth bands, read by the pipeline and the app
@@ -60,15 +60,15 @@ fishtopo/
 7. **Tiles** — for each zoom, in blocks of 8 × 8 tiles with an 8 px margin (cut off again, so the hillshade has no block seams; memory stays flat as regions grow), the DEM is warped (average; bilinear past the data's zoom) onto the block's Web-Mercator grid, rendered, cut into 256 px tiles and written with the `pmtiles` Python writer (ADR-016):
    - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × `gdaldem hillshade`, one NE light (ADR-017, ADR-023; z-factor grows per zoom out; one extra zoom past the data; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast). WebP q85.
    - `bathy-relief-hd.pmtiles` (ADR-025): the same relief one zoom further (`tiles.relief_hd`, z18), only for tiles where `cell_m.tif` is ≤ 1 m over ≥ 5 % of the area; blocks without such tiles aren't rendered. Not written when there are none.
-   - `bathy-dem.pmtiles`: Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
+   - `bathy-dem.pmtiles`: one zoom only (`tiles.dem_zoom`, z15), for tap-for-depth (ADR-026); Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
    - `contours.pmtiles`: σ 4 m smoothed water DEM in feet → `gdal_contour -i 10` → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
 8. **Out** — `data/out/<region>/`: the PMTiles (relief, relief-hd if any, DEM, contours; `manifest.json` lists those present), `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²). Publishing to R2 is not built yet (ADR-014).
 
 ## App
 - MapLibre GL JS 6 + `pmtiles` protocol; OpenFreeMap positron base map (ADR-013). The worker URL is set explicitly (`setWorkerUrl`); Vite's dependency pre-bundling breaks MapLibre 6's default worker path.
-- Layer order, inserted after the base map's `water`: baked relief (raster, with the z18 `relief-hd` raster over it where the manifest lists one; it shows from map zoom 17.5 and the z17 relief shows through where it has no tile) **or** device relief (`color-relief` with the same bands + `hillshade` `basic` with the same NE light, from the DEM tiles) → contour lines → outside-region mask (base-map water colour) → our land polygon (base-map background colour) → contour labels → base map land use, roads, labels.
-- Panel: relief on/off, pre-rendered vs drawn on device (ADR-008 comparison), contours, band legend, "Not for navigation".
-- Tap → depth at DEM max zoom from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon.
+- Layer order, inserted after the base map's `water`: baked relief (raster, with the z18 `relief-hd` raster over it where the manifest lists one; it shows from map zoom 17.5 and the z17 relief shows through where it has no tile) → contour lines → outside-region mask (base-map water colour) → our land polygon (base-map background colour) → contour labels → base map land use, roads, labels.
+- Panel: relief on/off, contours, band legend, "Not for navigation". No relief drawn on the device (ADR-026).
+- Tap → depth from the DEM tiles' one zoom (manifest `dem.zoom`) read from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon.
 - Flat north-up chart (no tilt/rotation); scale bars in nautical miles and feet; geolocate button.
 - Data URL: `?data=<base>` or `VITE_DATA_URL`, default `/data/` (dev middleware). Region: `?region=<name>`, default `pacifica-hmb` (`pedro-point` is the small test region); a region without tiles shows an error message.
 

@@ -30,7 +30,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours]` (from scratch ~2 min once downloads are cached, since pedro-point is on a 1 m grid; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/`)
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
-- App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --device --zoom 16 --center=-122.5175,37.5975]`
+- App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
 
 ## Gotchas
@@ -39,7 +39,6 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - `vdatum.noaa.gov` refuses automated downloads (403); grids must be fetched by Krishna in a browser. Don't try to get around it.
 - BlueTopo GeoTIFFs carry a compound CRS (NAD83 / UTM 10N + NAVD88): rasterio's `crs.to_epsg()` returns None; use the WKT.
 - MapLibre GL JS 6: no default export (use named imports), and the worker URL must be set (`setWorkerUrl(workerUrl)` with `?url` import) or Vite breaks it.
-- `color-relief` takes only an `interpolate` expression; bands are paired stops 1 mm apart (`app/src/lib/depth.ts`).
 - Installing GDAL via Homebrew upgraded `simdjson` and broke Homebrew `node` (dyld error) on 2026-12-10; `brew upgrade node` fixed it (now Node 26). If `node` fails with a missing dylib after a `brew install`, upgrade node.
 - The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out.
 - Overpass can take ~1 min; the coastline is cached per region in `data/raw/osm/`.

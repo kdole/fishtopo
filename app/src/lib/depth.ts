@@ -32,18 +32,3 @@ export function formatDepth(elevM: number): string {
   if (ft < 0) return `dries ${(-ft).toFixed(1)} ft`;
   return ft < 10 ? `${ft.toFixed(1)} ft` : `${Math.round(ft)} ft`;
 }
-
-/** MapLibre color-relief expression with the same stepped bands (elevation in metres, negative = depth).
- * color-relief only takes `interpolate`, so each band edge gets two stops 1 mm apart. */
-export function colorReliefExpression(bands: Band[]): unknown[] {
-  const rgb = (b: Band) => `rgb(${b.rgb.join(",")})`;
-  const sorted = [...bands].sort((a, b) => b.toFt - a.toFt); // deepest first
-  const expr: unknown[] = ["interpolate", ["linear"], ["elevation"], -12000, rgb(sorted[0]!)];
-  for (let i = 1; i < sorted.length; i++) {
-    // Band i covers depths down to sorted[i].toFt; deeper than that is the previous (deeper) band.
-    const edge = -sorted[i]!.toFt / FT_PER_M;
-    expr.push(edge - 0.001, rgb(sorted[i - 1]!), edge, rgb(sorted[i]!));
-  }
-  expr.push(9000, rgb(sorted[sorted.length - 1]!));
-  return expr;
-}

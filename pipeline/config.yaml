@@ -98,4 +98,5 @@ tiles:
     max_cell_m: 1.0           # native cell size (cell_m.tif) that earns it
     min_fraction: 0.05        # share of a tile's area with such cells
   dem_format: webp-lossless   # Terrarium RGB; must stay lossless
+  dem_zoom: 15                # the DEM tiles' only zoom, for tap-for-depth (ADR-026): 3.8 m pixels, 99 % of taps within 0.7 ft of z16
   dem_quantum_m: 0.03125      # depth rounding before encoding (survey accuracy is decimetres)

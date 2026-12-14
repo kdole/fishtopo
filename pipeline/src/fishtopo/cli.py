@@ -33,7 +33,6 @@ def cmd_build(args):
     if "merge" in steps:
         paths.update(build.run(cfg, reg, d["raw"], d["work"]))
     land = shape(json.loads(paths["land"].read_text())["geometry"])
-    zooms = range(reg.min_zoom, reg.max_zoom + 1)
     tcfg, dcfg = cfg["tiles"], cfg["derive"]
     meta = {
         "name": f"FishTopo {reg.name}",
@@ -116,14 +115,15 @@ def cmd_build(args):
             zz = np.minimum(tiles.warp_to(paths["dem_full"], tr, shp), cap)
             return render.terrarium(np.round(zz / q) * q)
 
+        # One zoom, for tap-for-depth only (ADR-026).
         out = d["out"] / "bathy-dem.pmtiles"
         st = tiles.write_pyramid(
             out,
             reg.bbox,
-            zooms,
+            range(tcfg["dem_zoom"], tcfg["dem_zoom"] + 1),
             tcfg["tile_size"],
             dem,
-            "png",
+            tcfg["dem_format"],
             0,
             {**meta, "layer": "dem", "encoding": "terrarium"},
         )
@@ -166,7 +166,7 @@ def cmd_build(args):
                 "dem": {
                     "encoding": "terrarium",
                     "format": tcfg["dem_format"],
-                    "max_zoom": reg.max_zoom,
+                    "zoom": tcfg["dem_zoom"],
                 },
                 "attribution": meta["attribution"],
             },
