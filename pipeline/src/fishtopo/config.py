@@ -104,13 +104,31 @@ def grid_on(g: Region, res: float, off: float) -> Region:
     )
 
 
-def coarse_lattice(cfg: dict, name: str) -> tuple[float, float] | None:
-    """The region's coarse merge grid (ADR-029): blocks without finer survey cells merge on it.
-    None: every block merges on the region grid."""
+def levels(cfg: dict, name: str) -> list[tuple[float, float]]:
+    """The region's resolution ladder (ADR-031), fine → coarse: (cell size, pixel-edge offset) per
+    level. The first is the region grid; `coarse_levels` adds coarser ones (each nesting in the one
+    before, except 2 m in 1 m at x.5). Every block merges on the last; finer ones only near data
+    that needs them."""
     r = cfg["regions"][name]
-    if "coarse_resolution_m" not in r:
-        return None
-    return float(r["coarse_resolution_m"]), float(r.get("coarse_grid_offset_m", 0.0))
+    out = [(float(r["resolution_m"]), float(r.get("grid_offset_m", 0.0)))]
+    out += [(float(a), float(b)) for a, b in r.get("coarse_levels", [])]
+    return out
+
+
+def need_level(res, off, lv: list[tuple[float, float]]):
+    """Coarsest level that takes cells of size `res` with edges at `off` (arrays or numbers; NaN res →
+    inf): one finer than the cells, or the same size on the same lattice. Cells finer than every
+    level, or the finest level's size on another lattice, need the finest level."""
+    res = np.asarray(res, dtype="float64")
+    off = np.broadcast_to(np.asarray(off, dtype="float64"), res.shape)
+    out = np.full(res.shape, lv[0][0])
+    with np.errstate(invalid="ignore"):
+        for L, o in reversed(lv[1:]):  # coarse → fine: the first that fits wins
+            same = (np.abs(res - L) < 1e-6) & (np.abs(off - o) < 1e-3)
+            ok = ((res > L + 1e-6) | same) & (out == lv[0][0]) & ~np.isnan(res)
+            out = np.where(ok, L, out)
+    out = np.where(np.isnan(res), np.inf, out)
+    return out if out.ndim else float(out)
 
 
 def dirs(cfg: dict, region_name: str) -> dict[str, Path]:

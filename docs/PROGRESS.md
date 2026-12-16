@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15 (ADR-029: 1 m in pacifica-hmb; ADR-030: per-pixel datum)_
+_Last updated: 2026-12-16 (ADR-031 resolution ladder built; ADR-032 fill land cap)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -40,9 +40,10 @@ _Last updated: 2026-12-15 (ADR-029: 1 m in pacifica-hmb; ADR-030: per-pixel datu
 - 2026-12-15 — Krishna: next step towards "north of Duxbury Reef → Half Moon Bay, and all of SF Bay" → per-pixel NAVD88 → MLLW, ADR-030. CO-OPS station datums (fetched by the build, cached in `raw/coops/`; ids in config, lagoons/sloughs left out) interpolated through water (Dijkstra on a 100 m water grid, modified Shepard over the 4 nearest) → `work/<region>/mllw_offset.tif`, sampled per block. Trial over Duxbury → HMB + the whole bay to Suisun (`pipeline/data/scratch/datum_preview.py` → `datum-trial.png`, not a configured region): −0.36 (Redwood City) … +0.34 m (Port Chicago), open coast +0.01–0.02 m, ocean and bay kept apart by the Peninsula. Bolinas Lagoon (+0.34 m, muted) would have dominated Duxbury Reef in a plain interpolation. `pedro-point` / `pacifica-hmb` now 0.013 m (Pillar Point; was 0.015 / 0.014). No station south of Redwood City publishes NAVD88: the south bay needs VDatum. Tests: pipeline 39 (new `test_lattice.py`, water-distance test); app 3; ruff + typecheck clean.
 
 - 2026-12-16 — Krishna: store each area at its own resolution; don't waste work on coarse offshore data. Assessment: the pipeline picks detail from each source's cells already, but merges at ≥ 2 m, stores 1 m, and tiles to z17 everywhere (4–256× waste over 4–16 m BlueTopo). Krishna chose the resolution ladder with per-area relief max zoom shaded like z17 (option 2) → ADR-031 (accepted, not built). Docs only.
+- 2026-12-16 — Resolution ladder built (ADR-031 "As built"): levels 1 / 2 / 4 m (`coarse_levels`; 4 m on BlueTopo's 4k + 2 lattice), merged coarse → fine per block with band-limited fills, stored per level (`blocks/<res>m/`, `levels/*.vrt`), read stacked by the new `stack.py` (GDAL-side stacking left 3–5 cm dots at level edges). Relief per area to z16 / z17 / z18 in one `bathy-relief.pmtiles` (HD file gone; app: one source per partial zoom), contours per block on its finest level with edge pairing. Fill overshoot next to cliffs (+12…+24 m in water) → ADR-032 fill land cap. `pacifica-hmb` vs the pre-ladder build: CSMP / NOAA unchanged, BlueTopo areas p99 1.4–2.9 m, build 253 → 209 s, work 417 → 108 MB, z17 tiles −8 %, contour trace 16 → 6 s. `pedro-point` data unchanged. `compare_dem.py` reads the new layout. Tests: pipeline 47 (new `test_ladder.py`); app 3; ruff + typecheck clean; smoke passes on both regions at z16–18. Reference copies of the old builds in `pipeline/data/scratch/ref031*/` (~0.6 GB; delete when no longer needed, disk is ~90 % full).
 
 ## Next
-0. Resolution ladder, ADR-031 (do first, in its order): levels + per-level storage → coarse-level fills → per-area relief max zoom → contours; check each against the current `pacifica-hmb` build (copy `data/work/pacifica-hmb/` aside before starting).
+0. Krishna: look at the ladder build in the app (`pacifica-hmb` z16–18, edges where 4 m areas meet 2 m / 1 m ones, and the Pillar Point Harbor fill, which shows faint 4 m facets at z17).
 1. Expansion to Duxbury Reef → Half Moon Bay + SF Bay (Krishna, 2026-12-15), remaining steps in order:
    a. Region as a polygon, blocks outside it skipped (PLAN 2a, ADR-020): the trial box is ~6,400 km², mostly land; as a box its 1 m work mosaic would be ~13 GB (disk has ~25 GB free).
    b. Sources for the new area: CSMP map areas north of Pacifica (Offshore of San Francisco, Bolinas, Point Reyes? check DS 781 list and licences), the USGS SF Bay 1 m DEMs (ADR-007, data-sources 🔎), NOAA surveys (survey discovery, ADR-019); BlueTopo comes by bbox already. The SF Bay DEMs are 1 m on their own lattice: ADR-029 handles that (they'd trigger the 1 m merge), but check what the 1 m mosaic costs over ~1,000 km² of bay.
@@ -54,6 +55,8 @@ _Last updated: 2026-12-15 (ADR-029: 1 m in pacifica-hmb; ADR-030: per-pixel datu
 5. Phase 2a (PLAN): per-pixel MLLW offset; survey discovery (ADR-019); polygon regions (ADR-020); per-block tiles. Time `pacifica-hmb` (slowest-first, 3/4/6 workers) on a quiet machine: the pool ran blocks 2–4× slower than alone under load. Faster fill solver still open (a cheaper ordering didn't help; options: CHOLMOD via scikit-sparse, or a fill whose correction fades with distance, which would change ADR-022). VDatum packages for the region's bays (Krishna, by hand in a browser).
 
 ## Open questions
+- ADR-031: add 8 / 16 m levels and coarser effective cell sizes for chart-derived areas when the offshore strip comes in? Not needed in `pacifica-hmb`.
+- ADR-031: Pillar Point Harbor 1930s fill now on 4 m shows faint bilinear facets at z17. Acceptable, or let low-confidence fills near finer data run on the finer level?
 - Expansion extent (2026-12-15): does "all of the SF Bay" include Suisun Bay (to Pittsburg / Antioch), the Napa / Petaluma rivers and the sloughs? Offshore limit off Marin and San Francisco? The trial box was −122.76 … −121.85, 37.43 … 38.17 (Suisun included).
 - Build machine for Phase 2: external disk on the laptop, or a cloud runner (ADR-020)?
 - Offshore limit: ~20 nm everywhere, or to a depth (e.g. 200 m) where that's closer?

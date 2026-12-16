@@ -8,11 +8,11 @@ import logging
 import time
 
 import numpy as np
-from rasterio.enums import Resampling
+import rasterio
 from shapely.geometry import shape
 
-from . import build, contours, render, tiles
-from .config import REPO_DIR, dirs, load_config, region
+from . import build, contours, render, stack, tiles
+from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 STEPS = ("merge", "relief", "dem", "contours")
 log = logging.getLogger("fishtopo")
@@ -27,8 +27,8 @@ def cmd_build(args):
     t0 = time.time()
     if "merge" in steps:
         build.run(cfg, reg, d["raw"], d["work"], args.workers, args.force)
-    elif not paths["dem_full"].exists():
-        raise SystemExit(f"no {paths['dem_full'].name}: run the merge step first")
+    elif not stack.exists(d["work"]):
+        raise SystemExit("no merged levels in work/: run the merge step first")
     land = shape(json.loads(paths["land"].read_text())["geometry"])
     tcfg, dcfg = cfg["tiles"], cfg["derive"]
     meta = {
@@ -39,69 +39,105 @@ def cmd_build(args):
     w, s, e, n = reg.bbox
     area = (e - w) * 111.32 * np.cos(np.radians((s + n) / 2)) * (n - s) * 110.57
 
+    lat = (s + n) / 2
+    lv = levels(cfg, reg.name)
+
+    def at(key: str):
+        """Reader of a merge output with every level stacked (ADR-031), for tile grids."""
+        return lambda tr, shp: stack.read(d["work"], key, "EPSG:3857", tr, shp)
+
     if "relief" in steps:
         ramp = render.load_ramp(REPO_DIR / "styles/ramps/depth-ft.txt")
         hs = dcfg["hillshade"]
+        hd = tcfg["relief_hd"]
+        top = hd["zoom"]
+
+        def relief_zoom(cell):
+            """Last relief zoom for data of this cell size: one past its data's zoom (ADR-017,
+            ADR-025, ADR-031: 2 m → z17, 1 m → z18, 4 m → z16), at most relief_hd.zoom."""
+            z = (
+                tiles.data_zoom(cell, lat, tcfg["tile_size"])
+                + tcfg["relief_zooms_past_data"]
+            )
+            return np.minimum(z, top)
+
+        cl_paths = stack.level_paths(d["work"], "cell")
+        with rasterio.open(
+            cl_paths[max(cl_paths)]
+        ) as c:  # the coarsest level covers everything
+            cells = c.read(1)
+        cmax = float(np.nanmax(cells)) if np.isfinite(cells).any() else reg.res
+        full = int(
+            relief_zoom(cmax)
+        )  # every tile up to here; past it, only where data is fine enough
+
+        def zfac_at(z):
+            return hs["z_factor"] * hs["z_factor_per_zoom_out"] ** max(
+                reg.max_zoom - z, 0
+            )
 
         def relief(z, tr, shp, px):
             # Hillshade from the full DEM (land included) so the coast edge isn't a false cliff.
-            # Past the data's zoom, interpolate (averaging would give blocky 2 m steps).
-            rs = Resampling.average if z <= reg.max_zoom else Resampling.bilinear
-            zf = np.minimum(
-                tiles.warp_to(paths["dem_full"], tr, shp, rs), hs["land_cap_m"]
-            )
-            zw = tiles.warp_to(paths["dem"], tr, shp, rs)
-            zfac = hs["z_factor"] * hs["z_factor_per_zoom_out"] ** max(
-                reg.max_zoom - z, 0
-            )
-            rgb = render.relief_rgb(zf, px, ramp, hs, zfac, dcfg["band_gradient"])
+            # Levels coarser than the pixels are interpolated (averaging would give blocky steps),
+            # finer ones averaged (`stack.read`).
+            zf = np.minimum(at("dem_full")(tr, shp), hs["land_cap_m"])
+            rgb = render.relief_rgb(zf, px, ramp, hs, zfac_at(z), dcfg["band_gradient"])
+            if zfac_at(z) != hs["z_factor"] and z >= full:
+                # Areas whose relief ends at this zoom are shaded as at the max zoom (ADR-031): the
+                # app shows their last tiles enlarged next to max-zoom tiles of finer areas.
+                cl = render.fill_nearest(at("cell")(tr, shp))
+                ends = relief_zoom(cl) <= z
+                if ends.any():
+                    from scipy.ndimage import gaussian_filter
+
+                    wgt = gaussian_filter(
+                        ends.astype("float64"), cfg["fine_blend_m"] / 2 / px
+                    )
+                    alt = render.relief_rgb(
+                        zf, px, ramp, hs, hs["z_factor"], dcfg["band_gradient"]
+                    )
+                    rgb = (
+                        (rgb * (1 - wgt[..., None]) + alt * wgt[..., None])
+                        .round()
+                        .astype("uint8")
+                    )
             a = tiles.water_alpha(land, tr, shp)
-            a[np.isnan(zw) & np.isnan(zf)] = 0
+            a[np.isnan(zf)] = 0  # no data (the water-only DEM is NaN wherever this is)
             return np.dstack([rgb, a])
 
+        picks = {}
+        for z in range(full + 1, top + 1):
+            hd_zoom = z > reg.relief_max_zoom
+            frac = tiles.tile_fractions(
+                at("cell"),
+                reg.bbox,
+                z,
+                lambda c, z=z: relief_zoom(c) >= z,
+                16 if hd_zoom else 32,
+            )
+            mf = hd["min_fraction"] if hd_zoom else 0.0
+            picks[z] = {k for k, f in frac.items() if f > 0 and f >= mf}
+        last = max([full, *(z for z, p in picks.items() if p)])
         out = d["out"] / "bathy-relief.pmtiles"
         st = tiles.write_pyramid(
             out,
             reg.bbox,
-            range(reg.min_zoom, reg.relief_max_zoom + 1),
+            range(reg.min_zoom, last + 1),
             tcfg["tile_size"],
             relief,
             tcfg["relief_format"],
             tcfg["relief_quality"],
             {**meta, "layer": "relief"},
             tcfg["relief_webp_method"],
+            want=lambda z, x, y: z <= full or (x, y) in picks[z],
         )
         tiles.write_stats(d["out"] / "bathy-relief.stats.json", st, area)
-
-        # One more zoom only where the data has ≤ 1 m cells, as an overlay file (ADR-025).
-        hd = tcfg["relief_hd"]
-        out_hd = d["out"] / "bathy-relief-hd.pmtiles"
-        if not paths["cell"].exists():
-            log.warning("no %s: run the merge step for relief-hd", paths["cell"].name)
-            frac = {}
-        else:
-            frac = tiles.tile_fractions(
-                paths["cell"], reg.bbox, hd["zoom"], lambda c: c <= hd["max_cell_m"]
-            )
-        pick = {k for k, f in frac.items() if f >= hd["min_fraction"]}
-        if pick and hd["zoom"] > reg.relief_max_zoom:
-            st = tiles.write_pyramid(
-                out_hd,
-                reg.bbox,
-                range(hd["zoom"], hd["zoom"] + 1),
-                tcfg["tile_size"],
-                relief,
-                tcfg["relief_format"],
-                tcfg["relief_quality"],
-                {**meta, "layer": "relief-hd"},
-                tcfg["relief_webp_method"],
-                want=lambda z, x, y: (x, y) in pick,
-            )
-            tiles.write_stats(d["out"] / "bathy-relief-hd.stats.json", st, area)
-        else:
-            log.info("no relief-hd tiles: no data with cells ≤ %s m", hd["max_cell_m"])
-            out_hd.unlink(missing_ok=True)
-            (d["out"] / "bathy-relief-hd.stats.json").unlink(missing_ok=True)
+        (d["out"] / "relief.json").write_text(
+            json.dumps({"full_zoom": full, "max_zoom": last})
+        )
+        # z18 used to be a file of its own (ADR-025); it's now one of the partial zooms
+        (d["out"] / "bathy-relief-hd.pmtiles").unlink(missing_ok=True)
+        (d["out"] / "bathy-relief-hd.stats.json").unlink(missing_ok=True)
 
     if "dem" in steps:
         q = tcfg["dem_quantum_m"]
@@ -109,7 +145,7 @@ def cmd_build(args):
 
         def dem(z, tr, shp, px):
             # Land capped (the app draws land on top; avoids cliff noise), rounded to q (compression).
-            zz = np.minimum(tiles.warp_to(paths["dem_full"], tr, shp), cap)
+            zz = np.minimum(at("dem_full")(tr, shp), cap)
             return render.terrarium(np.round(zz / q) * q)
 
         # One zoom, for tap-for-depth only (ADR-026).
@@ -128,7 +164,8 @@ def cmd_build(args):
 
     if "contours" in steps:
         contours.build(
-            paths["dem"],
+            d["work"],
+            land,
             d["work"],
             d["out"] / "contours.pmtiles",
             dcfg["contours"],
@@ -136,6 +173,7 @@ def cmd_build(args):
             cfg["blocks"],
             args.workers,
             args.force,
+            {L: reg if L == reg.res else grid_on(reg, L, o) for L, o in lv},
         )
 
     # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
@@ -147,14 +185,17 @@ def cmd_build(args):
                 "bbox": reg.bbox,
                 "min_zoom": reg.min_zoom,
                 "max_zoom": reg.max_zoom,
-                "relief_max_zoom": reg.relief_max_zoom,
+                # relief: every tile to full_zoom, then only where the data is fine enough, to
+                # max_zoom (ADR-031); the app draws one source per partial zoom
+                "relief": json.loads((d["out"] / "relief.json").read_text())
+                if (d["out"] / "relief.json").exists()
+                else None,
                 "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "layers": {
                     **{
                         k: f"{k}.pmtiles"
                         for k in (
                             "bathy-relief",
-                            "bathy-relief-hd",
                             "bathy-dem",
                             "contours",
                         )

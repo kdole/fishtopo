@@ -25,6 +25,8 @@ interface Manifest {
   min_zoom: number;
   max_zoom: number;
   layers: Record<string, string>;
+  /** Relief tiles exist everywhere up to full_zoom, then only where the data is fine enough (ADR-031). */
+  relief?: { full_zoom: number; max_zoom: number } | null;
   dem: { encoding: "terrarium"; format: string; zoom: number };
   attribution: string;
 }
@@ -89,20 +91,17 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   const waterIdx = layers.findIndex((l) => l.id === "water");
   const before = layers[waterIdx + 1]?.id;
 
-  map.addSource("relief", {
-    type: "raster",
-    url: `pmtiles://${url("bathy-relief")}`,
-    tileSize: 256,
-  });
-  // z18 relief only where the data has 1 m cells (ADR-025): a separate file drawn over the z17 relief, which
-  // shows through where it has no tile (a missing tile in one source would draw as a hole instead).
-  const hd = "bathy-relief-hd" in m.layers;
-  if (hd) {
-    map.addSource("relief-hd", {
-      type: "raster",
-      url: `pmtiles://${url("bathy-relief-hd")}`,
-      tileSize: 256,
-    });
+  // Relief (ADR-031): every tile up to full_zoom; past it, a zoom's tiles exist only where the data is
+  // fine enough for it. One source per partial zoom (same file, minzoom = maxzoom = that zoom), each
+  // drawn over the ones below, which show through enlarged where it has no tile (a missing tile in one
+  // source would draw as a hole instead). This also covers the z18 file of ADR-025.
+  const rz = m.relief ?? { full_zoom: m.max_zoom + 1, max_zoom: m.max_zoom + 1 };
+  const reliefUrl = `pmtiles://${url("bathy-relief")}`;
+  map.addSource("relief", { type: "raster", url: reliefUrl, tileSize: 256, maxzoom: rz.full_zoom });
+  const partial: number[] = [];
+  for (let z = rz.full_zoom + 1; z <= rz.max_zoom; z++) {
+    map.addSource(`relief-z${z}`, { type: "raster", url: reliefUrl, tileSize: 256, minzoom: z, maxzoom: z });
+    partial.push(z);
   }
   map.addSource("contours", { type: "vector", url: `pmtiles://${url("contours")}` });
   map.addSource("land", { type: "geojson", data: url("land") });
@@ -126,16 +125,16 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
 
   const add: LayerSpecification[] = [
     { id: "relief-baked", type: "raster", source: "relief", paint: { "raster-resampling": "linear" } },
-    ...(hd
-      ? [
-          {
-            id: "relief-baked-hd",
-            type: "raster",
-            source: "relief-hd",
-            paint: { "raster-resampling": "linear" },
-          } as LayerSpecification,
-        ]
-      : []),
+    ...partial.map(
+      (z) =>
+        ({
+          id: `relief-baked-z${z}`,
+          type: "raster",
+          source: `relief-z${z}`,
+          minzoom: z,
+          paint: { "raster-resampling": "linear" },
+        }) as LayerSpecification,
+    ),
     { id: "fishtopo-outside", type: "fill", source: "outside", paint: { "fill-color": water } },
     {
       id: "contours-line",
@@ -177,7 +176,8 @@ function wirePanel(map: MlMap) {
   const relief = document.getElementById("t-relief") as HTMLInputElement;
   const contours = document.getElementById("t-contours") as HTMLInputElement;
   const apply = () => {
-    setVis(map, ["relief-baked", "relief-baked-hd"], relief.checked);
+    const ids = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("relief-baked"));
+    setVis(map, ids, relief.checked);
     setVis(map, ["contours-line", "contours-label"], contours.checked);
   };
   for (const el of [relief, contours]) el.addEventListener("change", apply);

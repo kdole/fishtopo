@@ -55,6 +55,21 @@ def zoom_grid(bbox, z: int, size: int):
     )
 
 
+def ground_px(z: int, lat: float, size: int = 256) -> float:
+    """Ground size (m) of a zoom-z pixel at latitude `lat`."""
+    return 2 * HALF / 2**z / size * math.cos(math.radians(lat))
+
+
+def data_zoom(cell_m, lat: float, size: int = 256):
+    """First zoom whose pixels are no larger than `cell_m` on the ground (2 m cells ≈ z16 at 37.5° N;
+    arrays work too)."""
+    c = np.asarray(cell_m, dtype="float64")
+    z0 = 2 * HALF / size * math.cos(math.radians(lat))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z = np.ceil(np.log2(z0 / c) - 1e-6)
+    return z if z.ndim else float(z)
+
+
 def warp_to(path: Path, transform, shape, resampling=Resampling.average) -> np.ndarray:
     with (
         rasterio.open(path) as src,
@@ -172,16 +187,21 @@ def write_pyramid(
 
 
 def tile_fractions(
-    path: Path,
+    source,
     bbox,
     z: int,
     test: Callable[[np.ndarray], np.ndarray],
     samples: int = 16,
 ) -> dict[tuple[int, int], float]:
     """{(x, y): share of the tile where `test(values)` holds} for the zoom-z tiles over bbox, from a
-    `samples`² nearest-neighbour sample of the raster per tile (NaN counts as false)."""
+    `samples`² sample per tile (NaN counts as false) of a raster (nearest neighbour) or of
+    `source(transform, shape)` (EPSG:3857)."""
     tr, shape, (x0, y0, nx, ny), _ = zoom_grid(bbox, z, samples)
-    v = warp_to(path, tr, shape, Resampling.nearest)
+    v = (
+        source(tr, shape)
+        if callable(source)
+        else warp_to(source, tr, shape, Resampling.nearest)
+    )
     hit = np.zeros(v.shape, bool)
     ok = ~np.isnan(v)
     hit[ok] = test(v[ok])

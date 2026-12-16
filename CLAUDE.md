@@ -27,7 +27,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 
 ## Commands
 - Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
-- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~2 min once downloads are cached, since pedro-point is on a 1 m grid; `pacifica-hmb` ~4 min; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/` (per-block GeoTIFFs + VRT mosaics, ADR-027))
+- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~1.5 min once downloads are cached, since pedro-point is on a 1 m grid; `pacifica-hmb` ~3.5 min; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged levels in `data/work/` (per-block GeoTIFFs per level + one VRT per level, ADR-027/031); read them stacked with `fishtopo.stack.read`, not the VRTs alone)
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`

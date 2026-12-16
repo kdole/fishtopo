@@ -41,7 +41,7 @@ def band_colors(
     return base + (255 - base) * gradient * t
 
 
-def _fill_nearest(z: np.ndarray) -> np.ndarray:
+def fill_nearest(z: np.ndarray) -> np.ndarray:
     """NaN → nearest data value, so data edges aren't shaded as cliffs."""
     from scipy.ndimage import distance_transform_edt
 
@@ -63,7 +63,7 @@ def hillshade(
     """Hillshade 0..1 (flat ≈ sin(alt)) from `gdaldem hillshade`: one light at `azimuth`, or
     `-multidirectional` (lights at 225/270/315/360°, USGS OF 92-422, softer). Only the cell size
     matters, so a dummy CRS is used."""
-    zz = _fill_nearest(z).astype("float32")
+    zz = fill_nearest(z).astype("float32")
     with tempfile.TemporaryDirectory() as td:
         src, dst = Path(td) / "z.tif", Path(td) / "hs.tif"
         prof = {

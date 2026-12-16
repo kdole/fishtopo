@@ -1,6 +1,7 @@
 """Depth contours in feet, per processing block (ADR-028): smoothed DEM → gdal_contour on each block's
 core plus a margin → lines clipped to the core → pieces joined across block edges → GeoJSON
-(EPSG:4326) → tippecanoe → PMTiles."""
+(EPSG:4326) → tippecanoe → PMTiles. Each block is traced on its finest merge level (ADR-031); where
+blocks of different levels meet, the pieces' ends are paired up across the edge first."""
 
 from __future__ import annotations
 
@@ -10,10 +11,12 @@ import os
 import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import rasterio
+from affine import Affine
 from rasterio.windows import Window
 from scipy.ndimage import gaussian_filter
 
@@ -45,25 +48,63 @@ def margin_px(sigma_m: float, res: float) -> int:
     return smooth_px(sigma_m / res) + 2
 
 
-def _window(reg: Region, b: Block, m: int) -> tuple[Window, tuple[int, int]]:
-    r0, r1 = max(b.core[0].start - m, 0), min(b.core[0].stop + m, reg.height)
-    c0, c1 = max(b.core[1].start - m, 0), min(b.core[1].stop + m, reg.width)
-    return Window(c0, r0, c1 - c0, r1 - r0), (r0, c0)
+def _window(reg: Region, b: Block, m: int, grid: Region | None = None) -> Window:
+    """Pixels of `grid` (default the region grid) covering block `b`'s core plus `m` of its pixels,
+    clipped to the grid."""
+    g = grid or reg
+    if g == reg:
+        r0, r1 = max(b.core[0].start - m, 0), min(b.core[0].stop + m, reg.height)
+        c0, c1 = max(b.core[1].start - m, 0), min(b.core[1].stop + m, reg.width)
+        return Window(c0, r0, c1 - c0, r1 - r0)
+    c = b.core_grid
+    x0 = (c.transform.c - g.transform.c) / g.res
+    x1 = x0 + c.width * c.res / g.res
+    y0 = (g.transform.f - c.transform.f) / g.res
+    y1 = y0 + c.height * c.res / g.res
+    r0, r1 = max(int(np.floor(y0)) - m, 0), min(int(np.ceil(y1)) + m, g.height)
+    c0, c1 = max(int(np.floor(x0)) - m, 0), min(int(np.ceil(x1)) + m, g.width)
+    return Window(c0, r0, c1 - c0, r1 - r0)
 
 
 def block_lines(
-    dem: Path, reg: Region, b: Block, sigma_m: float, interval_ft: float, tmp: Path
+    dem: Path,
+    reg: Region,
+    b: Block,
+    sigma_m: float,
+    interval_ft: float,
+    tmp: Path,
+    land_work=None,
+    grid: Region | None = None,
 ) -> list[tuple[float, list]]:
-    """Contour lines of one block's core, in the working CRS: (depth_ft, coordinates) per piece."""
+    """Contour lines of one block's core, in the working CRS: (depth_ft, coordinates) per piece.
+    `dem`: a raster on `grid` (default the region grid), or ("stack", work dir): the merge levels
+    stacked onto `grid` (`stack.read`, ADR-031).
+    `land_work` (working CRS) is masked out first: `dem` holds land too (ADR-031)."""
     from shapely import box, get_parts
     from shapely.geometry import shape
 
-    win, _ = _window(reg, b, margin_px(sigma_m, reg.res))
-    with rasterio.open(dem) as d:
-        z = d.read(1, window=win, masked=True).filled(np.nan).astype("float64")
-        t = d.window_transform(win)
-        crs = d.crs
-    ft = smoothed_feet(z, sigma_m / reg.res)
+    res = (grid or reg).res
+    win = _window(reg, b, margin_px(sigma_m, res), grid)
+    if isinstance(dem, tuple):
+        from . import stack
+
+        g = grid or reg
+        t = g.transform * Affine.translation(win.col_off, win.row_off)
+        crs = g.crs
+        z = stack.read(dem[1], "dem_full", crs, t, (win.height, win.width))
+    else:
+        with rasterio.open(dem) as d:
+            z = d.read(1, window=win, masked=True).filled(np.nan).astype("float64")
+            t = d.window_transform(win)
+            crs = d.crs
+    if land_work is not None:
+        from rasterio.features import rasterize
+
+        land = rasterize(
+            [(land_work, 1)], out_shape=z.shape, transform=t, fill=0, dtype="uint8"
+        ).astype(bool)
+        z[land] = np.nan
+    ft = smoothed_feet(z, sigma_m / res)
     tif, raw = tmp.with_suffix(".tif"), tmp.with_suffix(".geojson")
     tif.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(
@@ -117,6 +158,55 @@ def block_lines(
     return out
 
 
+def pair_edge_ends(
+    pieces: list[tuple[float, list]], edges: list[tuple], tol_m: float
+) -> list[tuple[float, list]]:
+    """Pieces traced on different grids (ADR-031) end a little apart where they were clipped at the
+    same block edge. `edges`: the internal block edges between such blocks, ("x", x, y0, y1) for a
+    vertical one and ("y", y, x0, x1) for a horizontal one. Each piece end on such an edge with no
+    end of the same depth exactly opposite is moved, with the nearest such end of the same depth
+    within `tol_m` along the edge, to their midpoint, so `join_pieces` joins them."""
+    ends = []  # (depth, edge index, along, piece index, 0 | -1)
+    for i, (d, coords) in enumerate(pieces):
+        for k in (0, -1):
+            x, y = coords[k][0], coords[k][1]
+            for e, (ax, v, lo, hi) in enumerate(edges):
+                along = y if ax == "x" else x
+                if (
+                    abs((x if ax == "x" else y) - v) < 1e-6
+                    and lo - 1e-6 <= along <= hi + 1e-6
+                ):
+                    ends.append((d, e, along, i, k))
+    out = [(d, [list(c) for c in coords]) for d, coords in pieces]
+    by = {}
+    for t in ends:
+        by.setdefault((t[0], t[1]), []).append(t)
+    for (_, e), lst in by.items():
+        lst.sort(key=lambda t: t[2])
+        used = set()
+        # ends exactly opposite (same grid on both sides) are already joined
+        for a_, b_ in pairwise(lst):
+            if abs(a_[2] - b_[2]) < 1e-3:
+                used |= {id(a_), id(b_)}
+        free = [t for t in lst if id(t) not in used]
+        pairs = sorted(
+            (abs(p[2] - q[2]), j, j + 1) for j, (p, q) in enumerate(pairwise(free))
+        )
+        taken = set()
+        for dist, j, k in pairs:
+            if dist > tol_m or j in taken or k in taken:
+                continue
+            p, q = free[j], free[k]
+            if p[3] == q[3]:
+                continue  # both ends of one piece
+            mid = (p[2] + q[2]) / 2
+            ax, v = edges[e][:2]
+            for t in (p, q):
+                out[t[3]][1][t[4]] = [v, mid] if ax == "x" else [mid, v]
+            taken |= {j, k}
+    return out
+
+
 def join_pieces(pieces: list[tuple[float, list]], snap_m: float = 1e-3) -> list:
     """Join pieces of the same depth that meet at a block edge (their clip points agree to ~1e-9 m;
     snapped to `snap_m` so they match exactly). Returns (depth_ft, LineString) per joined line."""
@@ -141,7 +231,7 @@ def join_pieces(pieces: list[tuple[float, list]], snap_m: float = 1e-3) -> list:
 def _block_job(job) -> tuple[Block, int, float]:
     from . import cache
 
-    dem, reg, b, ccfg, path, key = job
+    dem, grid, land_work, reg, b, ccfg, path, key = job
     t0 = time.time()
     lines = block_lines(
         dem,
@@ -150,19 +240,29 @@ def _block_job(job) -> tuple[Block, int, float]:
         ccfg["smooth_sigma_m"],
         ccfg["interval_ft"],
         path.with_name(path.stem + ".tmp"),
+        land_work,
+        grid,
     )
     cache.write(path, {"key": key, "lines": lines}, indent=None)
     return b, len(lines), time.time() - t0
 
 
 def block_key(
-    work: Path, reg: Region, b: Block, bl: list[Block], ccfg: dict
+    work: Path,
+    reg: Region,
+    b: Block,
+    bl: list[Block],
+    ccfg: dict,
+    res: float | None = None,
 ) -> str | None:
     """Cache key of a block's contours: the merge keys of every block under its window (ADR-028),
-    the contour settings and this module's code. None if a merge key is missing (always rebuild)."""
+    the level it's traced on (ADR-031), the contour settings and this module's code. None if a
+    merge key is missing (always rebuild)."""
     from . import cache
 
-    win, _ = _window(reg, b, margin_px(ccfg["smooth_sigma_m"], reg.res))
+    res = res or reg.res
+    m = int(np.ceil(margin_px(ccfg["smooth_sigma_m"], res) * res / reg.res))
+    win = _window(reg, b, m)
     r0, r1 = win.row_off, win.row_off + win.height
     c0, c1 = win.col_off, win.col_off + win.width
     keys = []
@@ -182,14 +282,48 @@ def block_key(
             "merge": keys,
             "window": [r0, r1, c0, c1],
             "core": [[s.start, s.stop] for s in b.core],
+            "res": res,
             "contours": {k: ccfg[k] for k in ("smooth_sigma_m", "interval_ft")},
-            "code": cache.code_version(("contours.py", "config.py")),
+            "code": cache.code_version(("contours.py", "config.py", "stack.py")),
         }
     )
 
 
+def trace_levels(
+    work: Path, reg: Region, bl: list[Block]
+) -> dict[tuple[int, int], float]:
+    """Each block's finest merge level (ADR-031), from its merge key's stats (region grid if
+    unknown)."""
+    from . import cache
+
+    out = {}
+    for b in bl:
+        k = cache.read(work / "blocks" / "keys" / f"{b.row:03d}_{b.col:03d}.json")
+        lv = (k or {}).get("stats", {}).get("levels") or [reg.res]
+        out[(b.row, b.col)] = min(lv)
+    return out
+
+
+def level_edges(reg: Region, bl: list[Block], res: dict) -> list[tuple]:
+    """Internal block edges between blocks traced on different levels, for `pair_edge_ends`."""
+    at = {(b.row, b.col): b for b in bl}
+    out = []
+    for b in bl:
+        g = b.core_grid
+        left, top = g.transform.c, g.transform.f
+        right, bottom = left + g.width * g.res, top - g.height * g.res
+        o = at.get((b.row, b.col + 1))
+        if o and res[(b.row, b.col)] != res[(o.row, o.col)]:
+            out.append(("x", right, bottom, top))
+        o = at.get((b.row + 1, b.col))
+        if o and res[(b.row, b.col)] != res[(o.row, o.col)]:
+            out.append(("y", bottom, left, right))
+    return out
+
+
 def build(
-    dem: Path,
+    work_or_dem,
+    land_lonlat,
     work: Path,
     out_pmtiles: Path,
     ccfg: dict,
@@ -197,11 +331,19 @@ def build(
     bcfg: dict,
     workers: int | None = None,
     force: bool = False,
+    grids: dict[float, Region] | None = None,
 ) -> Path:
+    """`work_or_dem`: the work dir, whose merge levels are stacked per block onto the block's finest
+    level (`grids`: those levels' grids, ADR-031); or a raster on the region grid."""
     from pyproj import Transformer
+    from shapely import ops
 
     from . import cache
 
+    src = ("stack", work_or_dem) if work_or_dem.is_dir() else work_or_dem
+    grids = grids or {reg.res: reg}
+    to_work = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
+    land_work = ops.transform(to_work.transform, land_lonlat)
     bl = blocks(reg, bcfg["size_m"], bcfg["margin_m"])
     cdir = work / "blocks" / "contours"
     names = {f"{b.row:03d}_{b.col:03d}" for b in bl}
@@ -214,13 +356,17 @@ def build(
     ):  # whole-region files from before
         (work / p).unlink(missing_ok=True)
 
+    res = trace_levels(work, reg, bl)
+    res = {k: (v if v in grids else reg.res) for k, v in res.items()}
     jobs = []
     for b in bl:
+        r = res[(b.row, b.col)]
         path = cdir / f"{b.row:03d}_{b.col:03d}.json"
-        key = block_key(work, reg, b, bl, ccfg)
+        key = block_key(work, reg, b, bl, ccfg, r)
         old = cache.read(path)
         if force or key is None or old is None or old["key"] != key:
-            jobs.append((dem, reg, b, ccfg, path, key))
+            g = None if r == reg.res else grids[r]
+            jobs.append((src, g, land_work, reg, b, ccfg, path, key))
     n = max(1, min(workers or bcfg.get("workers", 1), len(jobs)))
     log.info(
         "contours: %d blocks, %d unchanged, %d to trace",
@@ -253,6 +399,10 @@ def build(
             tuple(p)
             for p in cache.read(cdir / f"{b.row:03d}_{b.col:03d}.json")["lines"]
         ]
+    edges = level_edges(reg, bl, res)
+    if edges:
+        # pieces from blocks traced on different levels end a little apart at their shared edge
+        pieces = pair_edge_ends(pieces, edges, 4 * max(res.values()))
     joined = join_pieces(pieces)
 
     # Annotate major/index and per-feature min zoom (tippecanoe reads "tippecanoe": {"minzoom"}).

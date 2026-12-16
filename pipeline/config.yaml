@@ -16,8 +16,9 @@ regions:
     bbox: [-122.540, 37.445, -122.425, 37.622]
     resolution_m: 1.0       # output grid; NOAA 1 m cells one for one (ADR-024)
     grid_offset_m: 0.5
-    coarse_resolution_m: 2.0  # every block merges at 2 m; also at 1 m near cells that don't fit it (NOAA), blended in (ADR-029)
-    coarse_grid_offset_m: 0.0 # CSMP's 2 m cells (edges on even metres)
+    coarse_levels:          # resolution ladder (ADR-031), fine → coarse as [cell m, edge offset m]: every block merges on the
+      - [2.0, 0.0]          #   last, finer levels only near data that needs them, each blended into the next coarser one.
+      - [4.0, 2.0]          #   CSMP's 2 m cells (edges on even metres); BlueTopo's 4 m cells (edges at 4k + 2 m)
     min_zoom: 10
     max_zoom: 16
     relief_max_zoom: 17
@@ -35,8 +36,9 @@ blocks:
   margin_m: 500
   workers: 4                # processes merging blocks at once; ~1.2 GB each (ADR-027)
 feather_m: 60
-fine_blend_m: 60            # where a region has a coarse grid: the fine-grid merge fades into the coarse one over this distance (ADR-029)
+fine_blend_m: 60            # each level's merge fades into the next coarser one over this distance outside its data (ADR-029, ADR-031)
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
+fill_land_cap_m: 2.0        # low-confidence fills see land above this as this (cliff slopes ran on into the water, ADR-031)
 min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them
 
 sources:
@@ -125,9 +127,9 @@ tiles:
   relief_format: webp
   relief_quality: 85
   relief_webp_method: 4       # encoder effort; 6 is 13× slower for 2 % smaller tiles, same quality
-  relief_hd:                  # extra relief zoom where the data has fine cells, in bathy-relief-hd.pmtiles (ADR-025)
-    zoom: 18                  # shading computed at 0.47 m: crisper than z17 stretched 2× on 2–3× screens
-    max_cell_m: 1.0           # native cell size (cell_m.tif) that earns it
+  relief_zooms_past_data: 1   # relief to one zoom past the data's (ADR-017): 2 m → z17, 1 m → z18, 4 m → z16, per area (ADR-031)
+  relief_hd:                  # zooms past the region's relief_max_zoom (ADR-025): only tiles where enough of the area has data that fine
+    zoom: 18                  # last relief zoom anywhere; shading computed at 0.47 m: crisper than z17 stretched 2× on 2–3× screens
     min_fraction: 0.05        # share of a tile's area with such cells
   dem_format: webp-lossless   # Terrarium RGB; must stay lossless
   dem_zoom: 15                # the DEM tiles' only zoom, for tap-for-depth (ADR-026): 3.8 m pixels, 99 % of taps within 0.7 ft of z16

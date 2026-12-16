@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from affine import Affine
 from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
@@ -27,10 +28,11 @@ from .config import (
     Block,
     Region,
     blocks,
-    coarse_lattice,
     edge_offset,
     grid_on,
     lattice,
+    levels,
+    need_level,
 )
 from .sources import bluetopo, csmp, land, noaa_bag
 
@@ -249,13 +251,15 @@ def bluetopo_surface(
 
 
 def fill_low_confidence(
-    z: np.ndarray, trend: np.ndarray, tension: float = 0.0
+    z: np.ndarray, trend: np.ndarray, tension: float = 0.0, cap: float | None = None
 ) -> np.ndarray:
     """Fill the gaps left where only low-confidence data exists (ADR-022): the smoothed trend plus a
     tension-spline correction that matches the merged surface around each gap in value and slope
     (the tension limits overshoot next to rough rock). Small or enclosed gaps follow the surveys
     around them; large open ones keep the trend's broad shape. Gaps with no data around them get
-    the trend as is."""
+    the trend as is. Known values above `cap` (land: cliffs, dunes) enter the fill as `cap`: their
+    slope would otherwise carry on into the water (ADR-031: a fill against a 30 m cliff came out
+    metres above MLLW, more so on coarser grids)."""
     from . import fill
 
     gap = np.isnan(z) & ~np.isnan(trend)
@@ -263,7 +267,8 @@ def fill_low_confidence(
         return z
     t_ext = merge.extend(trend, 3)
     known = ~np.isnan(z) & ~np.isnan(t_ext)
-    c = np.where(known, z - t_ext, np.nan)
+    zk = z if cap is None else np.minimum(z, cap)
+    c = np.where(known, zk - t_ext, np.nan)
     c = fill.spline(c, known, gap, tension)
     out = z.copy()
     out[gap] = trend[gap] + np.nan_to_num(c[gap], nan=0.0)
@@ -354,23 +359,38 @@ OUTPUTS = {
         "float32",
         np.nan,
     ),  # incl. land (hillshade context, DEM tiles)
-    "dem": ("dem_mllw", "float32", np.nan),  # water only
     "class": ("source_class", "uint8", merge.NODATA_CLASS),  # merge.SOURCE_CLASS codes
     "cell": ("cell_m", "float32", np.nan),  # native cell size, water only (ADR-025)
 }
 
 
 def outputs(work: Path) -> dict[str, Path]:
-    out = {k: work / f"{stem}.vrt" for k, (stem, _, _) in OUTPUTS.items()}
-    out["land"] = work / "land.geojson"
-    return out
+    """Per-level VRTs are read through `stack.read` (ADR-031); this is the land polygon. There is no
+    water-only elevation: readers mask with land.geojson."""
+    return {"land": work / "land.geojson"}
 
 
-def merge_block(cfg: dict, reg: Region, fetched: dict, off) -> dict[str, np.ndarray]:
+def beyond_reach(
+    mask: np.ndarray, near: np.ndarray, res: float, reach_m: float
+) -> np.ndarray:
+    """Pixels of `mask` farther than `reach_m` from every `near` pixel (all of them if none)."""
+    from scipy.ndimage import distance_transform_edt
+
+    if not near.any():
+        return mask
+    return mask & (distance_transform_edt(~near) * res > reach_m)
+
+
+def merge_block(
+    cfg: dict, reg: Region, fetched: dict, off, prior: np.ndarray | None = None
+) -> dict[str, np.ndarray]:
     """Normalize → datum → merge → fill on one block's merge grid (`reg`: the block with its margin,
-    on the region grid or the coarse grid, ADR-029). Returns elevation, class and cell size on that
-    grid, not yet masked to water (`block_outputs` does that), the low-confidence fill, and `fine`:
-    pixels whose survey cells the coarse grid can't take as they are (finer, or on another lattice)."""
+    on one of the region's levels, ADR-031). Returns elevation, class and cell size on that grid, not
+    yet masked to water (`block_outputs` does that), the low-confidence fill, and `need`: the level
+    each pixel's dominant data needs (`config.need_level`; inf = no data).
+    `prior`: the coarser levels' result on this grid. Given, the low-confidence fill is solved only
+    within reach of the blend (`fine_blend_m`) of data that needs this level; farther fill pixels
+    take `prior` and serve as the solve's outer boundary (they'd get weight 0 in `blend_fine`)."""
     offsets: dict = {}
     layers, cells = normalize(cfg, reg, fetched, offsets)
     if isinstance(off, datum.OffsetGrid):  # per pixel (ADR-030)
@@ -391,13 +411,28 @@ def merge_block(cfg: dict, reg: Region, fetched: dict, off) -> dict[str, np.ndar
         ordered.append(z)
     tension = cfg["fill_tension_per_m2"] * reg.res**2
     z, layer_idx = merge.feather_merge(ordered, cfg["feather_m"] / reg.res, tension)
+    lv = levels(cfg, reg.name)
+    need = np.full(reg.shape, np.inf)
+    for i, p in enumerate(prio, start=1):
+        here = layer_idx == i
+        res_, off_ = np.asarray(cells[p["source"]]), np.asarray(offsets[p["source"]])
+        n = need_level(res_, off_, lv)
+        need[here] = n[here] if np.ndim(n) else n
     trend = layers.get(("bluetopo_trend", None, 0, 0))
     filled = np.zeros(reg.shape, dtype=bool)
     if trend is not None:
         vd = cfg["sources"]["bluetopo"]["vertical_datum"]
         trend = datum.navd88_to_mllw(trend, off) if vd == "NAVD88" else trend
         filled = np.isnan(z) & ~np.isnan(trend)
-        z = fill_low_confidence(z, trend, tension)
+        zf = z
+        if prior is not None and filled.any():
+            reach = float(cfg.get("fine_blend_m", 0.0)) + 3 * reg.res
+            far = beyond_reach(
+                filled & ~np.isnan(prior), need <= reg.res + 1e-6, reg.res, reach
+            )
+            zf = z.copy()
+            zf[far] = prior[far]
+        z = fill_low_confidence(zf, trend, tension, cfg.get("fill_land_cap_m"))
     # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
@@ -419,26 +454,10 @@ def merge_block(cfg: dict, reg: Region, fetched: dict, off) -> dict[str, np.ndar
         cell[here] = c[here] if isinstance(c, np.ndarray) else c
     if trend is not None:
         cell[filled] = cells["bluetopo"]
-    fine = np.zeros(reg.shape, dtype=bool)
-    coarse = coarse_lattice(cfg, reg.name)
-    if coarse is not None:
-        for i, p in enumerate(prio, start=1):
-            res_, off_ = (
-                np.asarray(cells[p["source"]]),
-                np.asarray(offsets[p["source"]]),
-            )
-            need = _off_lattice(res_, off_, coarse)
-            fine |= (layer_idx == i) & need
+    if trend is not None:
+        need[filled] = need_level(cells["bluetopo"], offsets["bluetopo"], lv)
     cell = np.maximum(cell, reg.res)
-    return {"dem_full": z, "class": cls, "cell": cell, "filled": filled, "fine": fine}
-
-
-def _off_lattice(res, off, coarse: tuple[float, float]):
-    """True where cells of size `res` with edges at `off` aren't cells of the coarse grid."""
-    with np.errstate(invalid="ignore"):
-        return (res < coarse[0] - 1e-6) | (
-            (np.abs(res - coarse[0]) < 1e-6) & (np.abs(off - coarse[1]) > 1e-3)
-        )
+    return {"dem_full": z, "class": cls, "cell": cell, "filled": filled, "need": need}
 
 
 def cut_fills(filled: np.ndarray, inner: tuple[slice, slice]) -> np.ndarray:
@@ -475,35 +494,39 @@ def _valid(d, win) -> bool:
     return bool(ok.any())
 
 
-def needs_fine(cfg: dict, reg: Region, b: Block, inputs: dict) -> bool:
-    """Whether block `b` also merges on the region grid (ADR-029): some source file has data within
-    `fine_blend_m` of its core whose cells the coarse grid can't take as they are: finer cells, or
-    cells of the coarse size on another lattice (NOAA's 2 m cells on odd metres, CSMP's on even ones).
-    The reach past the core means the blocks on both sides of an edge blend the same way."""
-    coarse = coarse_lattice(cfg, reg.name)
-    if coarse is None or coarse == lattice(reg):
-        return False
-    pad = float(cfg.get("fine_blend_m", 0.0)) + 2 * coarse[0]
+def finest_need(cfg: dict, reg: Region, b: Block, inputs: dict) -> float:
+    """Finest level (ADR-031) that some source file's data within `fine_blend_m` of block `b`'s core
+    needs (`config.need_level` of the file's cells). The reach past the core means the blocks on
+    both sides of an edge blend the same way."""
+    lv = levels(cfg, reg.name)
+    best = lv[-1][0]
+    pad = float(cfg.get("fine_blend_m", 0.0)) + 2 * lv[-1][0]
     for paths in inputs.values():
         for p in paths:
             with rasterio.open(p) as d:
                 res = abs(d.transform.a)
-                if not _off_lattice(res, edge_offset(d.transform.c, res), coarse):
+                n = need_level(res, edge_offset(d.transform.c, res), lv)
+                if n >= best:
                     continue
                 win = _window(d, b.core_grid, pad)
                 if win is not None and _valid(d, win):
-                    return True
-    return False
+                    best = n
+    return best
 
 
 def merge_grids(cfg: dict, reg: Region, b: Block, inputs: dict) -> list[Region]:
-    """The grids block `b` merges on (ADR-029): its own grid (core + margin) in regions without a
-    coarse grid; else the coarse grid covering it, plus its own grid if `needs_fine`."""
-    coarse = coarse_lattice(cfg, reg.name)
-    if coarse is None or coarse == lattice(reg):
+    """The grids block `b` merges on, coarse → fine (ADR-029, ADR-031): every level from the region's
+    coarsest down to the finest its data needs (`finest_need`); the region's own level is the
+    block's grid (core + margin), the others cover it."""
+    lv = levels(cfg, reg.name)
+    if len(lv) == 1:
         return [b.grid]
-    cg = grid_on(b.grid, *coarse)
-    return [cg, b.grid] if needs_fine(cfg, reg, b, inputs) else [cg]
+    finest = finest_need(cfg, reg, b, inputs)
+    return [
+        b.grid if (L, o) == lattice(reg) else grid_on(b.grid, L, o)
+        for L, o in reversed(lv)
+        if L >= finest - 1e-6
+    ]
 
 
 def _resample(
@@ -552,61 +575,134 @@ def blend_fine(
     coarse: dict[str, np.ndarray],
     res: float,
     blend_m: float,
-) -> dict[str, np.ndarray]:
-    """Fine-grid merge over the coarse one (both on the block's own grid, ADR-029): the fine result
-    unchanged where `fine["fine"]` (cells the coarse grid can't take), fading into the coarse result
-    over `blend_m` outside those pixels (smoothstep). Elsewhere the coarse result, so block edges
-    and low-confidence fills (whose spline solve depends on the grid) match the neighbours."""
+    level: float | None = None,
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """One level's merge over the coarser result brought onto its grid (ADR-029, ADR-031): the fine
+    result unchanged where its data needs this level or a finer one (`need` ≤ `level`, default
+    `res`), fading into the coarse result over `blend_m` outside those pixels (smoothstep).
+    Elsewhere the coarse result, so block edges and low-confidence fills (whose spline solve depends
+    on the grid) match the neighbours. Returns the blend and the fine result's weight."""
     from scipy.ndimage import distance_transform_edt
 
-    m = fine["fine"]
+    level = res if level is None else level
+    m = fine["need"] <= level + 1e-6
     if not m.any():
-        return {**coarse, "fine": m}
+        return {**coarse}, np.zeros(m.shape)
     d = distance_transform_edt(~m) * res
     w = np.clip(1 - d / max(blend_m, 1e-9), 0, 1)
     w = w * w * (3 - 2 * w)
     zf, zc = fine["dem_full"], coarse["dem_full"]
     z = np.where(np.isnan(zc), zf, np.where(np.isnan(zf), zc, w * zf + (1 - w) * zc))
     use_f = w >= 0.5
-    out = {"dem_full": z, "fine": m}
-    for k in ("class", "cell", "filled", "cut"):
-        out[k] = np.where(use_f, fine[k], coarse[k])
-    return out
+    out = {"dem_full": z}
+    for k in ("class", "cell", "filled", "cut", "need", "level"):
+        if k in fine and k in coarse:
+            out[k] = np.where(use_f, fine[k], coarse[k])
+    return out, w
 
 
-def block_outputs(
-    cfg: dict, reg: Region, b: Block, grids: list[Region], merged: list, land_work
-):
-    """Per-grid `merge_block` results → the OUTPUTS arrays on block `b`'s core, masked to water,
-    plus the water mask and the cut fills (stats only). The land mask is rasterized on the region
-    grid."""
-    arrs = None
-    for g, a in zip(grids, merged):
-        a = {**a, "cut": cut_fills(a["filled"], _inner(g, b))}
-        a = onto(a, g, b.grid)
-        if arrs is None:
-            arrs = a
-        else:
-            arrs = blend_fine(a, arrs, reg.res, float(cfg.get("fine_blend_m", 0.0)))
-    core = {k: v[b.inner] for k, v in arrs.items()}
-    g = b.core_grid
-    water = ~rasterize(
+def level_core(b: Block, g: Region, reg: Region) -> tuple[slice, slice]:
+    """Pixels of merge grid `g` that belong to block `b` (ADR-031): those whose centres lie in its
+    core, so the blocks' level grids partition the level like the cores partition the region (no
+    centre falls on a core edge: the edges are at x.5 m, the centres of every level at whole
+    metres). Along the region's outer edge, cells that only partly cover the region count too, so
+    each level reaches the edge."""
+    if g == b.grid:
+        return b.inner
+    c = b.core_grid
+    L = g.res
+    fx0 = (c.transform.c - g.transform.c) / L
+    fx1 = fx0 + c.width * c.res / L
+    fy0 = (g.transform.f - c.transform.f) / L
+    fy1 = fy0 + c.height * c.res / L
+
+    def lo(v, edge):
+        return int(np.floor(v + 1e-9)) if edge else int(np.ceil(v - 0.5))
+
+    def hi(v, edge):
+        return int(np.ceil(v - 1e-9)) if edge else int(np.ceil(v - 0.5))
+
+    return (
+        slice(
+            max(lo(fy0, b.core[0].start == 0), 0),
+            min(hi(fy1, b.core[0].stop == reg.height), g.height),
+        ),
+        slice(
+            max(lo(fx0, b.core[1].start == 0), 0),
+            min(hi(fx1, b.core[1].stop == reg.width), g.width),
+        ),
+    )
+
+
+def sub_grid(g: Region, win: tuple[slice, slice]) -> Region:
+    return replace(
+        g,
+        transform=g.transform @ Affine.translation(win[1].start, win[0].start),
+        width=win[1].stop - win[1].start,
+        height=win[0].stop - win[0].start,
+    )
+
+
+def water_mask(land_work, g: Region) -> np.ndarray:
+    return ~rasterize(
         [(land_work, 1)],
         out_shape=g.shape,
         transform=g.transform,
         fill=0,
         dtype="uint8",
     ).astype(bool)
-    z = core["dem_full"]
-    return {
-        "dem_full": z,
+
+
+def block_outputs(
+    cfg: dict, reg: Region, b: Block, grids: list[Region], merge_at, land_work
+):
+    """Per-level `merge_at(grid, prior)` results (`merge_block`, coarse → fine; `prior` is the result
+    so far on that grid, None for the coarsest) → each level's OUTPUTS arrays on its part of
+    block `b` (ADR-031): the coarsest merge as it is; each finer one blended over the result so far
+    (`blend_fine`), kept only where it counts (weight > 0, NaN elsewhere), so readers stack the
+    levels. Class and cell size are masked to the level's water; elevation keeps the land.
+    Also `final`: the finest level's result on its whole part of the block (water mask, cut fills,
+    level used per pixel), for the stats."""
+    blend_m = float(cfg.get("fine_blend_m", 0.0))
+    out = []
+    acc = prev = None
+    for g in grids:
+        up = None if acc is None else onto(acc, prev, g)
+        a = merge_at(g, None if up is None else up["dem_full"])
+        a = {**a, "cut": cut_fills(a["filled"], _inner(g, b))}
+        a["level"] = np.full(g.shape, g.res)
+        if up is None:
+            acc, keep = a, np.ones(g.shape, bool)
+        else:
+            acc, w = blend_fine(a, up, g.res, blend_m)
+            keep = w > 0
+        prev = g
+        win = level_core(b, g, reg)
+        cg = sub_grid(g, win)
+        water = water_mask(land_work, cg)
+        k = keep[win]
+        z = acc["dem_full"][win]
+        out.append(
+            (
+                cg,
+                {
+                    "dem_full": np.where(k, z, np.nan),
+                    "class": np.where(
+                        k & water, acc["class"][win], merge.NODATA_CLASS
+                    ).astype("uint8"),
+                    "cell": np.where(k & water, acc["cell"][win], np.nan),
+                },
+            )
+        )
+    final = {
+        "grid": cg,
         "dem": np.where(water, z, np.nan),
-        "class": np.where(water, core["class"], merge.NODATA_CLASS).astype("uint8"),
-        "cell": np.where(water, core["cell"], np.nan),
+        "class": acc["class"][win],
         "water": water,
-        "cut": core["cut"],
-        "fine": core["fine"],
+        "cut": acc["cut"][win],
+        "level": acc["level"][win],
     }
+    return out, final
 
 
 def _inner(mgrid: Region, b: Block) -> tuple[slice, slice]:
@@ -638,49 +734,54 @@ _ONE_THREAD = {
 
 @dataclass
 class BlockStats:
-    n_water: int = 0
-    n_data: int = 0
-    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(6, dtype=np.int64))
+    """Areas in m² (blocks' finest levels differ, ADR-031)."""
+
+    water_m2: float = 0.0
+    data_m2: float = 0.0
+    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(6))
     zmin: float = np.inf
     zmax: float = -np.inf
-    n_cut: int = 0
+    cut_m2: float = 0.0
     seconds: float = 0.0
-    res: float = 0.0  # finest merge grid's cell size (ADR-029)
-    n_fine: int = 0  # water px taken from the fine-grid merge (ADR-029)
+    levels: list = field(default_factory=list)  # merge grids' cell sizes, coarse → fine
+    by_level: dict = field(
+        default_factory=dict
+    )  # level (m, as str) → water m² it's used on
 
     def add(self, o: BlockStats) -> None:
-        self.n_water += o.n_water
-        self.n_data += o.n_data
-        self.by_cls += o.by_cls
+        self.water_m2 += o.water_m2
+        self.data_m2 += o.data_m2
+        self.by_cls = self.by_cls + o.by_cls
         self.zmin, self.zmax = min(self.zmin, o.zmin), max(self.zmax, o.zmax)
-        self.n_cut += o.n_cut
-        self.n_fine += o.n_fine
+        self.cut_m2 += o.cut_m2
+        for k, v in o.by_level.items():
+            self.by_level[k] = self.by_level.get(k, 0.0) + v
 
     def to_json(self) -> dict:
         return {
-            "n_water": self.n_water,
-            "n_data": self.n_data,
+            "water_m2": self.water_m2,
+            "data_m2": self.data_m2,
             "by_cls": self.by_cls.tolist(),
             "zmin": self.zmin if np.isfinite(self.zmin) else None,
             "zmax": self.zmax if np.isfinite(self.zmax) else None,
-            "n_cut": self.n_cut,
+            "cut_m2": self.cut_m2,
             "seconds": self.seconds,
-            "res": self.res,
-            "n_fine": self.n_fine,
+            "levels": self.levels,
+            "by_level": self.by_level,
         }
 
     @classmethod
     def from_json(cls, d: dict) -> BlockStats:
         return cls(
-            n_water=d["n_water"],
-            n_data=d["n_data"],
-            by_cls=np.asarray(d["by_cls"], dtype=np.int64),
+            water_m2=d["water_m2"],
+            data_m2=d["data_m2"],
+            by_cls=np.asarray(d["by_cls"], dtype="float64"),
             zmin=np.inf if d["zmin"] is None else d["zmin"],
             zmax=-np.inf if d["zmax"] is None else d["zmax"],
-            n_cut=d["n_cut"],
+            cut_m2=d["cut_m2"],
             seconds=d["seconds"],
-            res=d.get("res", 0.0),
-            n_fine=d.get("n_fine", 0),
+            levels=d["levels"],
+            by_level=d["by_level"],
         )
 
 
@@ -776,12 +877,22 @@ def block_key(
     }
 
 
-def _block_files(bdir: Path, b: Block) -> list[Path]:
-    return [bdir / stem / f"{block_name(b)}.tif" for stem, _, _ in OUTPUTS.values()]
+def level_dir(bdir: Path, res: float) -> Path:
+    return bdir / f"{res:g}m"
+
+
+def _block_files(bdir: Path, b: Block, grids: list[Region]) -> list[Path]:
+    """The block's files: one per merge grid's level and output (ADR-031)."""
+    return [
+        level_dir(bdir, g.res) / stem / f"{block_name(b)}.tif"
+        for g in grids
+        for stem, _, _ in OUTPUTS.values()
+    ]
 
 
 def _block_job(job) -> tuple[Block, BlockStats]:
-    """Merge one block, write its core GeoTIFFs, then its key; top level so a process pool can run it."""
+    """Merge one block, write its GeoTIFFs per level, then its key; top level so a process pool can
+    run it."""
     from . import cache
 
     cfg, reg, b, grids, fetched, land_work, off, bdir, key = job
@@ -790,21 +901,32 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     kpath.unlink(
         missing_ok=True
     )  # no valid key while the block's files are being replaced
-    merged = [merge_block(cfg, g, fetched, off) for g in grids]
-    core = block_outputs(cfg, reg, b, grids, merged, land_work)
-    for path, (_, dtype, nodata), k in zip(
-        _block_files(bdir, b), OUTPUTS.values(), OUTPUTS
-    ):
-        write_tif(path, b.core_grid, core[k], dtype, nodata)
-    zw = core["dem"]
+    for d in bdir.glob("*m"):  # levels it no longer merges at would stay in the mosaics
+        for stem, _, _ in OUTPUTS.values():
+            (d / stem / f"{block_name(b)}.tif").unlink(missing_ok=True)
+    per_level, fin = block_outputs(
+        cfg,
+        reg,
+        b,
+        grids,
+        lambda g, prior: merge_block(cfg, g, fetched, off, prior),
+        land_work,
+    )
+    for g, arrs in per_level:
+        for k, (stem, dtype, nodata) in OUTPUTS.items():
+            path = level_dir(bdir, g.res) / stem / f"{block_name(b)}.tif"
+            write_tif(path, g, arrs[k], dtype, nodata)
+    px = fin["grid"].res ** 2
+    zw = fin["dem"]
     wv = ~np.isnan(zw)
+    lv = fin["level"][fin["water"]]
     st = BlockStats(
-        n_water=int(core["water"].sum()),
-        n_data=int(wv.sum()),
-        by_cls=np.bincount(core["class"][wv], minlength=6)[:6].astype(np.int64),
-        n_cut=int(core["cut"].sum()),
-        n_fine=int((core["fine"] & core["water"]).sum()),
-        res=min(g.res for g in grids),
+        water_m2=float(fin["water"].sum()) * px,
+        data_m2=float(wv.sum()) * px,
+        by_cls=np.bincount(fin["class"][wv], minlength=6)[:6].astype("float64") * px,
+        cut_m2=float(fin["cut"].sum()) * px,
+        levels=[g.res for g in grids],
+        by_level={f"{L:g}": float((lv == L).sum()) * px for L in np.unique(lv)},
     )
     if wv.any():
         st.zmin, st.zmax = float(zw[wv].min()), float(zw[wv].max())
@@ -813,12 +935,55 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     return b, st
 
 
-def _remove_stale(bdir: Path, names: set[str]) -> None:
-    """Delete block files and keys of blocks no longer in the region's block list."""
-    for sub in [*(stem for stem, _, _ in OUTPUTS.values()), "keys"]:
-        for p in (bdir / sub).glob("*"):
-            if p.stem not in names:
-                p.unlink()
+def _remove_stale(bdir: Path, names: set[str], lv: list[tuple[float, float]]) -> None:
+    """Delete block files and keys of blocks no longer in the region's block list, levels no longer
+    in the ladder, and the single-level layout from before ADR-031."""
+    import shutil
+
+    for stem, _, _ in OUTPUTS.values():
+        shutil.rmtree(bdir / stem, ignore_errors=True)
+        (bdir / f"{stem}.txt").unlink(missing_ok=True)
+    shutil.rmtree(bdir / "dem_mllw", ignore_errors=True)
+    (bdir / "dem_mllw.txt").unlink(missing_ok=True)
+    keep = {level_dir(bdir, L).name for L, _ in lv}
+    for d in bdir.glob("*m"):
+        if d.is_dir() and d.name not in keep:
+            shutil.rmtree(d)
+    for p in [*bdir.glob("*m/*/*.tif"), *(bdir / "keys").glob("*")]:
+        if p.stem not in names:
+            p.unlink()
+
+
+def mosaic(work: Path, lv: list[tuple[float, float]]) -> None:
+    """One VRT per level and output over its block files: levels/<stem>_<res>m.vrt (ADR-031).
+    `stack.read` stacks them for readers. Paths are relative, so a copy of work/<region>/ stays
+    self-contained."""
+    bdir, ldir = work / "blocks", work / "levels"
+    ldir.mkdir(exist_ok=True)
+    for p in ldir.glob("*"):
+        p.unlink()
+    for stem, _, _ in OUTPUTS.values():
+        (work / f"{stem}.vrt").unlink(
+            missing_ok=True
+        )  # stacked VRTs of an earlier ADR-031 try
+        for p in work.glob(f"{stem}_[0-9]*m.vrt"):
+            p.unlink()
+        for L, _ in lv:
+            tifs = sorted((level_dir(bdir, L) / stem).glob("*.tif"))
+            if tifs:
+                lst = ldir / f"{stem}_{L:g}m.txt"
+                lst.write_text("".join(f"../{p.relative_to(work)}\n" for p in tifs))
+                subprocess.run(
+                    [
+                        "gdalbuildvrt",
+                        "-q",
+                        "-input_file_list",
+                        lst.name,
+                        f"{stem}_{L:g}m.vrt",
+                    ],
+                    check=True,
+                    cwd=ldir,
+                )
 
 
 def run(
@@ -865,12 +1030,18 @@ def run(
 
     out = outputs(work)
     bdir = work / "blocks"
-    for stem, _, _ in OUTPUTS.values():  # whole-region GeoTIFFs from before ADR-027
-        (work / f"{stem}.tif").unlink(missing_ok=True)
+    for stem in [*(s for s, _, _ in OUTPUTS.values()), "dem_mllw"]:
+        (work / f"{stem}.tif").unlink(
+            missing_ok=True
+        )  # whole-region GeoTIFFs from before ADR-027
+    (work / "dem_mllw.vrt").unlink(
+        missing_ok=True
+    )  # water-only VRT from before ADR-031
+    lv = levels(cfg, reg.name)
 
     bc = cfg["blocks"]
     bl = blocks(reg, bc["size_m"], bc["margin_m"])
-    _remove_stale(bdir, {block_name(b) for b in bl})
+    _remove_stale(bdir, {block_name(b) for b in bl}, lv)
     bounds = source_bounds(fetched, reg.crs)
 
     tot = BlockStats()
@@ -884,7 +1055,7 @@ def run(
             inputs = block_inputs(fetched, bounds, grids[0])
         key = block_key(cfg, reg, b, inputs, land_work, off, raw, checksums, grids)
         old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
-        have = all(p.exists() for p in _block_files(bdir, b))
+        have = all(p.exists() for p in _block_files(bdir, b, grids))
         if not force and have and old and old["key"] == cache.digest(key):
             tot.add(BlockStats.from_json(old["stats"]))
             continue
@@ -902,9 +1073,9 @@ def run(
     jobs = [j for _, _, j in todo]
 
     n_workers = max(1, min(workers or bc.get("workers", 1), len(jobs)))
-    if coarse_lattice(cfg, reg.name) is not None:
+    if len(lv) > 1:
         log.info(
-            "merge grids: %s (ADR-029)",
+            "merge grids: %s (ADR-031)",
             ", ".join(f"{n} block(s) on {r}" for r, n in sorted(by_res.items())),
         )
     log.info(
@@ -941,7 +1112,7 @@ def run(
                 len(jobs),
                 b.row,
                 b.col,
-                ", + 1 m merge" if st.n_fine else "",
+                ", " + " + ".join(f"{r:g}" for r in st.levels) + " m",
                 st.seconds,
             )
     finally:
@@ -953,44 +1124,30 @@ def run(
                 else:
                     os.environ[k] = v
 
-    for key, (stem, _, _) in OUTPUTS.items():
-        # Paths relative to the VRT, so a copy of work/<region>/ stays self-contained.
-        lst = bdir / f"{stem}.txt"
-        tifs = sorted((bdir / stem).glob("*.tif"))
-        lst.write_text("".join(f"{p.relative_to(work)}\n" for p in tifs))
-        out[key].unlink(missing_ok=True)
-        subprocess.run(
-            [
-                "gdalbuildvrt",
-                "-q",
-                "-input_file_list",
-                str(lst.relative_to(work)),
-                out[key].name,
-            ],
-            check=True,
-            cwd=work,
-        )
+    mosaic(work, lv)
     out["land"].write_text(
         json.dumps({"type": "Feature", "properties": {}, "geometry": mapping(poly)})
     )
 
     log.info(
-        "water px with data: %.1f%%; by class %s",
-        100 * tot.n_data / max(tot.n_water, 1),
-        {i: f"{tot.by_cls[i] / max(tot.n_data, 1):.1%}" for i in range(1, 6)},
+        "water with data: %.1f%%; by class %s",
+        100 * tot.data_m2 / max(tot.water_m2, 1),
+        {i: f"{tot.by_cls[i] / max(tot.data_m2, 1):.1%}" for i in range(1, 6)},
     )
     log.info("depth range (water): %.1f .. %.1f m MLLW", tot.zmin, tot.zmax)
-    if tot.n_fine:
+    if len(lv) > 1:
         log.info(
-            "water px from the region-grid merge (ADR-029): %.1f%%",
-            100 * tot.n_fine / max(tot.n_water, 1),
+            "water by merge level (ADR-031): %s",
+            ", ".join(
+                f"{k} m {v / max(tot.water_m2, 1):.1%}"
+                for k, v in sorted(tot.by_level.items(), key=lambda kv: float(kv[0]))
+            ),
         )
-    n_cut, n_water = tot.n_cut, tot.n_water
-    if n_cut:
+    if tot.cut_m2:
         # With a 500 m margin these changed the result by ≤ 1.5 mm on pacifica-hmb (ADR-027).
         log.info(
-            "low-confidence fills cut by a block edge: %d px (%.1f%% of water)",
-            n_cut,
-            100 * n_cut / max(n_water, 1),
+            "low-confidence fills cut by a block edge: %.0f m² (%.1f%% of water)",
+            tot.cut_m2,
+            100 * tot.cut_m2 / max(tot.water_m2, 1),
         )
     return out

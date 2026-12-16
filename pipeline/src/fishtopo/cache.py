@@ -75,6 +75,7 @@ def merge_config(cfg: dict, reg: Region) -> dict:
         "feather_m": cfg["feather_m"],
         "fine_blend_m": cfg.get("fine_blend_m"),
         "fill_tension_per_m2": cfg["fill_tension_per_m2"],
+        "fill_land_cap_m": cfg.get("fill_land_cap_m"),
         "min_class_fragment_m2": cfg["min_class_fragment_m2"],
         "datum": cfg["datum"],
         "blocks": {k: v for k, v in cfg["blocks"].items() if k != "workers"},

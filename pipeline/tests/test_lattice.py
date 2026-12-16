@@ -1,4 +1,4 @@
-"""Per-block merge grids (ADR-029): which blocks also merge on the fine grid, the way back to the region grid, the blend."""
+"""Per-block merge grids (ADR-029, ADR-031): which levels a block merges on, the way between levels, the blend, level grids per block."""
 
 from dataclasses import replace
 
@@ -7,11 +7,11 @@ import rasterio
 from affine import Affine
 from rasterio.enums import Resampling
 
-from fishtopo.build import _resample, blend_fine, merge_grids, needs_fine
-from fishtopo.config import blocks, grid_on, lattice, region
+from fishtopo.build import _resample, blend_fine, finest_need, level_core, merge_grids
+from fishtopo.config import blocks, grid_on, lattice, levels, need_level, region
 
 
-def _cfg(coarse=True):
+def _cfg(coarse=True, ladder=((2.0, 0.0),)):
     r = {
         "bbox": [-122.54, 37.58, -122.52, 37.595],
         "resolution_m": 1.0,
@@ -21,7 +21,7 @@ def _cfg(coarse=True):
         "sources": [],
     }
     if coarse:
-        r |= {"coarse_resolution_m": 2.0, "coarse_grid_offset_m": 0.0}
+        r |= {"coarse_levels": [list(x) for x in ladder]}
     return {"work_crs": "EPSG:26910", "fine_blend_m": 60, "regions": {"t": r}}
 
 
@@ -93,14 +93,15 @@ def test_fine_merge_only_near_cells_the_coarse_grid_cant_take(tmp_path):
     noaa1_near = _tif(tmp_path / "noaa1_near.tif", reg, 1.0, 0.5, near)
     noaa1 = _tif(tmp_path / "noaa1.tif", reg, 1.0, 0.5, every)
 
-    assert not needs_fine(cfg, reg, b, {})
-    assert not needs_fine(
-        cfg, reg, b, {"c": [csmp], "b": [bt]}
-    )  # all on (or coarser than) 2 m
-    assert needs_fine(cfg, reg, b, {"n": [noaa2]})  # 2 m cells on odd metres
-    assert needs_fine(cfg, reg, b, {"n": [noaa1]})
-    assert needs_fine(cfg, reg, b, {"n": [noaa1_near]})
-    assert not needs_fine(cfg, reg, b, {"n": [noaa1_far], "c": [csmp]})
+    def fine(inputs):
+        return finest_need(cfg, reg, b, inputs) < 2
+
+    assert not fine({})
+    assert not fine({"c": [csmp], "b": [bt]})  # all on (or coarser than) 2 m
+    assert fine({"n": [noaa2]})  # 2 m cells on odd metres
+    assert fine({"n": [noaa1]})
+    assert fine({"n": [noaa1_near]})
+    assert not fine({"n": [noaa1_far], "c": [csmp]})
     grids = merge_grids(cfg, reg, b, {"n": [noaa1]})
     assert [lattice(g) for g in grids] == [(2.0, 0.0), (1.0, 0.5)] and grids[
         1
@@ -109,6 +110,62 @@ def test_fine_merge_only_near_cells_the_coarse_grid_cant_take(tmp_path):
     # a region without a coarse grid merges every block on its own grid only
     flat = _cfg(coarse=False)
     assert merge_grids(flat, region(flat, "t"), b, {"n": [noaa1]}) == [b.grid]
+
+
+def test_ladder_merges_every_level_from_the_coarsest_to_the_finest_needed(tmp_path):
+    cfg = _cfg(ladder=((2.0, 0.0), (4.0, 2.0)))
+    reg = region(cfg, "t")
+    (b,) = blocks(reg, 1e6, 0)
+    every = _everywhere(reg)
+    bt = _tif(tmp_path / "bt.tif", reg, 4.0, 2.0, every)
+    bt0 = _tif(tmp_path / "bt0.tif", reg, 4.0, 0.0, every)  # 4 m on another lattice
+    csmp = _tif(tmp_path / "csmp.tif", reg, 2.0, 0.0, every)
+    noaa1 = _tif(tmp_path / "noaa1.tif", reg, 1.0, 0.5, every)
+
+    def lat(inputs):
+        return [lattice(g) for g in merge_grids(cfg, reg, b, inputs)]
+
+    assert lat({"b": [bt]}) == [(4.0, 2.0)]
+    assert lat({"b": [bt0]}) == [(4.0, 2.0), (2.0, 0.0)]
+    assert lat({"b": [bt], "c": [csmp]}) == [(4.0, 2.0), (2.0, 0.0)]
+    assert lat({"b": [bt], "n": [noaa1]}) == [(4.0, 2.0), (2.0, 0.0), (1.0, 0.5)]
+
+
+def test_need_level():
+    lv = [(1.0, 0.5), (2.0, 0.0), (4.0, 2.0)]
+    assert need_level(1.0, 0.5, lv) == 1
+    assert need_level(2.0, 1.0, lv) == 1  # NOAA 2 m on odd metres
+    assert need_level(2.0, 0.0, lv) == 2  # CSMP
+    assert need_level(4.0, 2.0, lv) == 4  # BlueTopo
+    assert need_level(4.0, 0.0, lv) == 2
+    assert need_level(16.0, 0.0, lv) == 4  # coarser than every level
+    assert need_level(0.5, 0.0, lv) == 1  # finer than every level
+    assert need_level(np.nan, np.nan, lv) == np.inf
+    arr = need_level(np.array([1.0, 2.0, np.nan]), np.array([0.5, 0.0, np.nan]), lv)
+    assert arr.tolist() == [1.0, 2.0, np.inf]
+    assert levels(_cfg(ladder=((2.0, 0.0), (4.0, 2.0))), "t") == lv
+
+
+def test_level_cores_partition_each_level():
+    """The blocks' parts of a coarse level cover it once: every cell whose centre is in the region
+    exactly once, plus the cells that stick out past the region's edge."""
+    cfg = _cfg(ladder=((2.0, 0.0), (4.0, 2.0)))
+    reg = region(cfg, "t")
+    for L, o in levels(cfg, "t"):
+        level = grid_on(reg, L, o)
+        count = np.zeros(level.shape, int)
+        for b in blocks(reg, 301, 37):
+            g = reg if (L, o) == lattice(reg) else grid_on(b.grid, L, o)
+            g = b.grid if (L, o) == lattice(reg) else g
+            win = level_core(b, g, reg)
+            # position of this window in the whole level grid
+            c0 = round((g.transform.c - level.transform.c) / L) + win[1].start
+            r0 = round((level.transform.f - g.transform.f) / L) + win[0].start
+            count[
+                r0 : r0 + win[0].stop - win[0].start,
+                c0 : c0 + win[1].stop - win[1].start,
+            ] += 1
+        assert (count == 1).all(), (L, np.unique(count, return_counts=True))
 
 
 def test_blend_keeps_fine_cells_and_reaches_coarse_at_blend_m():
@@ -124,10 +181,11 @@ def test_blend_keeps_fine_cells_and_reaches_coarse_at_blend_m():
             "cell": k * one,
             "filled": np.zeros(shape, bool),
             "cut": np.zeros(shape, bool),
-            "fine": m if k == 5 else np.zeros(shape, bool),
+            "need": np.where(m, 1.0, 2.0) if k == 5 else np.full(shape, 2.0),
         }
 
-    out = blend_fine(arrs(-10.0, 5), arrs(-12.0, 1), res=1.0, blend_m=60)
+    out, w = blend_fine(arrs(-10.0, 5), arrs(-12.0, 1), res=1.0, blend_m=60)
+    assert (w[0, :50] == 1).all() and (w[0, 110:] == 0).all()
     z = out["dem_full"][0]
     assert (z[:50] == -10).all()  # fine cells unchanged
     assert (z[50 + 60 :] == -12).all()  # coarse from blend_m on
