@@ -26,6 +26,10 @@ priority:
   - {source: csmp_pacifica, erode_edge_m: 4}   # trim noisy edge-of-survey pixels
   - {source: csmp_halfmoonbay, erode_edge_m: 4} # same CSMP surveys, next map area south
   - {source: bluetopo}
+# Normalize → merge runs per block (ADR-020, ADR-027); each block is merged with this overlap, then cut back.
+blocks:
+  size_m: 3000
+  margin_m: 500
 feather_m: 60
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
 min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them

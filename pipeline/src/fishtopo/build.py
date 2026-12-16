@@ -1,8 +1,13 @@
-"""Steps fetch → normalize → datum → merge → mask, writing GeoTIFFs to data/work/<region>/."""
+"""Steps fetch → normalize → datum → merge → mask, block by block (ADR-020, ADR-027): one GeoTIFF per
+block and layer in data/work/<region>/blocks/<layer>/, mosaicked by a VRT per layer in data/work/<region>/."""
 
 from __future__ import annotations
 
+import json
 import logging
+import shutil
+import subprocess
+import time
 from pathlib import Path
 
 import numpy as np
@@ -11,10 +16,12 @@ from pyproj import Transformer
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.vrt import WarpedVRT
+from rasterio.windows import Window
 from shapely import ops
+from shapely.geometry import mapping
 
 from . import datum, merge
-from .config import Region
+from .config import Region, blocks
 from .sources import bluetopo, csmp, land, noaa_bag
 
 log = logging.getLogger(__name__)
@@ -56,6 +63,21 @@ def _warp(path: Path, band: int, reg: Region, resampling: Resampling) -> np.ndar
     return a
 
 
+def _window(src, reg: Region, pad_m: float):
+    """Pixel window of `src` covering the grid `reg` plus `pad_m`, clipped to `src`; None if they don't meet."""
+    left, top = reg.transform.c - pad_m, reg.transform.f + pad_m
+    right = reg.transform.c + reg.width * reg.res + pad_m
+    bottom = reg.transform.f - reg.height * reg.res - pad_m
+    inv = ~src.transform
+    c0, r0 = inv * (left, top)
+    c1, r1 = inv * (right, bottom)
+    c0, r0 = max(int(np.floor(c0)), 0), max(int(np.floor(r0)), 0)
+    c1, r1 = min(int(np.ceil(c1)), src.width), min(int(np.ceil(r1)), src.height)
+    if c1 <= c0 or r1 <= r0:
+        return None
+    return Window(c0, r0, c1 - c0, r1 - r0)
+
+
 def noaa_bag_surface(
     cfg: dict, reg: Region, paths: list[Path]
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -68,11 +90,22 @@ def noaa_bag_surface(
     layers, cells = [], [np.nan]
     for p in paths:
         with rasterio.open(p) as src:
-            z = src.read(1).astype("float64")
             t, crs, res = src.transform, src.crs, src.res[0]
+            # Read only the grid's part under this block, padded past the despike filters' reach
+            # (noaa_bag.despike) and one region cell for the averaging: same values as the whole crop.
+            win = _window(
+                src,
+                reg,
+                noaa_bag.despike_reach(s["despike"]["size"]) * res + 2 * reg.res,
+            )
+            if win is None:
+                z = np.full((1, 1), np.nan)
+            else:
+                z = src.read(1, window=win).astype("float64")
+                t = src.window_transform(win)
         cells.append(res)
         z, n = noaa_bag.despike(z, **s["despike"])
-        log.info("%s: %d spikes removed", p.stem, n)
+        log.debug("%s: %d spikes removed", p.stem, n)
         dst = np.full(reg.shape, np.nan)
         reproject(
             z,
@@ -258,22 +291,15 @@ def normalize(
     return layers, cells
 
 
-def land_mask(cfg: dict, reg: Region, coastline: Path):
-    """(land polygon in lon/lat, boolean land array on the region grid)."""
+def land_polygon(cfg: dict, reg: Region, coastline: Path):
+    """Land polygon (lon/lat, working CRS) for the region."""
     poly = land.land_polygon(coastline, reg.bbox, cfg["land"]["pad_deg"])
     t = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
-    poly_work = ops.transform(t.transform, poly)
-    arr = rasterize(
-        [(poly_work, 1)],
-        out_shape=reg.shape,
-        transform=reg.transform,
-        fill=0,
-        dtype="uint8",
-    )
-    return poly, arr.astype(bool)
+    return poly, ops.transform(t.transform, poly)
 
 
 def write_tif(path: Path, reg: Region, arr: np.ndarray, dtype="float32", nodata=np.nan):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(
         path,
         "w",
@@ -292,13 +318,31 @@ def write_tif(path: Path, reg: Region, arr: np.ndarray, dtype="float32", nodata=
         d.write(arr.astype(dtype), 1)
 
 
-def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
-    fetched = fetch(cfg, reg, raw)
-    layers, cells = normalize(cfg, reg, fetched)
+# Merge outputs: key → (file stem, dtype, nodata). Each is a VRT over one GeoTIFF per block.
+OUTPUTS = {
+    "dem_full": (
+        "dem_mllw_full",
+        "float32",
+        np.nan,
+    ),  # incl. land (hillshade context, DEM tiles)
+    "dem": ("dem_mllw", "float32", np.nan),  # water only
+    "class": ("source_class", "uint8", merge.NODATA_CLASS),  # merge.SOURCE_CLASS codes
+    "cell": ("cell_m", "float32", np.nan),  # native cell size, water only (ADR-025)
+}
 
-    lat_c = (reg.bbox[1] + reg.bbox[3]) / 2
-    off = datum.mllw_offset(cfg["datum"], lat_c)
-    log.info("datum: MLLW − NAVD88 = %+.3f m at lat %.3f", off, lat_c)
+
+def outputs(work: Path) -> dict[str, Path]:
+    out = {k: work / f"{stem}.vrt" for k, (stem, _, _) in OUTPUTS.items()}
+    out["land"] = work / "land.geojson"
+    return out
+
+
+def merge_block(
+    cfg: dict, reg: Region, fetched: dict, land_work, off: float
+) -> dict[str, np.ndarray]:
+    """Normalize → datum → merge → fill → mask on one block's grid (`reg`: the block with its margin).
+    Returns the OUTPUTS arrays on that grid, and the water mask."""
+    layers, cells = normalize(cfg, reg, fetched)
 
     # Priority entries for this region's sources only (layer indices from feather_merge follow this list).
     prio = [p for p in cfg["priority"] if p["source"] in reg.sources]
@@ -313,16 +357,15 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
         elif vd != "MLLW":
             raise ValueError(f"{p['source']}: unsupported vertical datum {vd}")
         ordered.append(z)
-    log.info("merging %d layers", len(ordered))
     tension = cfg["fill_tension_per_m2"] * reg.res**2
     z, layer_idx = merge.feather_merge(ordered, cfg["feather_m"] / reg.res, tension)
     trend = layers.get(("bluetopo_trend", None, 0, 0))
+    filled = np.zeros(reg.shape, dtype=bool)
     if trend is not None:
         vd = cfg["sources"]["bluetopo"]["vertical_datum"]
         trend = datum.navd88_to_mllw(trend, off) if vd == "NAVD88" else trend
         filled = np.isnan(z) & ~np.isnan(trend)
         z = fill_low_confidence(z, trend, tension)
-        log.info("low-confidence fill: %d px", filled.sum())
     # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
@@ -346,46 +389,134 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
         cell[filled] = cells["bluetopo"]
     cell = np.maximum(cell, reg.res)
 
-    poly, is_land = land_mask(cfg, reg, fetched["coastline"])
-    water = ~is_land
-    z_water = np.where(water, z, np.nan)
-
-    out = {
-        "dem_full": work
-        / "dem_mllw_full.tif",  # incl. land elevations (for hillshade context, DEM tiles)
-        "dem": work / "dem_mllw.tif",  # water only
-        "class": work / "source_class.tif",
-        "cell": work / "cell_m.tif",  # native cell size, water only
-        "land": work / "land.geojson",
-    }
-    write_tif(out["dem_full"], reg, z)
-    write_tif(out["dem"], reg, z_water)
-    write_tif(
-        out["class"],
-        reg,
-        np.where(water, cls, merge.NODATA_CLASS),
+    is_land = rasterize(
+        [(land_work, 1)],
+        out_shape=reg.shape,
+        transform=reg.transform,
+        fill=0,
         dtype="uint8",
-        nodata=0,
+    ).astype(bool)
+    water = ~is_land
+    return {
+        "dem_full": z,
+        "dem": np.where(water, z, np.nan),
+        "class": np.where(water, cls, merge.NODATA_CLASS),
+        "cell": np.where(water, cell, np.nan),
+        "water": water,  # for stats; not written
+        "filled": filled,  # low-confidence fill (cut_gap_px); not written
+    }
+
+
+def cut_gap_px(filled: np.ndarray, inner: tuple[slice, slice]) -> int:
+    """Core pixels in low-confidence fill areas that reach a cut edge of the block (one with a margin
+    beyond it). The fill is a spline solve over each whole area (ADR-022), so where an area is cut,
+    its fill near the core can differ from a whole-region build: a sign the margin is too small."""
+    from scipy.ndimage import label
+
+    lab, n = label(filled)
+    if n == 0:
+        return 0
+    h, w = filled.shape
+    edges = []
+    if inner[0].start > 0:
+        edges.append(lab[0])
+    if inner[0].stop < h:
+        edges.append(lab[-1])
+    if inner[1].start > 0:
+        edges.append(lab[:, 0])
+    if inner[1].stop < w:
+        edges.append(lab[:, -1])
+    if not edges:
+        return 0
+    cut = np.unique(np.concatenate(edges))
+    cut = cut[cut > 0]
+    return int(np.isin(lab[inner], cut).sum())
+
+
+def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
+    fetched = fetch(cfg, reg, raw)
+    # One offset at the region's centre latitude for now (per pixel: PLAN 2a, ADR-004).
+    lat_c = (reg.bbox[1] + reg.bbox[3]) / 2
+    off = datum.mllw_offset(cfg["datum"], lat_c)
+    log.info("datum: MLLW − NAVD88 = %+.3f m at lat %.3f", off, lat_c)
+    poly, land_work = land_polygon(cfg, reg, fetched["coastline"])
+
+    out = outputs(work)
+    bdir = work / "blocks"
+    shutil.rmtree(bdir, ignore_errors=True)
+    for stem, _, _ in OUTPUTS.values():  # whole-region GeoTIFFs from before ADR-027
+        (work / f"{stem}.tif").unlink(missing_ok=True)
+
+    bc = cfg["blocks"]
+    bl = blocks(reg, bc["size_m"], bc["margin_m"])
+    log.info(
+        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid",
+        len(bl),
+        bc["size_m"],
+        bc["margin_m"],
+        reg.width,
+        reg.height,
     )
-    write_tif(out["cell"], reg, np.where(water, cell, np.nan))
-    import json
+    n_water = n_data = 0
+    by_cls = np.zeros(6, dtype=np.int64)
+    zmin, zmax = np.inf, -np.inf
+    n_cut = 0
+    for k, b in enumerate(bl, start=1):
+        t0 = time.time()
+        arrs = merge_block(cfg, b.grid, fetched, land_work, off)
+        n_cut += cut_gap_px(arrs["filled"], b.inner)
+        name = f"{b.row:03d}_{b.col:03d}.tif"
+        core = {key: a[b.inner] for key, a in arrs.items()}
+        for key, (stem, dtype, nodata) in OUTPUTS.items():
+            write_tif(bdir / stem / name, b.core_grid, core[key], dtype, nodata)
+        zw, water = core["dem"], core["water"]
+        wv = ~np.isnan(zw)
+        n_water += int(water.sum())
+        n_data += int(wv.sum())
+        by_cls += np.bincount(core["class"][wv], minlength=6)[:6]
+        if wv.any():
+            zmin, zmax = min(zmin, float(zw[wv].min())), max(zmax, float(zw[wv].max()))
+        log.info(
+            "block %d/%d (row %d, col %d): %.1f s",
+            k,
+            len(bl),
+            b.row,
+            b.col,
+            time.time() - t0,
+        )
 
-    from shapely.geometry import mapping
-
+    for key, (stem, _, _) in OUTPUTS.items():
+        # Paths relative to the VRT, so a copy of work/<region>/ stays self-contained.
+        lst = bdir / f"{stem}.txt"
+        tifs = sorted((bdir / stem).glob("*.tif"))
+        lst.write_text("".join(f"{p.relative_to(work)}\n" for p in tifs))
+        out[key].unlink(missing_ok=True)
+        subprocess.run(
+            [
+                "gdalbuildvrt",
+                "-q",
+                "-input_file_list",
+                str(lst.relative_to(work)),
+                out[key].name,
+            ],
+            check=True,
+            cwd=work,
+        )
     out["land"].write_text(
         json.dumps({"type": "Feature", "properties": {}, "geometry": mapping(poly)})
     )
 
-    wv = water & ~np.isnan(z)
-    stats = {i: (cls[wv] == i).mean() for i in range(1, 6)}
     log.info(
         "water px with data: %.1f%%; by class %s",
-        100 * wv.sum() / water.sum(),
-        {k: f"{v:.1%}" for k, v in stats.items()},
+        100 * n_data / max(n_water, 1),
+        {i: f"{by_cls[i] / max(n_data, 1):.1%}" for i in range(1, 6)},
     )
-    log.info(
-        "depth range (water): %.1f .. %.1f m MLLW",
-        np.nanmin(z_water),
-        np.nanmax(z_water),
-    )
+    log.info("depth range (water): %.1f .. %.1f m MLLW", zmin, zmax)
+    if n_cut:
+        # With a 500 m margin these changed the result by ≤ 1.5 mm on pacifica-hmb (ADR-027).
+        log.info(
+            "low-confidence fills cut by a block edge: %d px (%.1f%% of water)",
+            n_cut,
+            100 * n_cut / max(n_water, 1),
+        )
     return out

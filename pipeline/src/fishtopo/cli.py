@@ -23,15 +23,12 @@ def cmd_build(args):
     reg = region(cfg, args.region)
     d = dirs(cfg, reg.name)
     steps = args.steps or STEPS
-    paths = {
-        "dem_full": d["work"] / "dem_mllw_full.tif",
-        "dem": d["work"] / "dem_mllw.tif",
-        "land": d["work"] / "land.geojson",
-        "cell": d["work"] / "cell_m.tif",
-    }
+    paths = build.outputs(d["work"])
     t0 = time.time()
     if "merge" in steps:
-        paths.update(build.run(cfg, reg, d["raw"], d["work"]))
+        build.run(cfg, reg, d["raw"], d["work"])
+    elif not paths["dem_full"].exists():
+        raise SystemExit(f"no {paths['dem_full'].name}: run the merge step first")
     land = shape(json.loads(paths["land"].read_text())["geometry"])
     tcfg, dcfg = cfg["tiles"], cfg["derive"]
     meta = {

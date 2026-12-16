@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -82,4 +82,52 @@ def dirs(cfg: dict, region_name: str) -> dict[str, Path]:
     }
     for p in out.values():
         p.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+@dataclass(frozen=True)
+class Block:
+    """A processing block (ADR-020, ADR-027): `core` is the block's own part of the region grid (region
+    pixel slices; the cores partition the region); `grid` is the core plus a margin on each side,
+    clipped to the region, as a grid of its own; `inner` is the core within `grid`'s arrays."""
+
+    row: int
+    col: int
+    core: tuple[slice, slice]
+    inner: tuple[slice, slice]
+    grid: Region
+    core_grid: Region
+
+
+def blocks(reg: Region, size_m: float, margin_m: float) -> list[Block]:
+    """Cut the region grid into blocks of `size_m` (whole pixels; the last row/column is smaller)
+    with a `margin_m` overlap, row by row from the north-west corner."""
+    size = max(round(size_m / reg.res), 1)
+    m = round(margin_m / reg.res)
+    out = []
+    for row, r0 in enumerate(range(0, reg.height, size)):
+        r1 = min(r0 + size, reg.height)
+        for col, c0 in enumerate(range(0, reg.width, size)):
+            c1 = min(c0 + size, reg.width)
+            gr0, gc0 = max(r0 - m, 0), max(c0 - m, 0)
+            gr1, gc1 = min(r1 + m, reg.height), min(c1 + m, reg.width)
+
+            def sub(y0, y1, x0, x1):
+                return replace(
+                    reg,
+                    transform=reg.transform @ Affine.translation(x0, y0),
+                    width=x1 - x0,
+                    height=y1 - y0,
+                )
+
+            out.append(
+                Block(
+                    row=row,
+                    col=col,
+                    core=(slice(r0, r1), slice(c0, c1)),
+                    inner=(slice(r0 - gr0, r1 - gr0), slice(c0 - gc0, c1 - gc0)),
+                    grid=sub(gr0, gr1, gc0, gc1),
+                    core_grid=sub(r0, r1, c0, c1),
+                )
+            )
     return out

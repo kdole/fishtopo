@@ -31,7 +31,7 @@ fishtopo/
 │   ├── config.yaml             regions, priority, datum stations, render/tile settings
 │   ├── src/fishtopo/
 │   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours]`
-│   │   ├── config.py           config + region grid (bbox → snapped grid in the working CRS)
+│   │   ├── config.py           config + region grid (bbox → snapped grid in the working CRS) + processing blocks
 │   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, land.py (Overpass coastline)
 │   │   ├── build.py            fetch → normalize → datum → merge → mask; BlueTopo clean-up
 │   │   ├── datum.py  merge.py  NAVD88 → MLLW; priority merge with spline seam bands
@@ -40,7 +40,7 @@ fishtopo/
 │   │   ├── tiles.py            per-zoom raster pyramids → PMTiles; tile stats
 │   │   └── contours.py         smoothed DEM in ft → gdal_contour → tippecanoe → PMTiles
 │   ├── data/                   gitignored: raw/<source>/, work/<region>/, out/<region>/
-│   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom)
+│   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom), compare_dem.py (diff two merge outputs)
 │   └── tests/
 ├── app/                        Vite + TS + MapLibre GL JS 6
 │   ├── src/main.ts             map, layers, panel, tap → depth
@@ -52,11 +52,13 @@ fishtopo/
 
 ## Pipeline (`fishtopo build`)
 1. **Fetch** — NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip; BlueTopo tiles from the newest tile-scheme GeoPackage (SHA-256 checked); OSM coastline for the padded bbox from Overpass. Files already present are skipped.
-2. **Normalize** — each source warped onto the region grid (`work_crs`; resolution and pixel-edge offset per region, ADR-024), metres, NaN nodata.
+Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut into `blocks.size_m` squares, each processed with a `blocks.margin_m` overlap (clipped to the region) and cut back to its core (`config.blocks`, `build.merge_block`). Sources are fetched once per region; NOAA grids are read per block through a padded window; the land polygon is built once.
+
+2. **Normalize** — each source warped onto the block's grid (`work_crs`; resolution and pixel-edge offset per region, ADR-024), metres, NaN nodata.
 3. **NOAA BAG surface** (ADR-018) — each grid despiked at native resolution, averaged onto the region grid (copied cell for cell when the grid matches), blended in config order (1 m before 2 m), small holes filled. **BlueTopo clean-up** (ADR-010, ADR-022) — contributor band + RAT → class per pixel (modern / chart / old); fragments < 200 m² absorbed. Modern pixels (minus 2 px next to low-confidence ones) form the merge layer, seams between modern surveys blurred ±10 m from modern pixels only. Chart/old areas only give a σ 20 m smoothed trend.
 4. **Datum** — per source `vertical_datum`: NAVD88 → MLLW by a station-interpolated constant (ADR-004); MLLW sources (NOAA BAGs) unchanged.
-5. **Merge** — NOAA BAG over CSMP over BlueTopo modern (`priority` in config; NOAA and CSMP edges trimmed 4 m); each layer unchanged up to its edge; within 60 m outside it, the lower surface is shifted by a tension-spline correction that matches the actual difference at the edge (ADR-021, ADR-022; solvers in `fill.py`). Then low-confidence areas are filled: trend + tension-spline correction tied to the merged surface around them (`build.fill_low_confidence`). Writes `dem_mllw_full.tif` (incl. land), `dem_mllw.tif` (water only), `source_class.tif` (1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG; `merge.SOURCE_CLASS`), `cell_m.tif` (native cell size of the source used per water pixel, never finer than the region grid; ADR-025).
-6. **Mask** — land polygon from the coastline ways (land on the left; islands = closed ways) → `land.geojson`, rasterized for the water-only DEM (ADR-011).
+5. **Merge** — NOAA BAG over CSMP over BlueTopo modern (`priority` in config; NOAA and CSMP edges trimmed 4 m); each layer unchanged up to its edge; within 60 m outside it, the lower surface is shifted by a tension-spline correction that matches the actual difference at the edge (ADR-021, ADR-022; solvers in `fill.py`). Then low-confidence areas are filled: trend + tension-spline correction tied to the merged surface around them (`build.fill_low_confidence`). Each block writes one GeoTIFF per output to `work/<region>/blocks/<layer>/<row>_<col>.tif`; `gdalbuildvrt` mosaics them as `dem_mllw_full.vrt` (incl. land), `dem_mllw.vrt` (water only), `source_class.vrt` (1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG; `merge.SOURCE_CLASS`), `cell_m.vrt` (native cell size of the source used per water pixel, never finer than the region grid; ADR-025). The log reports water pixels in low-confidence fills cut by a block edge (a sign the margin may be too small, ADR-027).
+6. **Mask** — land polygon from the coastline ways (land on the left; islands = closed ways) → `land.geojson`, rasterized per block for the water-only DEM (ADR-011).
 7. **Tiles** — for each zoom, in blocks of 8 × 8 tiles with an 8 px margin (cut off again, so the hillshade has no block seams; memory stays flat as regions grow), the DEM is warped (average; bilinear past the data's zoom) onto the block's Web-Mercator grid, rendered, cut into 256 px tiles and written with the `pmtiles` Python writer (ADR-016):
    - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × `gdaldem hillshade`, one NE light (ADR-017, ADR-023; z-factor grows per zoom out; one extra zoom past the data; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast). WebP q85.
    - `bathy-relief-hd.pmtiles` (ADR-025): the same relief one zoom further (`tiles.relief_hd`, z18), only for tiles where `cell_m.tif` is ≤ 1 m over ≥ 5 % of the area; blocks without such tiles aren't rendered. Not written when there are none.

@@ -102,6 +102,12 @@ def fetch(src_cfg: dict, raw_dir: Path, reg: Region) -> list[Path]:
     return out
 
 
+def despike_reach(size: int) -> int:
+    """Pixels from a pixel that `despike` looks at (median of |residual| maximum-filtered, plus the
+    edge erosion): a window cut with this much padding gives the same result inside."""
+    return 3 * size
+
+
 def despike(z: np.ndarray, min_m: float, k: float, size: int) -> tuple[np.ndarray, int]:
     """Remove isolated spikes ("fliers"): pixels deviating from the local median by more than
     max(min_m, k × robust spread), where the spread is the largest local one within a window: the
@@ -119,7 +125,7 @@ def despike(z: np.ndarray, min_m: float, k: float, size: int) -> tuple[np.ndarra
         np.nonzero(valid_all.any(axis=1))[0],
         np.nonzero(valid_all.any(axis=0))[0],
     )
-    m = 3 * size
+    m = despike_reach(size)
     win = np.s_[
         max(rows[0] - m, 0) : rows[-1] + m + 1, max(cols[0] - m, 0) : cols[-1] + m + 1
     ]
