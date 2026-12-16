@@ -1,4 +1,4 @@
-"""`fishtopo build --region <name> [--steps merge relief dem contours]`."""
+"""`fishtopo build --region <name> [--steps merge relief dem contours] [--workers N] [--force]`."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def cmd_build(args):
     paths = build.outputs(d["work"])
     t0 = time.time()
     if "merge" in steps:
-        build.run(cfg, reg, d["raw"], d["work"], args.workers)
+        build.run(cfg, reg, d["raw"], d["work"], args.workers, args.force)
     elif not paths["dem_full"].exists():
         raise SystemExit(f"no {paths['dem_full'].name}: run the merge step first")
     land = shape(json.loads(paths["land"].read_text())["geometry"])
@@ -132,8 +132,10 @@ def cmd_build(args):
             d["work"],
             d["out"] / "contours.pmtiles",
             dcfg["contours"],
-            reg.min_zoom,
-            reg.max_zoom,
+            reg,
+            cfg["blocks"],
+            args.workers,
+            args.force,
         )
 
     # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
@@ -183,6 +185,11 @@ def main():
         "--workers",
         type=int,
         help="merge blocks in parallel (default: config blocks.workers)",
+    )
+    b.add_argument(
+        "--force",
+        action="store_true",
+        help="rebuild every block, even those whose inputs haven't changed",
     )
     b.set_defaults(func=cmd_build)
     args = p.parse_args()

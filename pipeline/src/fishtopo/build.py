@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -30,14 +29,16 @@ from .sources import bluetopo, csmp, land, noaa_bag
 log = logging.getLogger(__name__)
 
 
-def fetch(cfg: dict, reg: Region, raw: Path) -> dict:
+def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> dict:
+    """Source files per source name, plus the coastline. Published SHA-256s (BlueTopo) go into
+    `checksums` (path → hex) for the block cache keys."""
     got = {}
     for name in reg.sources:
         s = cfg["sources"][name]
         if name.startswith("csmp"):
             got[name] = [csmp.fetch(s, raw)]
         elif name == "bluetopo":
-            got[name] = bluetopo.fetch(s, raw, reg.bbox)
+            got[name] = bluetopo.fetch(s, raw, reg.bbox, checksums)
         elif name == "noaa_bag":
             got[name] = noaa_bag.fetch(s, raw, reg)
         else:
@@ -91,7 +92,7 @@ def noaa_bag_surface(
 
     s = cfg["sources"]["noaa_bag"]
     layers, cells = [], [np.nan]
-    for p in paths:
+    for p in paths:  # only the grids whose bounds meet this block (`block_inputs`)
         with rasterio.open(p) as src:
             t, crs, res = src.transform, src.crs, src.res[0]
             # Read only the grid's part under this block, padded past the despike filters' reach
@@ -128,7 +129,9 @@ def noaa_bag_surface(
     z, idx = merge.feather_merge(layers, s["internal_feather_m"] / reg.res)
     z = noaa_bag.fill_small_holes(z, s["max_hole_px"])
     cell = np.asarray(cells)[idx]
-    cell[np.isnan(cell) & ~np.isnan(z)] = max(cells[1:])  # filled holes: coarsest grid
+    cell[np.isnan(cell) & ~np.isnan(z)] = max(
+        cells[1:]
+    )  # filled holes: coarsest grid here
     return z, cell
 
 
@@ -280,7 +283,14 @@ def normalize(
     layers: dict[tuple, np.ndarray] = {}
     cells: dict[str, float | np.ndarray] = {}
     for name, paths in fetched.items():
-        if name.startswith("csmp"):
+        if name in reg.sources and not paths:  # no file of this source under the block
+            empty = np.full(reg.shape, np.nan)
+            layers[(name, None, 0, 0)] = empty
+            if name == "bluetopo":
+                layers[("bluetopo_trend", None, 0, 0)] = empty
+                layers[("bluetopo_class", None, 0, 0)] = empty
+            cells[name] = np.nan
+        elif name.startswith("csmp"):
             layers[(name, None, 0, 0)] = _warp(paths[0], 1, reg, Resampling.bilinear)
             cells[name] = _res(paths[0])
         elif name == "bluetopo":
@@ -465,16 +475,137 @@ class BlockStats:
         self.zmin, self.zmax = min(self.zmin, o.zmin), max(self.zmax, o.zmax)
         self.n_cut += o.n_cut
 
+    def to_json(self) -> dict:
+        return {
+            "n_water": self.n_water,
+            "n_data": self.n_data,
+            "by_cls": self.by_cls.tolist(),
+            "zmin": self.zmin if np.isfinite(self.zmin) else None,
+            "zmax": self.zmax if np.isfinite(self.zmax) else None,
+            "n_cut": self.n_cut,
+            "seconds": self.seconds,
+        }
+
+    @classmethod
+    def from_json(cls, d: dict) -> BlockStats:
+        return cls(
+            n_water=d["n_water"],
+            n_data=d["n_data"],
+            by_cls=np.asarray(d["by_cls"], dtype=np.int64),
+            zmin=np.inf if d["zmin"] is None else d["zmin"],
+            zmax=-np.inf if d["zmax"] is None else d["zmax"],
+            n_cut=d["n_cut"],
+            seconds=d["seconds"],
+        )
+
+
+def block_name(b: Block) -> str:
+    return f"{b.row:03d}_{b.col:03d}"
+
+
+# Source files whose bounds come within this distance of a block's grid are its inputs. Wider than
+# any reach past the grid edge: NOAA's padded despike window (~30 m), one 4 m BlueTopo pixel for the
+# bilinear warp.
+INPUT_PAD_M = 200.0
+
+
+def source_bounds(fetched: dict, crs: str) -> dict[Path, tuple | None]:
+    """Each source file's bounds in the working CRS (None: unknown, treated as covering everything)."""
+    from rasterio.warp import transform_bounds
+
+    out = {}
+    for name, paths in fetched.items():
+        if name == "coastline":
+            continue
+        for p in paths:
+            try:
+                with rasterio.open(p) as d:
+                    out[p] = transform_bounds(d.crs, crs, *d.bounds)
+            except Exception:  # noqa: BLE001 - odd CRS: keep the file in every block
+                out[p] = None
+    return out
+
+
+def block_inputs(fetched: dict, bounds: dict, g: Region) -> dict:
+    """`fetched` cut down to the files that reach block grid `g` (coastline left out: the land
+    polygon is passed on its own)."""
+    left, top = g.transform.c, g.transform.f
+    right, bottom = left + g.width * g.res, top - g.height * g.res
+    pad = INPUT_PAD_M
+
+    def meets(p):
+        b = bounds.get(p)
+        return b is None or (
+            b[0] < right + pad
+            and b[2] > left - pad
+            and b[1] < top + pad
+            and b[3] > bottom - pad
+        )
+
+    return {
+        n: [p for p in ps if meets(p)] for n, ps in fetched.items() if n != "coastline"
+    }
+
+
+def block_key(
+    cfg: dict,
+    reg: Region,
+    b: Block,
+    inputs: dict,
+    land_work,
+    off: float,
+    raw: Path,
+    checksums: dict,
+) -> dict:
+    """What one block's merge reads (ADR-028); `cache.digest` of this is its key."""
+    from shapely import box, to_wkb
+
+    from . import cache
+
+    g = b.grid
+    left, top = g.transform.c, g.transform.f
+    clip = land_work.intersection(
+        box(left, top - g.height * g.res, left + g.width * g.res, top)
+    )
+    return {
+        "code": cache.code_version(),
+        "grid": cache.grid_id(g),
+        "inner": [[s.start, s.stop] for s in b.inner],
+        "config": cache.merge_config(cfg, reg),
+        "datum_offset_m": off,
+        "land": cache.sha256_bytes(to_wkb(clip, hex=False)),
+        "inputs": {
+            n: [cache.file_id(p, raw, checksums) for p in ps]
+            + (
+                [cache.file_id(Path(str(p) + ".aux.xml"), raw, checksums) for p in ps]
+                if n == "bluetopo"
+                else []
+            )
+            for n, ps in sorted(inputs.items())
+        },
+    }
+
+
+def _block_files(bdir: Path, b: Block) -> list[Path]:
+    return [bdir / stem / f"{block_name(b)}.tif" for stem, _, _ in OUTPUTS.values()]
+
 
 def _block_job(job) -> tuple[Block, BlockStats]:
-    """Merge one block and write its core GeoTIFFs; top level so a process pool can run it."""
-    cfg, b, fetched, land_work, off, bdir = job
+    """Merge one block, write its core GeoTIFFs, then its key; top level so a process pool can run it."""
+    from . import cache
+
+    cfg, b, fetched, land_work, off, bdir, key = job
     t0 = time.time()
+    kpath = bdir / "keys" / f"{block_name(b)}.json"
+    kpath.unlink(
+        missing_ok=True
+    )  # no valid key while the block's files are being replaced
     arrs = merge_block(cfg, b.grid, fetched, land_work, off)
-    core = {key: a[b.inner] for key, a in arrs.items()}
-    name = f"{b.row:03d}_{b.col:03d}.tif"
-    for key, (stem, dtype, nodata) in OUTPUTS.items():
-        write_tif(bdir / stem / name, b.core_grid, core[key], dtype, nodata)
+    core = {key_: a[b.inner] for key_, a in arrs.items()}
+    for path, (_, dtype, nodata), k in zip(
+        _block_files(bdir, b), OUTPUTS.values(), OUTPUTS
+    ):
+        write_tif(path, b.core_grid, core[k], dtype, nodata)
     zw = core["dem"]
     wv = ~np.isnan(zw)
     st = BlockStats(
@@ -486,14 +617,32 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     if wv.any():
         st.zmin, st.zmax = float(zw[wv].min()), float(zw[wv].max())
     st.seconds = time.time() - t0
+    cache.write(kpath, {"key": cache.digest(key), "inputs": key, "stats": st.to_json()})
     return b, st
 
 
+def _remove_stale(bdir: Path, names: set[str]) -> None:
+    """Delete block files and keys of blocks no longer in the region's block list."""
+    for sub in [*(stem for stem, _, _ in OUTPUTS.values()), "keys"]:
+        for p in (bdir / sub).glob("*"):
+            if p.stem not in names:
+                p.unlink()
+
+
 def run(
-    cfg: dict, reg: Region, raw: Path, work: Path, workers: int | None = None
+    cfg: dict,
+    reg: Region,
+    raw: Path,
+    work: Path,
+    workers: int | None = None,
+    force: bool = False,
 ) -> dict[str, Path]:
-    """`workers` overrides config `blocks.workers` (1 = in this process)."""
-    fetched = fetch(cfg, reg, raw)
+    """`workers` overrides config `blocks.workers` (1 = in this process). Blocks whose cache key
+    (ADR-028) matches the one stored with their files are kept; `force` merges every block."""
+    from . import cache
+
+    checksums: dict[Path, str] = {}
+    fetched = fetch(cfg, reg, raw, checksums)
     # One offset at the region's centre latitude for now (per pixel: PLAN 2a, ADR-004).
     lat_c = (reg.bbox[1] + reg.bbox[3]) / 2
     off = datum.mllw_offset(cfg["datum"], lat_c)
@@ -502,24 +651,50 @@ def run(
 
     out = outputs(work)
     bdir = work / "blocks"
-    shutil.rmtree(bdir, ignore_errors=True)
     for stem, _, _ in OUTPUTS.values():  # whole-region GeoTIFFs from before ADR-027
         (work / f"{stem}.tif").unlink(missing_ok=True)
 
     bc = cfg["blocks"]
     bl = blocks(reg, bc["size_m"], bc["margin_m"])
-    n_workers = max(1, min(workers or bc.get("workers", 1), len(bl)))
+    _remove_stale(bdir, {block_name(b) for b in bl})
+    bounds = source_bounds(fetched, reg.crs)
+
+    tot = BlockStats()
+    todo, why = [], {}
+    for b in bl:
+        inputs = block_inputs(fetched, bounds, b.grid)
+        key = block_key(cfg, reg, b, inputs, land_work, off, raw, checksums)
+        old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
+        have = all(p.exists() for p in _block_files(bdir, b))
+        if not force and have and old and old["key"] == cache.digest(key):
+            tot.add(BlockStats.from_json(old["stats"]))
+            continue
+        for c in (
+            ["(forced)"]
+            if force
+            else cache.changed(old and old["inputs"], key) or ["(files missing)"]
+        ):
+            why[c] = why.get(c, 0) + 1
+        prev = old["stats"]["seconds"] if old else np.inf
+        todo.append((prev, b, (cfg, b, inputs, land_work, off, bdir, key)))
+    # Slowest first (by last build's time; never-built blocks first of all): the pool's finish time is
+    # set by the last long block to start.
+    todo.sort(key=lambda t: -t[0])
+    jobs = [j for _, _, j in todo]
+
+    n_workers = max(1, min(workers or bc.get("workers", 1), len(jobs)))
     log.info(
-        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid, %d worker(s)",
+        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid: %d unchanged, %d to merge%s, %d worker(s)",
         len(bl),
         bc["size_m"],
         bc["margin_m"],
         reg.width,
         reg.height,
-        n_workers,
+        len(bl) - len(jobs),
+        len(jobs),
+        f" ({', '.join(f'{k}: {v}' for k, v in sorted(why.items()))})" if why else "",
+        n_workers if jobs else 0,
     )
-    tot = BlockStats()
-    jobs = [(cfg, b, fetched, land_work, off, bdir) for b in bl]
     if n_workers == 1:
         results = map(_block_job, jobs)
     else:
@@ -539,7 +714,7 @@ def run(
             log.info(
                 "block %d/%d (row %d, col %d): %.1f s",
                 k,
-                len(bl),
+                len(jobs),
                 b.row,
                 b.col,
                 st.seconds,

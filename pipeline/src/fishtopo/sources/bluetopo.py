@@ -56,17 +56,24 @@ def tiles_for_bbox(gpkg: Path, bbox) -> list[dict]:
         con.close()
 
 
-def fetch(src_cfg: dict, raw_dir: Path, bbox) -> list[Path]:
+def fetch(
+    src_cfg: dict, raw_dir: Path, bbox, checksums: dict[Path, str] | None = None
+) -> list[Path]:
+    """Tiles (and their attribute tables) under `bbox`; their published SHA-256s go into `checksums`."""
     d = raw_dir / "bluetopo"
+    checksums = {} if checksums is None else checksums
     key = _latest_scheme_key(src_cfg["bucket_url"], src_cfg["scheme_prefix"])
     gpkg = download(f"{src_cfg['bucket_url']}/{key}", d / "scheme" / Path(key).name)
     paths = []
     for t in tiles_for_bbox(gpkg, bbox):
         name = Path(t["GeoTIFF_Link"]).name
-        paths.append(
-            download(t["GeoTIFF_Link"], d / name, t["GeoTIFF_SHA256_Checksum"])
+        tif = download(t["GeoTIFF_Link"], d / name, t["GeoTIFF_SHA256_Checksum"])
+        rat = download(t["RAT_Link"], d / (name + ".aux.xml"), t["RAT_SHA256_Checksum"])
+        checksums[tif], checksums[rat] = (
+            t["GeoTIFF_SHA256_Checksum"],
+            t["RAT_SHA256_Checksum"],
         )
-        download(t["RAT_Link"], d / (name + ".aux.xml"), t["RAT_SHA256_Checksum"])
+        paths.append(tif)
     return paths
 
 

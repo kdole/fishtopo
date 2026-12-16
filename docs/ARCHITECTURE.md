@@ -30,15 +30,16 @@ fishtopo/
 │   ├── pyproject.toml          uv-managed
 │   ├── config.yaml             regions, priority, datum stations, render/tile settings
 │   ├── src/fishtopo/
-│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours] [--workers N]`
+│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours] [--workers N] [--force]`
 │   │   ├── config.py           config + region grid (bbox → snapped grid in the working CRS) + processing blocks
+│   │   ├── cache.py            per-block cache keys: code version, config subset, file ids (ADR-028)
 │   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, land.py (Overpass coastline)
 │   │   ├── build.py            fetch → normalize → datum → merge → mask; BlueTopo clean-up
 │   │   ├── datum.py  merge.py  NAVD88 → MLLW; priority merge with spline seam bands
 │   │   ├── fill.py             harmonic / biharmonic / tension-spline fills (sparse solves)
 │   │   ├── render.py           depth bands, hillshade (gdaldem), Terrarium encoding
 │   │   ├── tiles.py            per-zoom raster pyramids → PMTiles; tile stats
-│   │   └── contours.py         smoothed DEM in ft → gdal_contour → tippecanoe → PMTiles
+│   │   └── contours.py         per block: smoothed DEM in ft → gdal_contour → clip; join → tippecanoe → PMTiles
 │   ├── data/                   gitignored: raw/<source>/, work/<region>/, out/<region>/
 │   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom), compare_dem.py (diff two merge outputs)
 │   └── tests/
@@ -52,7 +53,7 @@ fishtopo/
 
 ## Pipeline (`fishtopo build`)
 1. **Fetch** — NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip; BlueTopo tiles from the newest tile-scheme GeoPackage (SHA-256 checked); OSM coastline for the padded bbox from Overpass. Files already present are skipped.
-Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut into `blocks.size_m` squares, each processed with a `blocks.margin_m` overlap (clipped to the region) and cut back to its core (`config.blocks`, `build.merge_block`), in a pool of `blocks.workers` processes (`--workers`; one BLAS/OpenMP thread each). Sources are fetched once per region; NOAA grids are read per block through a padded window; the land polygon is built once.
+Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut into `blocks.size_m` squares, each processed with a `blocks.margin_m` overlap (clipped to the region) and cut back to its core (`config.blocks`, `build.merge_block`), in a pool of `blocks.workers` processes (`--workers`; one BLAS/OpenMP thread each). Sources are fetched once per region; Each block reads only the source files within 200 m of its grid; NOAA grids through a padded window; the land polygon is built once. **Cache** (ADR-028): each block's key (grid, merge config, source file ids, land inside it, datum offset, code version) is stored in `blocks/keys/<row>_<col>.json` with its stats; blocks whose key matches are skipped (`--force` reruns all), the rest run slowest first (by last time).
 
 2. **Normalize** — each source warped onto the block's grid (`work_crs`; resolution and pixel-edge offset per region, ADR-024), metres, NaN nodata.
 3. **NOAA BAG surface** (ADR-018) — each grid despiked at native resolution, averaged onto the region grid (copied cell for cell when the grid matches), blended in config order (1 m before 2 m), small holes filled. **BlueTopo clean-up** (ADR-010, ADR-022) — contributor band + RAT → class per pixel (modern / chart / old); fragments < 200 m² absorbed. Modern pixels (minus 2 px next to low-confidence ones) form the merge layer, seams between modern surveys blurred ±10 m from modern pixels only. Chart/old areas only give a σ 20 m smoothed trend.
@@ -63,7 +64,7 @@ Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut 
    - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × `gdaldem hillshade`, one NE light (ADR-017, ADR-023; z-factor grows per zoom out; one extra zoom past the data; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast). WebP q85.
    - `bathy-relief-hd.pmtiles` (ADR-025): the same relief one zoom further (`tiles.relief_hd`, z18), only for tiles where `cell_m.tif` is ≤ 1 m over ≥ 5 % of the area; blocks without such tiles aren't rendered. Not written when there are none.
    - `bathy-dem.pmtiles`: one zoom only (`tiles.dem_zoom`, z15), for tap-for-depth (ADR-026); Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
-   - `contours.pmtiles`: σ 4 m smoothed water DEM in feet → `gdal_contour -i 10` → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
+   - `contours.pmtiles` (ADR-028): per block, the core plus the smoothing's reach + 2 px of the water DEM → σ 4 m smoothing → feet → `gdal_contour -i 10` → lines clipped to the core, cached in `blocks/contours/<row>_<col>.json` (keyed by the merge keys under the window); pieces of a depth joined across block edges → EPSG:4326 (pyproj, as the tiles) → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
 8. **Out** — `data/out/<region>/`: the PMTiles (relief, relief-hd if any, DEM, contours; `manifest.json` lists those present), `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²). Publishing to R2 is not built yet (ADR-014).
 
 ## App
