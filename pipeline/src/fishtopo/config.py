@@ -31,14 +31,47 @@ class Region:
     max_zoom: int
     relief_max_zoom: int
     sources: tuple[str, ...]
+    polygon: tuple[tuple[float, float], ...] | None = (
+        None  # lon/lat ring (ADR-020); None = the bbox
+    )
 
     @property
     def shape(self) -> tuple[int, int]:
         return self.height, self.width
 
+    def area_lonlat(self):
+        """The region's extent in lon/lat: its polygon, or its bbox (shapely)."""
+        from shapely.geometry import Polygon, box
+
+        return Polygon(self.polygon).buffer(0) if self.polygon else box(*self.bbox)
+
+    def area_work(self):
+        """`area_lonlat` in the working CRS (edges densified first, so they follow the projection)."""
+        from shapely import ops, segmentize
+
+        t = Transformer.from_crs("EPSG:4326", self.crs, always_xy=True)
+        return ops.transform(t.transform, segmentize(self.area_lonlat(), 0.002))
+
 
 def region(cfg: dict, name: str) -> Region:
     r = cfg["regions"][name]
+    poly = None
+    if r.get("polygon"):
+        # A region polygon (ADR-020): lon/lat vertices; the grid covers its bounding box unless a
+        # bbox is given (which must contain it).
+        poly = tuple((float(x), float(y)) for x, y in r["polygon"])
+        if poly[0] != poly[-1]:
+            poly = (*poly, poly[0])
+        if len(poly) < 4:
+            raise ValueError(f"region {name}: polygon needs at least 3 vertices")
+        xs_, ys_ = zip(*poly)
+        pb = (min(xs_), min(ys_), max(xs_), max(ys_))
+        if "bbox" not in r:
+            r = {**r, "bbox": list(pb)}
+        else:
+            bw, bs, be, bn = r["bbox"]
+            if pb[0] < bw or pb[1] < bs or pb[2] > be or pb[3] > bn:
+                raise ValueError(f"region {name}: polygon reaches outside its bbox")
     w, s, e, n = r["bbox"]
     res = float(r["resolution_m"])
     t = Transformer.from_crs("EPSG:4326", cfg["work_crs"], always_xy=True)
@@ -69,6 +102,7 @@ def region(cfg: dict, name: str) -> Region:
         max_zoom=int(r["max_zoom"]),
         relief_max_zoom=int(r.get("relief_max_zoom", r["max_zoom"])),
         sources=tuple(r["sources"]),
+        polygon=poly,
     )
 
 

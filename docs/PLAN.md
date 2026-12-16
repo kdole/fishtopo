@@ -41,7 +41,8 @@ How it works: ARCHITECTURE.md.
 - [x] Normalize → merge per block with an overlap margin, mosaicked by VRT; same output as whole-region on `pedro-point` and `pacifica-hmb` (ADR-027)
 - [x] Blocks in a process pool (ADR-027 update)
 - [x] Per-block caching (skip blocks whose inputs and config haven't changed); per-block contours (ADR-028)
-- [ ] Region = coast-following polygon; blocks outside it skipped; tiles and work-file deletion per block (ADR-016, ADR-020)
+- [x] Region = polygon (or bbox); blocks outside it or all land skipped; outputs, tiles and contours cut to it (ADR-020 update 2026-12-16)
+- [ ] Tiles and work-file deletion per block (ADR-016, ADR-020)
 - [x] 1 m where NOAA has 1 m multibeam, 2 m elsewhere (ADR-024): 1 m output grid, every block merged at 2 m, a 1 m merge blended in near cells the 2 m grid can't take; `pacifica-hmb` gets the z18 overlay (ADR-029, ADR-025)
 - [ ] Land mask from the OSM land-polygons download instead of Overpass (ADR-011)
 - [ ] Builds off the laptop's disk: external disk or a cloud runner; work files deleted per block

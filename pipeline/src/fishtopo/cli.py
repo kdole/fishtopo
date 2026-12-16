@@ -9,7 +9,9 @@ import time
 
 import numpy as np
 import rasterio
+from rasterio.windows import Window
 from shapely.geometry import shape
+from shapely.geometry.polygon import orient
 
 from . import build, contours, render, stack, tiles
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
@@ -36,8 +38,18 @@ def cmd_build(args):
         "attribution": "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation.",
         "vertical_datum": "MLLW",
     }
-    w, s, e, n = reg.bbox
-    area = (e - w) * 111.32 * np.cos(np.radians((s + n) / 2)) * (n - s) * 110.57
+    _, s, _, n = reg.bbox
+    area = reg.area_work().area / 1e6  # km²: the polygon's (ADR-020), or the bbox's
+
+    # Tiles outside a region polygon would be empty: not rendered (box regions: every tile).
+    touching: dict[int, set] = {}
+
+    def inside(z: int, x: int, y: int) -> bool:
+        if reg.polygon is None:
+            return True
+        if z not in touching:
+            touching[z] = tiles.tiles_touching(reg.area_lonlat(), reg.bbox, z)
+        return (x, y) in touching[z]
 
     lat = (s + n) / 2
     lv = levels(cfg, reg.name)
@@ -62,11 +74,18 @@ def cmd_build(args):
             return np.minimum(z, top)
 
         cl_paths = stack.level_paths(d["work"], "cell")
+        cmax = -np.inf
         with rasterio.open(
             cl_paths[max(cl_paths)]
         ) as c:  # the coarsest level covers everything
-            cells = c.read(1)
-        cmax = float(np.nanmax(cells)) if np.isfinite(cells).any() else reg.res
+            for r0 in range(
+                0, c.height, 2048
+            ):  # in strips: big regions' mosaics don't fit in memory
+                win = Window(0, r0, c.width, min(2048, c.height - r0))
+                cells = c.read(1, window=win)
+                if np.isfinite(cells).any():
+                    cmax = max(cmax, float(np.nanmax(cells)))
+        cmax = cmax if np.isfinite(cmax) else reg.res
         full = int(
             relief_zoom(cmax)
         )  # every tile up to here; past it, only where data is fine enough
@@ -102,6 +121,8 @@ def cmd_build(args):
                         .astype("uint8")
                     )
             a = tiles.water_alpha(land, tr, shp)
+            if reg.polygon:  # cut at the polygon (outputs are stored a little past it)
+                a = tiles.inside_alpha(reg.area_lonlat(), a, tr)
             a[np.isnan(zf)] = 0  # no data (the water-only DEM is NaN wherever this is)
             return np.dstack([rgb, a])
 
@@ -129,7 +150,7 @@ def cmd_build(args):
             tcfg["relief_quality"],
             {**meta, "layer": "relief"},
             tcfg["relief_webp_method"],
-            want=lambda z, x, y: z <= full or (x, y) in picks[z],
+            want=lambda z, x, y: inside(z, x, y) and (z <= full or (x, y) in picks[z]),
         )
         tiles.write_stats(d["out"] / "bathy-relief.stats.json", st, area)
         (d["out"] / "relief.json").write_text(
@@ -159,6 +180,7 @@ def cmd_build(args):
             tcfg["dem_format"],
             0,
             {**meta, "layer": "dem", "encoding": "terrarium"},
+            want=inside,
         )
         tiles.write_stats(d["out"] / "bathy-dem.stats.json", st, area)
 
@@ -174,6 +196,7 @@ def cmd_build(args):
             args.workers,
             args.force,
             {L: reg if L == reg.res else grid_on(reg, L, o) for L, o in lv},
+            build.region_blocks(cfg, reg, land)[0],
         )
 
     # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
@@ -183,6 +206,10 @@ def cmd_build(args):
             {
                 "region": reg.name,
                 "bbox": reg.bbox,
+                # region polygon (lon/lat ring, clockwise: the app cuts it out of its outside mask)
+                "polygon": list(orient(reg.area_lonlat(), sign=-1.0).exterior.coords)
+                if reg.polygon
+                else None,
                 "min_zoom": reg.min_zoom,
                 "max_zoom": reg.max_zoom,
                 # relief: every tile to full_zoom, then only where the data is fine enough, to

@@ -321,6 +321,25 @@ def level_edges(reg: Region, bl: list[Block], res: dict) -> list[tuple]:
     return out
 
 
+def clip_lines(lines: list[tuple], area) -> list[tuple]:
+    """(depth, line) pieces cut to `area` (a region polygon, ADR-020: the merge outputs reach a few
+    cells past it)."""
+    from shapely import prepare
+    from shapely.geometry import LineString
+
+    prepare(area)
+    out = []
+    for depth, line in lines:
+        if area.contains(line):
+            out.append((depth, line))
+            continue
+        part = line.intersection(area)
+        for g in getattr(part, "geoms", [part]):
+            if isinstance(g, LineString) and not g.is_empty and len(g.coords) >= 2:
+                out.append((depth, g))
+    return out
+
+
 def build(
     work_or_dem,
     land_lonlat,
@@ -332,9 +351,11 @@ def build(
     workers: int | None = None,
     force: bool = False,
     grids: dict[float, Region] | None = None,
+    bl: list[Block] | None = None,
 ) -> Path:
     """`work_or_dem`: the work dir, whose merge levels are stacked per block onto the block's finest
-    level (`grids`: those levels' grids, ADR-031); or a raster on the region grid."""
+    level (`grids`: those levels' grids, ADR-031); or a raster on the region grid. `bl`: the blocks
+    to trace (default all; the build passes `build.region_blocks`, ADR-020)."""
     from pyproj import Transformer
     from shapely import ops
 
@@ -344,7 +365,8 @@ def build(
     grids = grids or {reg.res: reg}
     to_work = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
     land_work = ops.transform(to_work.transform, land_lonlat)
-    bl = blocks(reg, bcfg["size_m"], bcfg["margin_m"])
+    if bl is None:
+        bl = blocks(reg, bcfg["size_m"], bcfg["margin_m"])
     cdir = work / "blocks" / "contours"
     names = {f"{b.row:03d}_{b.col:03d}" for b in bl}
     for p in cdir.glob("*"):  # blocks no longer in the list, leftovers of a crashed run
@@ -404,6 +426,8 @@ def build(
         # pieces from blocks traced on different levels end a little apart at their shared edge
         pieces = pair_edge_ends(pieces, edges, 4 * max(res.values()))
     joined = join_pieces(pieces)
+    if reg.polygon:
+        joined = clip_lines(joined, reg.area_work())
 
     # Annotate major/index and per-feature min zoom (tippecanoe reads "tippecanoe": {"minzoom"}).
     to_wgs = Transformer.from_crs(reg.crs, "EPSG:4326", always_xy=True)

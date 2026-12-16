@@ -22,6 +22,8 @@ const REGION = new URLSearchParams(location.search).get("region") ?? "pacifica-h
 interface Manifest {
   region: string;
   bbox: [number, number, number, number];
+  /** Region polygon (lon/lat ring, clockwise), if the region is one (ADR-020); else the bbox is the region. */
+  polygon?: [number, number][] | null;
   min_zoom: number;
   max_zoom: number;
   layers: Record<string, string>;
@@ -105,8 +107,10 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   }
   map.addSource("contours", { type: "vector", url: `pmtiles://${url("contours")}` });
   map.addSource("land", { type: "geojson", data: url("land") });
-  // Outside the region there are no tiles: cover it with the base map's water.
+  // Outside the region there are no tiles: cover it with the base map's water. The hole must wind
+  // opposite to the outer ring (clockwise), or MapLibre reads it as a second polygon.
   const [w, s, e, n] = m.bbox;
+  const hole: [number, number][] = m.polygon ?? [[w, s], [w, n], [e, n], [e, s], [w, s]];
   map.addSource("outside", {
     type: "geojson",
     data: {
@@ -116,7 +120,7 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
         type: "Polygon",
         coordinates: [
           [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]],
-          [[w, s], [w, n], [e, n], [e, s], [w, s]],
+          hole,
         ],
       },
     },

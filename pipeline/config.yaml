@@ -4,6 +4,9 @@ work_crs: "EPSG:26910"      # NAD83 / UTM 10N, native CRS of CSMP and BlueTopo (
 data_dir: data              # raw/, work/<region>/, out/<region>/ (gitignored)
 
 regions:
+  # A region is a bbox (lon/lat W S E N) or a `polygon` (lon/lat vertices, ADR-020): the coast buffered
+  # to the offshore limit plus bays, drawn a little inland. Its grid then covers the polygon's bounding box
+  # (or a given bbox containing it); only blocks with sea inside it build, and outputs are cut to it.
   pedro-point:              # Phase 1 (ADR-009): Pedro Point reefs → Mori Point, inshore to the beaches
     bbox: [-122.540, 37.580, -122.488, 37.622]   # lon/lat W S E N
     resolution_m: 1.0       # keeps the NOAA 1 m multibeam detail (ADR-024); 2 m sources are interpolated
@@ -35,6 +38,7 @@ blocks:
   size_m: 3000
   margin_m: 500
   workers: 4                # processes merging blocks at once; ~1.2 GB each (ADR-027)
+  skip_pad_m: 500           # blocks whose core is farther than this from sea inside the region aren't built (ADR-020)
 feather_m: 60
 fine_blend_m: 60            # each level's merge fades into the next coarser one over this distance outside its data (ADR-029, ADR-031)
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m

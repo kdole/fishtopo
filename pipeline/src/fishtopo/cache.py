@@ -67,7 +67,7 @@ def file_id(path: Path, root: Path, checksums: dict[Path, str]) -> dict:
 
 def merge_config(cfg: dict, reg: Region) -> dict:
     """The config the merge reads, for this region's sources only. `blocks.workers` is left out (it
-    changes how blocks are scheduled, not what they contain)."""
+    changes how blocks are scheduled, not what they contain), and so is `blocks.skip_pad_m`."""
     return {
         "priority": [p for p in cfg["priority"] if p["source"] in reg.sources],
         "sources": {n: cfg["sources"][n] for n in reg.sources},
@@ -78,7 +78,10 @@ def merge_config(cfg: dict, reg: Region) -> dict:
         "fill_land_cap_m": cfg.get("fill_land_cap_m"),
         "min_class_fragment_m2": cfg["min_class_fragment_m2"],
         "datum": cfg["datum"],
-        "blocks": {k: v for k, v in cfg["blocks"].items() if k != "workers"},
+        # workers: scheduling; skip_pad_m: which blocks build, not what they hold
+        "blocks": {
+            k: v for k, v in cfg["blocks"].items() if k not in ("workers", "skip_pad_m")
+        },
     }
 
 

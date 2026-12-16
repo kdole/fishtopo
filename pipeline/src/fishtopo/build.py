@@ -332,6 +332,53 @@ def land_polygon(cfg: dict, reg: Region, coastline: Path):
     return poly, ops.transform(t.transform, poly)
 
 
+def region_blocks(cfg: dict, reg: Region, land_lonlat) -> tuple[list[Block], int]:
+    """The region's blocks that build (ADR-020): those whose core, padded by `blocks.skip_pad_m`,
+    holds sea inside the region (its polygon, or its bbox) and outside the land polygon. The others
+    (outside the polygon, or all land) aren't merged, stored or contoured; readers get NaN there, so
+    the pad keeps every block within reach of a low-zoom tile pixel or hillshade kernel of the sea.
+    Also returns how many were skipped."""
+    from shapely import box
+
+    bc = cfg["blocks"]
+    bl = blocks(reg, bc["size_m"], bc["margin_m"])
+    t = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
+    land_work = ops.transform(t.transform, land_lonlat)
+    area = reg.area_work()
+    pad = float(bc.get("skip_pad_m", bc["margin_m"]))
+    keep = []
+    for b in bl:
+        g = b.core_grid
+        x0, y1 = g.transform.c, g.transform.f
+        cell = box(
+            x0 - pad, y1 - g.height * g.res - pad, x0 + g.width * g.res + pad, y1 + pad
+        )
+        part = area.intersection(cell)
+        if part.is_empty:
+            continue
+        sea = part.difference(land_work.intersection(cell))
+        if sea.area > reg.res**2:
+            keep.append(b)
+    return keep, len(bl) - len(keep)
+
+
+# Outputs are stored this many cells of the region's coarsest level past its polygon (ADR-020).
+# Each level is cut on its own cells; right at the cut, `stack.read` falls back to the level below
+# (as at any finer level's edge), so cutting at the polygon itself changed values inside it by up
+# to 1.4 m in a 1–2 px strip. Tiles and contours are cut at the polygon exactly.
+AREA_PAD_CELLS = 4
+
+
+def stored_area(reg: Region, lv: list[tuple[float, float]]):
+    """The part of the working CRS whose outputs a polygon region stores (None: a bbox region,
+    stored to its grid's edge)."""
+    if reg.polygon is None:
+        return None
+    return reg.area_work().buffer(
+        AREA_PAD_CELLS * max(L for L, _ in lv), join_style="mitre"
+    )
+
+
 def write_tif(path: Path, reg: Region, arr: np.ndarray, dtype="float32", nodata=np.nan):
     path.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(
@@ -654,13 +701,21 @@ def water_mask(land_work, g: Region) -> np.ndarray:
 
 
 def block_outputs(
-    cfg: dict, reg: Region, b: Block, grids: list[Region], merge_at, land_work
+    cfg: dict,
+    reg: Region,
+    b: Block,
+    grids: list[Region],
+    merge_at,
+    land_work,
+    area_work=None,
 ):
     """Per-level `merge_at(grid, prior)` results (`merge_block`, coarse → fine; `prior` is the result
     so far on that grid, None for the coarsest) → each level's OUTPUTS arrays on its part of
     block `b` (ADR-031): the coarsest merge as it is; each finer one blended over the result so far
     (`blend_fine`), kept only where it counts (weight > 0, NaN elsewhere), so readers stack the
-    levels. Class and cell size are masked to the level's water; elevation keeps the land.
+    levels. Class and cell size are masked to the level's water; elevation keeps the land. With a
+    region polygon (`area_work`, working CRS, grown by `stored_area`; ADR-020) all three are NaN /
+    no data outside it.
     Also `final`: the finest level's result on its whole part of the block (water mask, cut fills,
     level used per pixel), for the stats."""
     blend_m = float(cfg.get("fine_blend_m", 0.0))
@@ -681,6 +736,10 @@ def block_outputs(
         cg = sub_grid(g, win)
         water = water_mask(land_work, cg)
         k = keep[win]
+        if area_work is not None:
+            inside = ~water_mask(area_work, cg)
+            k = k & inside
+            water = water & inside
         z = acc["dem_full"][win]
         out.append(
             (
@@ -843,6 +902,7 @@ def block_key(
     raw: Path,
     checksums: dict,
     grids: list[Region] | None = None,
+    area_work=None,
 ) -> dict:
     """What one block's merge reads (ADR-028); `cache.digest` of this is its key. `grids`: the grids
     it merges on (ADR-029; default its own grid)."""
@@ -852,9 +912,8 @@ def block_key(
 
     g = b.grid
     left, top = g.transform.c, g.transform.f
-    clip = land_work.intersection(
-        box(left, top - g.height * g.res, left + g.width * g.res, top)
-    )
+    gbox = box(left, top - g.height * g.res, left + g.width * g.res, top)
+    clip = land_work.intersection(gbox)
     return {
         "code": cache.code_version(),
         "grid": cache.grid_id(g),
@@ -865,6 +924,10 @@ def block_key(
         if isinstance(off, datum.OffsetGrid)
         else off,
         "land": cache.sha256_bytes(to_wkb(clip, hex=False)),
+        # region polygon inside the block (outputs are cut to it, ADR-020); None: a bbox region
+        "area": None
+        if area_work is None
+        else cache.sha256_bytes(to_wkb(area_work.intersection(gbox), hex=False)),
         "inputs": {
             n: [cache.file_id(p, raw, checksums) for p in ps]
             + (
@@ -895,7 +958,7 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     run it."""
     from . import cache
 
-    cfg, reg, b, grids, fetched, land_work, off, bdir, key = job
+    cfg, reg, b, grids, fetched, land_work, area_work, off, bdir, key = job
     t0 = time.time()
     kpath = bdir / "keys" / f"{block_name(b)}.json"
     kpath.unlink(
@@ -911,6 +974,7 @@ def _block_job(job) -> tuple[Block, BlockStats]:
         grids,
         lambda g, prior: merge_block(cfg, g, fetched, off, prior),
         land_work,
+        area_work,
     )
     for g, arrs in per_level:
         for k, (stem, dtype, nodata) in OUTPUTS.items():
@@ -1040,7 +1104,8 @@ def run(
     lv = levels(cfg, reg.name)
 
     bc = cfg["blocks"]
-    bl = blocks(reg, bc["size_m"], bc["margin_m"])
+    bl, n_skip = region_blocks(cfg, reg, poly)
+    area_work = stored_area(reg, lv)
     _remove_stale(bdir, {block_name(b) for b in bl}, lv)
     bounds = source_bounds(fetched, reg.crs)
 
@@ -1053,7 +1118,9 @@ def run(
         by_res[label] = by_res.get(label, 0) + 1
         if grids[0] != b.grid:  # the coarse grid sticks out a little: its inputs, too
             inputs = block_inputs(fetched, bounds, grids[0])
-        key = block_key(cfg, reg, b, inputs, land_work, off, raw, checksums, grids)
+        key = block_key(
+            cfg, reg, b, inputs, land_work, off, raw, checksums, grids, area_work
+        )
         old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
         have = all(p.exists() for p in _block_files(bdir, b, grids))
         if not force and have and old and old["key"] == cache.digest(key):
@@ -1066,7 +1133,8 @@ def run(
         ):
             why[c] = why.get(c, 0) + 1
         prev = old["stats"]["seconds"] if old else np.inf
-        todo.append((prev, b, (cfg, reg, b, grids, inputs, land_work, off, bdir, key)))
+        job = (cfg, reg, b, grids, inputs, land_work, area_work, off, bdir, key)
+        todo.append((prev, b, job))
     # Slowest first (by last build's time; never-built blocks first of all): the pool's finish time is
     # set by the last long block to start.
     todo.sort(key=lambda t: -t[0])
@@ -1079,12 +1147,14 @@ def run(
             ", ".join(f"{n} block(s) on {r}" for r, n in sorted(by_res.items())),
         )
     log.info(
-        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid: %d unchanged, %d to merge%s, %d worker(s)",
+        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid (%d more outside the region or on land, "
+        "skipped): %d unchanged, %d to merge%s, %d worker(s)",
         len(bl),
         bc["size_m"],
         bc["margin_m"],
         reg.width,
         reg.height,
+        n_skip,
         len(bl) - len(jobs),
         len(jobs),
         f" ({', '.join(f'{k}: {v}' for k, v in sorted(why.items()))})" if why else "",

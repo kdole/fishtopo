@@ -103,6 +103,28 @@ def water_alpha(land_lonlat, transform, shape, supersample: int = 4) -> np.ndarr
     return ((1 - cov) * 255).round().astype("uint8")
 
 
+def inside_alpha(area_lonlat, alpha: np.ndarray, transform, supersample: int = 4):
+    """`alpha` times the anti-aliased coverage of a lon/lat area (a region polygon, ADR-020)."""
+    t = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    from shapely import segmentize
+
+    poly = ops.transform(t.transform, segmentize(area_lonlat, 0.002))
+    ss = supersample
+    h, w = alpha.shape
+    cov = (
+        rasterize(
+            [(poly, 1)],
+            out_shape=(h * ss, w * ss),
+            transform=transform * Affine.scale(1 / ss),
+            fill=0,
+            dtype="uint8",
+        )
+        .reshape(h, ss, w, ss)
+        .mean(axis=(1, 3))
+    )
+    return (alpha * cov).round().astype("uint8")
+
+
 def encode(img: np.ndarray, fmt: str, quality: int, method: int = 6) -> bytes:
     buf = io.BytesIO()
     mode = "RGBA" if img.shape[2] == 4 else "RGB"
@@ -207,6 +229,25 @@ def tile_fractions(
     hit[ok] = test(v[ok])
     f = hit.reshape(ny, samples, nx, samples).mean(axis=(1, 3))
     return {(x0 + i, y0 + j): float(f[j, i]) for j in range(ny) for i in range(nx)}
+
+
+def tiles_touching(area_lonlat, bbox, z: int) -> set[tuple[int, int]]:
+    """{(x, y)} of the zoom-z tiles over bbox that the lon/lat geometry touches (a region polygon,
+    ADR-020: tiles outside it would be empty, so they aren't rendered)."""
+    from shapely import segmentize
+
+    tr, shape, (x0, y0, _, _), _ = zoom_grid(bbox, z, 1)
+    t = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    poly = ops.transform(t.transform, segmentize(area_lonlat, 0.002))
+    hit = rasterize(
+        [(poly, 1)],
+        out_shape=shape,
+        transform=tr,
+        fill=0,
+        all_touched=True,
+        dtype="uint8",
+    )
+    return {(x0 + int(i), y0 + int(j)) for j, i in zip(*np.nonzero(hit))}
 
 
 def write_stats(path: Path, stats: dict, area_km2: float):
