@@ -13,6 +13,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 import rampText from "../../styles/ramps/depth-ft.txt?raw";
 import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
+import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
@@ -98,11 +99,12 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   // drawn over the ones below, which show through enlarged where it has no tile (a missing tile in one
   // source would draw as a hole instead). This also covers the z18 file of ADR-025.
   const rz = m.relief ?? { full_zoom: m.max_zoom + 1, max_zoom: m.max_zoom + 1 };
+  const tileSize = reliefTileSize(window.devicePixelRatio); // one zoom earlier on 2×+ screens (ADR-033)
   const reliefUrl = `pmtiles://${url("bathy-relief")}`;
-  map.addSource("relief", { type: "raster", url: reliefUrl, tileSize: 256, maxzoom: rz.full_zoom });
+  map.addSource("relief", { type: "raster", url: reliefUrl, tileSize, maxzoom: rz.full_zoom });
   const partial: number[] = [];
   for (let z = rz.full_zoom + 1; z <= rz.max_zoom; z++) {
-    map.addSource(`relief-z${z}`, { type: "raster", url: reliefUrl, tileSize: 256, minzoom: z, maxzoom: z });
+    map.addSource(`relief-z${z}`, { type: "raster", url: reliefUrl, tileSize, minzoom: z, maxzoom: z });
     partial.push(z);
   }
   map.addSource("contours", { type: "vector", url: `pmtiles://${url("contours")}` });
@@ -135,7 +137,7 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
           id: `relief-baked-z${z}`,
           type: "raster",
           source: `relief-z${z}`,
-          minzoom: z,
+          minzoom: mapZoomForTiles(z, tileSize), // a map zoom, unlike the source's tile zoom
           paint: { "raster-resampling": "linear" },
         }) as LayerSpecification,
     ),
