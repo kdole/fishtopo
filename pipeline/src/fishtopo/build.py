@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +24,7 @@ from shapely import ops
 from shapely.geometry import mapping
 
 from . import datum, merge
-from .config import Region, blocks
+from .config import Block, Region, blocks
 from .sources import bluetopo, csmp, land, noaa_bag
 
 log = logging.getLogger(__name__)
@@ -433,7 +436,63 @@ def cut_gap_px(filled: np.ndarray, inner: tuple[slice, slice]) -> int:
     return int(np.isin(lab[inner], cut).sum())
 
 
-def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
+_ONE_THREAD = {
+    k: "1"
+    for k in (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+        "MKL_NUM_THREADS",
+        "GDAL_NUM_THREADS",
+    )
+}
+
+
+@dataclass
+class BlockStats:
+    n_water: int = 0
+    n_data: int = 0
+    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(6, dtype=np.int64))
+    zmin: float = np.inf
+    zmax: float = -np.inf
+    n_cut: int = 0
+    seconds: float = 0.0
+
+    def add(self, o: BlockStats) -> None:
+        self.n_water += o.n_water
+        self.n_data += o.n_data
+        self.by_cls += o.by_cls
+        self.zmin, self.zmax = min(self.zmin, o.zmin), max(self.zmax, o.zmax)
+        self.n_cut += o.n_cut
+
+
+def _block_job(job) -> tuple[Block, BlockStats]:
+    """Merge one block and write its core GeoTIFFs; top level so a process pool can run it."""
+    cfg, b, fetched, land_work, off, bdir = job
+    t0 = time.time()
+    arrs = merge_block(cfg, b.grid, fetched, land_work, off)
+    core = {key: a[b.inner] for key, a in arrs.items()}
+    name = f"{b.row:03d}_{b.col:03d}.tif"
+    for key, (stem, dtype, nodata) in OUTPUTS.items():
+        write_tif(bdir / stem / name, b.core_grid, core[key], dtype, nodata)
+    zw = core["dem"]
+    wv = ~np.isnan(zw)
+    st = BlockStats(
+        n_water=int(core["water"].sum()),
+        n_data=int(wv.sum()),
+        by_cls=np.bincount(core["class"][wv], minlength=6)[:6].astype(np.int64),
+        n_cut=cut_gap_px(arrs["filled"], b.inner),
+    )
+    if wv.any():
+        st.zmin, st.zmax = float(zw[wv].min()), float(zw[wv].max())
+    st.seconds = time.time() - t0
+    return b, st
+
+
+def run(
+    cfg: dict, reg: Region, raw: Path, work: Path, workers: int | None = None
+) -> dict[str, Path]:
+    """`workers` overrides config `blocks.workers` (1 = in this process)."""
     fetched = fetch(cfg, reg, raw)
     # One offset at the region's centre latitude for now (per pixel: PLAN 2a, ADR-004).
     lat_c = (reg.bbox[1] + reg.bbox[3]) / 2
@@ -449,41 +508,50 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
 
     bc = cfg["blocks"]
     bl = blocks(reg, bc["size_m"], bc["margin_m"])
+    n_workers = max(1, min(workers or bc.get("workers", 1), len(bl)))
     log.info(
-        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid",
+        "%d blocks of ≤ %g m (+ %g m margin) on a %d × %d grid, %d worker(s)",
         len(bl),
         bc["size_m"],
         bc["margin_m"],
         reg.width,
         reg.height,
+        n_workers,
     )
-    n_water = n_data = 0
-    by_cls = np.zeros(6, dtype=np.int64)
-    zmin, zmax = np.inf, -np.inf
-    n_cut = 0
-    for k, b in enumerate(bl, start=1):
-        t0 = time.time()
-        arrs = merge_block(cfg, b.grid, fetched, land_work, off)
-        n_cut += cut_gap_px(arrs["filled"], b.inner)
-        name = f"{b.row:03d}_{b.col:03d}.tif"
-        core = {key: a[b.inner] for key, a in arrs.items()}
-        for key, (stem, dtype, nodata) in OUTPUTS.items():
-            write_tif(bdir / stem / name, b.core_grid, core[key], dtype, nodata)
-        zw, water = core["dem"], core["water"]
-        wv = ~np.isnan(zw)
-        n_water += int(water.sum())
-        n_data += int(wv.sum())
-        by_cls += np.bincount(core["class"][wv], minlength=6)[:6]
-        if wv.any():
-            zmin, zmax = min(zmin, float(zw[wv].min())), max(zmax, float(zw[wv].max()))
-        log.info(
-            "block %d/%d (row %d, col %d): %.1f s",
-            k,
-            len(bl),
-            b.row,
-            b.col,
-            time.time() - t0,
+    tot = BlockStats()
+    jobs = [(cfg, b, fetched, land_work, off, bdir) for b in bl]
+    if n_workers == 1:
+        results = map(_block_job, jobs)
+    else:
+        # Separate processes: numpy/scipy and GDAL don't share well across threads; each block is
+        # independent (ADR-027). Results are small (counts); the arrays go to disk in the worker.
+        # One thread per worker for BLAS / OpenMP (inherited when the workers spawn): with several
+        # workers each starting a thread per core, a block took ~5× as long as it does alone.
+        saved = {k: os.environ.get(k) for k in _ONE_THREAD}
+        os.environ.update(_ONE_THREAD)
+        pool = ProcessPoolExecutor(max_workers=n_workers)
+        results = (
+            f.result() for f in as_completed(pool.submit(_block_job, j) for j in jobs)
         )
+    try:
+        for k, (b, st) in enumerate(results, start=1):
+            tot.add(st)
+            log.info(
+                "block %d/%d (row %d, col %d): %.1f s",
+                k,
+                len(bl),
+                b.row,
+                b.col,
+                st.seconds,
+            )
+    finally:
+        if n_workers > 1:
+            pool.shutdown(cancel_futures=True)
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     for key, (stem, _, _) in OUTPUTS.items():
         # Paths relative to the VRT, so a copy of work/<region>/ stays self-contained.
@@ -508,10 +576,11 @@ def run(cfg: dict, reg: Region, raw: Path, work: Path) -> dict[str, Path]:
 
     log.info(
         "water px with data: %.1f%%; by class %s",
-        100 * n_data / max(n_water, 1),
-        {i: f"{by_cls[i] / max(n_data, 1):.1%}" for i in range(1, 6)},
+        100 * tot.n_data / max(tot.n_water, 1),
+        {i: f"{tot.by_cls[i] / max(tot.n_data, 1):.1%}" for i in range(1, 6)},
     )
-    log.info("depth range (water): %.1f .. %.1f m MLLW", zmin, zmax)
+    log.info("depth range (water): %.1f .. %.1f m MLLW", tot.zmin, tot.zmax)
+    n_cut, n_water = tot.n_cut, tot.n_water
     if n_cut:
         # With a 500 m margin these changed the result by ≤ 1.5 mm on pacifica-hmb (ADR-027).
         log.info(

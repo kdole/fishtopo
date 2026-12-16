@@ -38,7 +38,8 @@ How it works: ARCHITECTURE.md.
 - [ ] Per-pixel NAVD88 → MLLW: more open-coast tide stations, interpolated along the coast; VDatum grids inside bays (ADR-004). First, since one centre-latitude value is wrong as soon as a region is long.
 - [ ] Survey discovery and ranking (ADR-019): survey list from BlueTopo's contributor band; native grids fetched from NCEI (BAG) / Digital Coast (lidar) / CSMP; priority from survey attributes, not source names
 - [x] Normalize → merge per block with an overlap margin, mosaicked by VRT; same output as whole-region on `pedro-point` and `pacifica-hmb` (ADR-027)
-- [ ] Blocks in a process pool; per-block caching (skip unchanged blocks); per-block contours
+- [x] Blocks in a process pool (ADR-027 update)
+- [ ] Per-block caching (skip blocks whose inputs and config haven't changed); per-block contours
 - [ ] Region = coast-following polygon; blocks outside it skipped; tiles and work-file deletion per block (ADR-016, ADR-020)
 - [ ] Grid resolution and pixel-edge offset per block from its best survey (ADR-024): 1 m, edges at x.5 m, where NOAA has 1 m multibeam; 2 m elsewhere. First target: the NOAA areas of `pacifica-hmb`, once its merge runs per block (whole-region 1 m would need ~11 GB); they then get the z18 relief overlay automatically (ADR-025)
 - [ ] Land mask from the OSM land-polygons download instead of Overpass (ADR-011)

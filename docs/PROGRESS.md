@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15 (ADR-027: merge in blocks)_
+_Last updated: 2026-12-15 (ADR-027: merge in parallel blocks)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -33,13 +33,14 @@ _Last updated: 2026-12-15 (ADR-027: merge in blocks)_
 - 2026-12-14 — Rendering experiments on that patch (`pipeline/data/scratch/render_variants.py` → `render-variants-south.png`): cubic instead of bilinear upsampling looks almost identical; z-factor 8 and darker shadows make rocks bolder but not more detailed; z18 adds nothing. Navionics' rocks look smaller and more numerous than the 2 m grid can show, which points to finer data on their side (screenshot has no scale, so not certain). No pipeline change made.
 - 2026-12-15 — Review: is the pipeline ready to expand and run in parallel? Not yet. Tiling already works in blocks and can run in parallel as it is. Normalize, merge and contours still hold the whole region in memory (float64, ~11 GB for `pacifica-hmb` at 1 m). The merge has non-local steps (spline fills of large low-confidence gaps, 60 m feather, fragment absorption), so blocks need an overlap margin and a test that 1 block and N blocks give the same result. Proposed order: per-pixel datum → blocks + that test → process pool over blocks → per-block contours → per-block caching. Disk is 97 % full (15 GB free), so the build-machine question comes first. No code changed.
 - 2026-12-15 — Krishna: start with the block split (Krishna is freeing disk) → ADR-027. Normalize → merge runs per block (3 km + 500 m margin, `config.yaml` `blocks`); per-block GeoTIFFs in `work/<region>/blocks/`, VRT mosaics (`dem_mllw_full.vrt` etc., relative paths) read by tiles and contours. Checked against whole-region builds with the new `notebooks/compare_dem.py`: one block identical bit for bit; `pedro-point` ≤ 0.1 mm at 500 m margin (250 m was too small: up to 13 cm); `pacifica-hmb` ≤ 1.5 mm. Tilesets same tile counts and sizes. `pacifica-hmb` merge 227 → 108 s, peak 2.5 → 1.2 GB. The log counts low-confidence fills cut by a block edge (watch it as regions grow). Tests: pipeline 28 (new `test_blocks.py`); ruff clean. App smoke test not re-run (output formats unchanged).
+- 2026-12-15 — Block split committed (7a39af5). Blocks now merge in a process pool (`blocks.workers` 4, `--workers`), one BLAS thread per worker (without it a block ran ~5× slower among 4 workers). `pacifica-hmb` merge 108 s serial → 44–64 s; output unchanged. The slowest block (Half Moon Bay inshore, big low-confidence fill solve, ~41 s on one thread) sets the finish time. Worker/size tuning was disturbed by macOS Storage Management (load ~28): re-check on a quiet machine. Reference whole-region builds for `compare_dem.py` in `pipeline/data/scratch/ref/` (156 MB).
 
 ## Next
 0. Krishna approved the 1 m `pedro-point` look ("beautiful"): 1 m where NOAA has 1 m data is now planned for `pacifica-hmb` via per-block grids in Phase 2a (PLAN 2a, ADR-024).
 1. Krishna's phone look at `pacifica-hmb` (new colours, NE light, Pillar Point / Half Moon Bay): ramp / shading / contours → tune `config.yaml` `derive.hillshade` (z-factor, strength) and `styles/ramps/depth-ft.txt`.
 2. First commit; create the public GitHub repo `fishtopo` (ADR-014).
 3. Publish step: R2 bucket `fishtopo-data` + `data.fishtopo.com` + CORS; `fishtopo publish`; Cloudflare Pages for `app/`.
-4. Phase 2a (PLAN): blocks in a process pool (~4–5 workers at ~1.2 GB each on 8 GB RAM), per-block caching, per-block contours; per-pixel MLLW offset; survey discovery (ADR-019); polygon regions (ADR-020). VDatum packages for the region's bays (Krishna, by hand in a browser).
+4. Phase 2a (PLAN): per-block caching (skip unchanged blocks) and per-block contours; then per-pixel MLLW offset; survey discovery (ADR-019); polygon regions (ADR-020). Maybe: run the slowest blocks first, or a faster solver for big low-confidence fills (they set the parallel finish time). VDatum packages for the region's bays (Krishna, by hand in a browser).
 
 ## Open questions
 - Build machine for Phase 2: external disk on the laptop, or a cloud runner (ADR-020)?

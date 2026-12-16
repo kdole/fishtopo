@@ -30,7 +30,7 @@ fishtopo/
 │   ├── pyproject.toml          uv-managed
 │   ├── config.yaml             regions, priority, datum stations, render/tile settings
 │   ├── src/fishtopo/
-│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours]`
+│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours] [--workers N]`
 │   │   ├── config.py           config + region grid (bbox → snapped grid in the working CRS) + processing blocks
 │   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, land.py (Overpass coastline)
 │   │   ├── build.py            fetch → normalize → datum → merge → mask; BlueTopo clean-up
@@ -52,7 +52,7 @@ fishtopo/
 
 ## Pipeline (`fishtopo build`)
 1. **Fetch** — NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip; BlueTopo tiles from the newest tile-scheme GeoPackage (SHA-256 checked); OSM coastline for the padded bbox from Overpass. Files already present are skipped.
-Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut into `blocks.size_m` squares, each processed with a `blocks.margin_m` overlap (clipped to the region) and cut back to its core (`config.blocks`, `build.merge_block`). Sources are fetched once per region; NOAA grids are read per block through a padded window; the land polygon is built once.
+Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut into `blocks.size_m` squares, each processed with a `blocks.margin_m` overlap (clipped to the region) and cut back to its core (`config.blocks`, `build.merge_block`), in a pool of `blocks.workers` processes (`--workers`; one BLAS/OpenMP thread each). Sources are fetched once per region; NOAA grids are read per block through a padded window; the land polygon is built once.
 
 2. **Normalize** — each source warped onto the block's grid (`work_crs`; resolution and pixel-edge offset per region, ADR-024), metres, NaN nodata.
 3. **NOAA BAG surface** (ADR-018) — each grid despiked at native resolution, averaged onto the region grid (copied cell for cell when the grid matches), blended in config order (1 m before 2 m), small holes filled. **BlueTopo clean-up** (ADR-010, ADR-022) — contributor band + RAT → class per pixel (modern / chart / old); fragments < 200 m² absorbed. Modern pixels (minus 2 px next to low-confidence ones) form the merge layer, seams between modern surveys blurred ±10 m from modern pixels only. Chart/old areas only give a σ 20 m smoothed trend.

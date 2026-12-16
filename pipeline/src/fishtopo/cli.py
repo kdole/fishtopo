@@ -26,7 +26,7 @@ def cmd_build(args):
     paths = build.outputs(d["work"])
     t0 = time.time()
     if "merge" in steps:
-        build.run(cfg, reg, d["raw"], d["work"])
+        build.run(cfg, reg, d["raw"], d["work"], args.workers)
     elif not paths["dem_full"].exists():
         raise SystemExit(f"no {paths['dem_full'].name}: run the merge step first")
     land = shape(json.loads(paths["land"].read_text())["geometry"])
@@ -179,6 +179,11 @@ def main():
     b = sub.add_parser("build", help="build a region's tilesets")
     b.add_argument("--region", required=True)
     b.add_argument("--steps", nargs="+", choices=STEPS)
+    b.add_argument(
+        "--workers",
+        type=int,
+        help="merge blocks in parallel (default: config blocks.workers)",
+    )
     b.set_defaults(func=cmd_build)
     args = p.parse_args()
     logging.basicConfig(
