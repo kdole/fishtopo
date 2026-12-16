@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+import numpy as np
 import yaml
 from affine import Affine
 from pyproj import Transformer
@@ -42,8 +43,6 @@ def region(cfg: dict, name: str) -> Region:
     res = float(r["resolution_m"])
     t = Transformer.from_crs("EPSG:4326", cfg["work_crs"], always_xy=True)
     # Project the bbox edges densely so the projected box contains the whole lon/lat box.
-    import numpy as np
-
     lons = np.concatenate(
         [np.linspace(w, e, 50), np.full(50, e), np.linspace(e, w, 50), np.full(50, w)]
     )
@@ -71,6 +70,47 @@ def region(cfg: dict, name: str) -> Region:
         relief_max_zoom=int(r.get("relief_max_zoom", r["max_zoom"])),
         sources=tuple(r["sources"]),
     )
+
+
+def edge_offset(v: float, res: float) -> float:
+    """Pixel-edge coordinate `v` modulo the cell size, to the mm (a value just under `res` is 0)."""
+    m = round(v % res, 3)
+    return 0.0 if m >= round(res, 3) else m
+
+
+def lattice(g: Region) -> tuple[float, float]:
+    """(cell size, pixel-edge offset) of a grid: its pixel edges lie at offset + k·res in x and y."""
+    return g.res, edge_offset(g.transform.c, g.res)
+
+
+def grid_on(g: Region, res: float, off: float) -> Region:
+    """A grid with pixel edges at off + k·res that covers grid `g` (snapped outward)."""
+    left, top = g.transform.c, g.transform.f
+    right, bottom = left + g.width * g.res, top - g.height * g.res
+
+    def lo(v):
+        return np.floor(round((v - off) / res, 6)) * res + off
+
+    def hi(v):
+        return np.ceil(round((v - off) / res, 6)) * res + off
+
+    x0, x1, y0, y1 = lo(left), hi(right), lo(bottom), hi(top)
+    return replace(
+        g,
+        res=res,
+        transform=Affine(res, 0, x0, 0, -res, y1),
+        width=round((x1 - x0) / res),
+        height=round((y1 - y0) / res),
+    )
+
+
+def coarse_lattice(cfg: dict, name: str) -> tuple[float, float] | None:
+    """The region's coarse merge grid (ADR-029): blocks without finer survey cells merge on it.
+    None: every block merges on the region grid."""
+    r = cfg["regions"][name]
+    if "coarse_resolution_m" not in r:
+        return None
+    return float(r["coarse_resolution_m"]), float(r.get("coarse_grid_offset_m", 0.0))
 
 
 def dirs(cfg: dict, region_name: str) -> dict[str, Path]:

@@ -51,8 +51,11 @@
 |---|---|---|
 | Pillar Point Harbor 9414131 (37.5025, −122.4822) | +0.013 m | CO-OPS datums API, epoch 1983–2001 ✅ |
 | San Francisco 9414290 (37.8063, −122.4659) | +0.018 m | same ✅ |
+| Point Reyes 9415020 | −0.008 m | same ✅ (checked 2026-12-15) |
+| Bay stations (2026-12-15): Sausalito 9414806 +0.052, Point San Quentin 9414873 +0.051, Richmond 9414863 +0.005, Rincon Point 9414317 −0.006, Yerba Buena I. 9414782 +0.027, Berkeley 9414816 +0.040, Alameda 9414750 −0.070, Oakland Inner Harbor 9414764 −0.038, Oakland Airport 9414711 −0.073, San Leandro Marina 9414688 −0.187, Redwood City 9414523 −0.360, Pinole Point 9415056 −0.019, Petaluma R. entrance 9415252 +0.089, Mare Island 9415218 +0.110, Crockett 9415143 +0.118, Benicia 9415111 +0.195, Martinez 9415102 +0.175, Port Chicago 9415144 +0.335 | | same ✅ |
+| Not used (muted tides): Bolinas Lagoon 9414958 +0.341, Sonoma Creek 9415338 +0.303, Petaluma R. upper drawbridge 9415584 −0.095 | | same |
 
-API: `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datums.json?units=metric`. Ocean Beach 9414275 and SE Farallon 9414262 have no datums there.
+API: `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datums.json?units=metric` (station list: `…/stations.json?type=tidepredictions`). Ocean Beach 9414275 and SE Farallon 9414262 have no datums there. No station south of Redwood City publishes NAVD88 (Coyote Creek 9414575, San Mateo Bridge, Dumbarton have tidal datums only): the south bay needs VDatum. The build fetches the values itself (ADR-030); config holds only the ids.
 
 **NOAA VDatum** — regional package "California – San Francisco Bay Vicinity, v3" (`CAsfbay13`), from https://vdatum.noaa.gov/download.php. ⚠️ The site returned 403 "Request Not Allowed" to curl on 2026-12-10, also with an identifying User-Agent: download by hand in a browser when Phase 2 needs it. GTX file names inside region folders changed in VDatum 4.6: check after unzipping. PROJ's CDN has only the geoid grids (`us_noaa_g2018u0.tif`), not tidal grids.
 

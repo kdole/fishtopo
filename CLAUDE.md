@@ -27,7 +27,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 
 ## Commands
 - Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
-- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~2 min once downloads are cached, since pedro-point is on a 1 m grid; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/` (per-block GeoTIFFs + VRT mosaics, ADR-027))
+- Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~2 min once downloads are cached, since pedro-point is on a 1 m grid; `pacifica-hmb` ~4 min; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged DEM in `data/work/` (per-block GeoTIFFs + VRT mosaics, ADR-027))
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
@@ -43,6 +43,8 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - Installing GDAL via Homebrew upgraded `simdjson` and broke Homebrew `node` (dyld error) on 2026-12-10; `brew upgrade node` fixed it (now Node 26). If `node` fails with a missing dylib after a `brew install`, upgrade node.
 - The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out.
 - Overpass can take ~1 min; the coastline is cached per region in `data/raw/osm/`.
+- NOAA BAG crops in `data/raw/noaa_bag/` are keyed to the region grid's bounds: changing a region's grid (`resolution_m`, `grid_offset_m`, bbox) re-downloads the whole BAGs (minutes).
+- If port 5173 is taken, Vite moves to 5174: pass `--url http://localhost:5174/…` to `npm run smoke`.
 - Local disk is ~90 % full: download only what intersects the bbox; clean `pipeline/data/work/` between builds.
 - Never print secret values; only check whether they're set.
 

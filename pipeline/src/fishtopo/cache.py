@@ -73,6 +73,7 @@ def merge_config(cfg: dict, reg: Region) -> dict:
         "sources": {n: cfg["sources"][n] for n in reg.sources},
         "region_sources": list(reg.sources),
         "feather_m": cfg["feather_m"],
+        "fine_blend_m": cfg.get("fine_blend_m"),
         "fill_tension_per_m2": cfg["fill_tension_per_m2"],
         "min_class_fragment_m2": cfg["min_class_fragment_m2"],
         "datum": cfg["datum"],

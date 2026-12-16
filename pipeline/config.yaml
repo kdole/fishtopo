@@ -14,7 +14,10 @@ regions:
     sources: [noaa_bag, csmp_pacifica, bluetopo]
   pacifica-hmb:             # ADR-023: Mori Point → 3 nm south of Pillar Point Harbor (Miramontes Point); pedro-point stays as the quick test region
     bbox: [-122.540, 37.445, -122.425, 37.622]
-    resolution_m: 2.0
+    resolution_m: 1.0       # output grid; NOAA 1 m cells one for one (ADR-024)
+    grid_offset_m: 0.5
+    coarse_resolution_m: 2.0  # every block merges at 2 m; also at 1 m near cells that don't fit it (NOAA), blended in (ADR-029)
+    coarse_grid_offset_m: 0.0 # CSMP's 2 m cells (edges on even metres)
     min_zoom: 10
     max_zoom: 16
     relief_max_zoom: 17
@@ -32,6 +35,7 @@ blocks:
   margin_m: 500
   workers: 4                # processes merging blocks at once; ~1.2 GB each (ADR-027)
 feather_m: 60
+fine_blend_m: 60            # where a region has a coarse grid: the fine-grid merge fades into the coarse one over this distance (ADR-029)
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
 min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them
 
@@ -65,12 +69,35 @@ sources:
     seam_blend_m: 10                # blur across seams between contributing surveys
     vertical_datum: NAVD88
 
-# NAVD88 → MLLW (ADR-004, Phase 1 method): MLLW − NAVD88 at tide stations, interpolated by latitude.
+# NAVD88 → MLLW (ADR-004, ADR-030): MLLW − NAVD88 at CO-OPS tide stations (values from the CO-OPS API,
+# cached in raw/coops/), interpolated per pixel by distance through water; a region uses the stations
+# inside its land-polygon extent (bbox + land.pad_deg). Interim until VDatum grids cover the bays.
 datum:
-  method: station_offset
-  stations:
-    - {id: "9414131", name: Pillar Point Harbor, lat: 37.5025, mllw_minus_navd88_m: 0.013}
-    - {id: "9414290", name: San Francisco, lat: 37.8063, mllw_minus_navd88_m: 0.018}
+  method: water_distance    # station_offset: one value by latitude (Phase 1; stations then need lat + value)
+  grid_m: 100               # cell size of the offset grid (work/<region>/mllw_offset.tif)
+  neighbours: 4             # stations that count per cell (modified Shepard weights)
+  stations:                 # left out: lagoons, sloughs, upriver gauges (muted tides: Bolinas Lagoon, Sonoma Creek, Petaluma upper drawbridge)
+    - {id: "9415020", name: Point Reyes}
+    - {id: "9414290", name: San Francisco (Golden Gate)}
+    - {id: "9414131", name: Pillar Point Harbor}
+    - {id: "9414806", name: Sausalito}
+    - {id: "9414873", name: Point San Quentin}
+    - {id: "9414863", name: Richmond}
+    - {id: "9414317", name: Rincon Point}
+    - {id: "9414782", name: Yerba Buena Island}
+    - {id: "9414816", name: Berkeley}
+    - {id: "9414750", name: Alameda}
+    - {id: "9414764", name: Oakland Inner Harbor}
+    - {id: "9414711", name: Oakland Airport}
+    - {id: "9414688", name: San Leandro Marina}
+    - {id: "9414523", name: Redwood City}       # southernmost with NAVD88: the bay south of here needs VDatum
+    - {id: "9415056", name: Pinole Point}
+    - {id: "9415252", name: Petaluma River entrance}
+    - {id: "9415218", name: Mare Island}
+    - {id: "9415143", name: Crockett}
+    - {id: "9415111", name: Benicia}
+    - {id: "9415102", name: Martinez}
+    - {id: "9415144", name: Port Chicago}
 
 land:
   overpass_url: https://overpass-api.de/api/interpreter

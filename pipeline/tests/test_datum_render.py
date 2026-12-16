@@ -47,3 +47,27 @@ def test_single_light_comes_from_northwest():
     flat = hillshade(np.zeros((10, 10)), 1.0, 1.0, altitude=35)[5, 5]
     assert abs(flat - np.sin(np.radians(35))) < 0.01
     assert nw_flank > flat > se_flank
+
+
+def test_water_distance_offset_goes_around_land():
+    """Two stations either side of a long barrier: a cell next to A but across the barrier from B
+    follows A, though B is nearer in a straight line; each station's own cell keeps its value."""
+    from affine import Affine
+
+    from fishtopo.datum import water_distance_offset
+
+    res = 100.0
+    water = np.ones((60, 80), bool)
+    water[0:50, 40] = False  # barrier, open only at the bottom
+    t = Affine(res, 0, 0, 0, -res, 6000)
+    xy = np.array(
+        [[10 * res + 50, 6000 - 10 * res - 50], [42 * res + 50, 6000 - 10 * res - 50]]
+    )
+    f = water_distance_offset(xy, np.array([0.0, -0.4]), water, t)
+    assert abs(f[10, 10]) < 1e-9 and abs(f[10, 42] + 0.4) < 1e-9
+    # (10, 38): 2 cells from the barrier, 28 cells from A, ~84 cells around the barrier to B
+    assert f[10, 38] > -0.05
+    assert f[10, 44] < -0.35  # B's side
+    assert f.min() >= -0.4 - 1e-9 and f.max() <= 1e-9
+    # land gets the nearest water value
+    assert not water[20, 40] and np.isfinite(f[20, 40])
