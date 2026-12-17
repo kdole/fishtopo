@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -79,8 +80,29 @@ def fetch(
     return paths
 
 
-def contributors(aux_xml: Path, modern_min_year: int) -> dict[int, tuple[str, int]]:
-    """Contributor id → (class, survey start year) from the tile's raster attribute table (ADR-010)."""
+@dataclass(frozen=True)
+class Contributor:
+    """One row of a tile's raster attribute table, as the merge uses it."""
+
+    cls: str  # MODERN, CHART or OLD (ADR-010)
+    year: int  # survey start year
+    survey: str  # the survey it comes from (`survey_name`)
+    h_uncert_m: float  # horizontal_uncert_fixed: how far a sounding may be from where it's drawn
+
+
+def survey_name(source_survey_id: str) -> str:
+    """The survey a contributor comes from: BlueTopo lists a survey's soundings and its gridded or
+    interpolated parts as separate contributors (`H05395`, `H05395.interpolated`)."""
+    return re.sub(r"\.(interpolated|upsampled)$", "", source_survey_id or "")
+
+
+def contributor_table(
+    aux_xml: Path, modern_min_year: int, max_h_uncert_m: float | None = None
+) -> dict[int, Contributor]:
+    """Contributor id → `Contributor` from the tile's raster attribute table (ADR-010, ADR-040).
+    Chart-derived, pre-`modern_min_year` and interpolated contributors are low-confidence; so are
+    those whose horizontal uncertainty is above `max_h_uncert_m` (compilations such as GMRT's 61 m
+    grid, enlarged onto BlueTopo's cells by repeating values), as CHART."""
     rat = ET.parse(aux_xml).getroot().find(".//GDALRasterAttributeTable")
     names = [f.find("Name").text for f in rat.findall("FieldDefn")]
     out = {}
@@ -88,11 +110,17 @@ def contributors(aux_xml: Path, modern_min_year: int) -> dict[int, tuple[str, in
         v = dict(zip(names, [f.text for f in row.findall("F")]))
         sid = v.get("source_survey_id") or ""
         year = int((v.get("survey_date_start") or "0")[:4] or 0)
+        try:
+            hu = float(v.get("horizontal_uncert_fixed") or "nan")
+        except ValueError:
+            hu = float("nan")
         if "Chart" in sid or "Generalization" in sid:
             c = CHART
         elif year < modern_min_year or sid.endswith(".interpolated"):
             c = OLD
+        elif max_h_uncert_m is not None and hu > max_h_uncert_m:
+            c = CHART
         else:
             c = MODERN
-        out[int(v["value"])] = (c, year)
+        out[int(v["value"])] = Contributor(c, year, survey_name(sid), hu)
     return out

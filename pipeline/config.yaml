@@ -210,7 +210,18 @@ sources:
     bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com
     scheme_prefix: BlueTopo/_BlueTopo_Tile_Scheme/
     modern_min_year: 1990           # older surveys, *.interpolated and chart-derived = low confidence
-    low_confidence_sigma_m: 20      # smoothing there (TIN facets, sparse soundings)
+    modern_max_h_uncert_m: 100      # and coarser compilations: GMRT's 61 m grid (500 m in the RAT; multibeam 5 m) drew a waffle (ADR-040)
+    low_confidence_sigma_m: 20      # smoothing there (TIN facets, sparse soundings): the least, for any survey
+    low_confidence_sigma_per_uncert: 0.2  # σ = this × the survey's horizontal uncertainty (RAT): 1929–34 lead
+                                    #   lines (500 m) → 100 m, their TIN facets go (ADR-040)
+    low_confidence_sigma_max_m: 100 # the most; the trend reads 4σ past each block grid
+    low_confidence_seam_m: 150      # boundaries between low-confidence surveys fade to the widest σ over this
+    levelling:                      # one vertical offset per low-confidence survey, solved over the region from
+      grid_m: 32                    #   the steps along its boundaries, modern surveys fixed (ADR-040)
+      min_area_km2: 1               # smaller surveys keep 0
+      min_boundary_px: 20           # shorter boundaries (in grid_m pixels) don't count
+      ridge: 1.0                    # weak pull towards 0 (weights are √boundary px / IQR of its steps in m)
+      max_offset_m: 10              # larger offsets are clipped and logged
     seam_blend_m: 10                # blur across seams between contributing surveys
     vertical_datum: NAVD88
 

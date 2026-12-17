@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-17 (ADR-038 / ADR-039 accepted after Krishna's look; repo not public yet)_
+_Last updated: 2026-12-17 (ADR-040: low-confidence BlueTopo levelled and smoothed by uncertainty; GMRT waffle; all three regions rebuilt)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -65,6 +65,13 @@ _Last updated: 2026-12-17 (ADR-038 / ADR-039 accepted after Krishna's look; repo
   - The dark dots off Ocean Beach (~10 ft) are ~0.5 m pits in BlueTopo's modern 4 m data, not spikes.
   - SF Bay DEM release (10.5066/P9TJTS8M): ScienceBase refuses automated fetches (403). Krishna: open it in a browser for the file list, CRS and licence.
   - Rebuilt relief + contours for all three regions (relief + contours for `duxbury-pigeonpt` 26 min, relief 157 MB; `land.geojson` 0.64 → 0.95 MB; new land 120 / 11 / 2.3 ha in duxbury-pigeonpt / pacifica-hmb / pedro-point; ~1,000 contour lines above MLLW on the dry strip gone). Fixed on the way: the contour cache key didn't include the land mask, so a coast change alone left contours stale (`contours._land_digest`). App shots after: `final-slope-z11.png`, `final-marin-z15.png`, `final-oceanbeach-z16.png`. Smoke passes on all three regions; app tests + typecheck clean. Tests: pipeline 64 (new `test_coast.py`, 2 hillshade tests); ruff clean.
+
+- 2026-12-17 — Krishna: facets in the low-confidence areas mid-region (37.593, −122.636), false cliffs between offshore surveys (37.694, −122.790), a waffle on the continental slope south of 37.319, −122.911. **ADR-040** (accepted: "yes" to the proposed fix):
+  - Facets = 1934 lead-line TIN (H05395, soundings hundreds of m apart; 500 m horizontal uncertainty) through a σ 20 m trend. Low-confidence surveys are now smoothed at 0.2 × their RAT horizontal uncertainty (20–100 m).
+  - Cliffs = B00018 (1985, 95 km²) ~1.5–2.3 m deeper than the 2019 multibeam and the 1929 lead lines beside it. New `level.py`: one offset per low-confidence survey, least squares over slope-corrected boundary steps, modern fixed, weights √length / IQR (plain √length let noisy deep boundaries shift lead lines by ~1 m). B00018 +1.74 m, lead lines −0.1…−0.2 m, GMRT +1.0 m; mean boundary step 0.57 → 0.39 m. Boundaries between low-confidence surveys fade to the widest σ over 150 m.
+  - Waffle = GMRT 61 m (dated 2026, so classed modern) repeated onto 16 m cells (66 % identical neighbours; multibeam 1–3 %). Contributors with horizontal uncertainty > 100 m are now low-confidence.
+  - The trend is computed on BlueTopo's lattice over each block + ~580 m, so blocks still match a whole-region build. One-block before/after figures: `pipeline/data/scratch/facets/blk_facet.png`, `blk_cliff2.png`, `blk_waffle.png`. Tests 72.
+  - Rebuilt all three regions 2026-12-17: duxbury-pigeonpt 58 min (28 low-confidence surveys levelled), pacifica-hmb 3.2 min (6; mean step 0.23 → 0.16 m), pedro-point 1.3 min (2 small ones; 0.20 → 0.23 m, too few boundary pixels to matter). Tiles at all three spots look right (`pipeline/data/scratch/facets/after_spots.png`, z13). Against copies saved before the change (`compare_dem`, by class): CSMP, BAG unchanged (max 0.4 m at feather edges); BlueTopo modern >10 cm in 2–4 % of pixels (near low-confidence edges); chart / old >10 cm in 73–84 %, p99 2–5 m, max 6.7 m (pedro-point chart, steep nearshore smoothed at σ 100 m instead of 20 m). Smoke test ok. **Krishna: look at the three spots in the app.**
 
 ## Next
 0a. Waiting on replies (emails sent 2026-12-16): CSUMB (1 m or native 2 m depth grids for CC-07 / CC-08 / CC-09; Krishna's CSUMB Block 07/08 images are true 2 m) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset, confirmed in the published file by a fresh download: identical SHA-256, raw values in runs of 12–13 px). If grids come: add them as a source above `csmp_sangregorio` (ADR-037). Krishna's look at the south in the app (`?region=duxbury-pigeonpt`). Make `duxbury-pigeonpt` the default region?
