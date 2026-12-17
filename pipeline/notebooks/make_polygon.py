@@ -2,8 +2,8 @@
 Golden Gate Bridge, Bolinas Lagoon at its inlet), out to 20 nm from the mainland or 3 nm past the
 Farallones, grown 500 m inland, simplified 150 m. Prints the YAML vertex list; writes a preview PNG.
 
-Run: uv run python notebooks/make_polygon.py COASTLINE.json OUT.png [--south 37.445] [--north 37.935]
-     [--bbox W S E N]   (defaults: duxbury-hmb as built 2026-12-16)
+Run: uv run python notebooks/make_polygon.py COASTLINE.json OUT.png [--south 37.15] [--north 37.935]
+     [--bbox W S E N]   (defaults: duxbury-pigeonpt as built 2026-12-16)
 COASTLINE.json: an Overpass coastline cache (`data/raw/osm/coastline_<region>.json`) covering the bbox
 plus `land.pad_deg`.
 """
@@ -25,9 +25,9 @@ from fishtopo.sources import land
 ap = argparse.ArgumentParser()
 ap.add_argument("coastline")
 ap.add_argument("out")
-ap.add_argument("--south", type=float, default=37.445)
+ap.add_argument("--south", type=float, default=37.15)
 ap.add_argument("--north", type=float, default=37.935)
-ap.add_argument("--bbox", type=float, nargs=4, default=[-123.20, 37.44, -122.38, 37.95])
+ap.add_argument("--bbox", type=float, nargs=4, default=[-123.20, 37.14, -122.28, 37.95])
 args = ap.parse_args()
 BBOX = tuple(args.bbox)
 S, N = args.south, args.north

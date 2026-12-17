@@ -27,12 +27,13 @@ regions:
     relief_max_zoom: 17
     sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, bluetopo]
 
-  duxbury-hmb:              # Expansion step 1 (ADR-020, 2026-12-16): just north of Duxbury Reef → Miramontes Point, open coast only
+  duxbury-pigeonpt:         # Expansion step 1 (ADR-020, 2026-12-16): just north of Duxbury Reef → a little south of Pigeon Point
+                            # (37.15 N; was duxbury-hmb to Miramontes Point until 2026-12-16), open coast only
                             # (SF Bay cut at the Golden Gate Bridge, Bolinas Lagoon at its inlet), out to 20 nm from the mainland
                             # and 3 nm past the Farallones. Polygon from notebooks/make_polygon.py (OSM coast
                             # grown 500 m inland, simplified 150 m). The bbox is wider than the polygon so widening it west / south / east
                             # later keeps the grid and every built block.
-    bbox: [-123.20, 37.44, -122.38, 37.95]
+    bbox: [-123.20, 37.14, -122.28, 37.95]
     polygon:
       - [-122.9533, 37.9350]
       - [-122.7406, 37.9342]
@@ -79,24 +80,55 @@ regions:
       - [-122.5126, 37.5756]
       - [-122.5068, 37.5710]
       - [-122.5104, 37.5696]
-      - [-122.5079, 37.5546]
-      - [-122.5116, 37.5415]
+      - [-122.5079, 37.5567]
       - [-122.5105, 37.5370]
       - [-122.5136, 37.5348]
       - [-122.5117, 37.5243]
-      - [-122.5072, 37.5165]
+      - [-122.5060, 37.5151]
       - [-122.4956, 37.5058]
       - [-122.4849, 37.5091]
       - [-122.4729, 37.5073]
-      - [-122.4537, 37.4934]
+      - [-122.4599, 37.4994]
+      - [-122.4509, 37.4896]
       - [-122.4421, 37.4725]
-      - [-122.4389, 37.4450]
-      - [-122.9507, 37.4450]
-      - [-123.1604, 37.7396]
-      - [-123.1668, 37.7546]
-      - [-123.1675, 37.7705]
-      - [-123.1624, 37.7860]
-      - [-123.1519, 37.7996]
+      - [-122.4372, 37.4351]
+      - [-122.4286, 37.4179]
+      - [-122.4220, 37.4110]
+      - [-122.4166, 37.3931]
+      - [-122.4029, 37.3770]
+      - [-122.4024, 37.3669]
+      - [-122.3912, 37.3586]
+      - [-122.3952, 37.3533]
+      - [-122.4014, 37.2951]
+      - [-122.3964, 37.2884]
+      - [-122.4020, 37.2875]
+      - [-122.4003, 37.2820]
+      - [-122.4029, 37.2821]
+      - [-122.4075, 37.2642]
+      - [-122.4090, 37.2546]
+      - [-122.4072, 37.2519]
+      - [-122.4111, 37.2510]
+      - [-122.4128, 37.2421]
+      - [-122.3994, 37.2177]
+      - [-122.4019, 37.2166]
+      - [-122.3998, 37.1986]
+      - [-122.3942, 37.1957]
+      - [-122.3915, 37.1895]
+      - [-122.3905, 37.1911]
+      - [-122.3871, 37.1880]
+      - [-122.3838, 37.1885]
+      - [-122.3752, 37.1847]
+      - [-122.3670, 37.1782]
+      - [-122.3603, 37.1810]
+      - [-122.3614, 37.1740]
+      - [-122.3547, 37.1596]
+      - [-122.3542, 37.1500]
+      - [-122.8405, 37.1500]
+      - [-123.1632, 37.7444]
+      - [-123.1677, 37.7599]
+      - [-123.1668, 37.7745]
+      - [-123.1610, 37.7884]
+      - [-123.1508, 37.8006]
     resolution_m: 1.0
     grid_offset_m: 0.5
     coarse_levels:
@@ -105,7 +137,7 @@ regions:
     min_zoom: 10
     max_zoom: 16
     relief_max_zoom: 17
-    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, bluetopo]
+    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, csmp_pigeonpoint, csmp_sangregorio, bluetopo]
 
 # Merge priority, high → low (ADR-018). BlueTopo's modern surveys are one layer; its low-confidence areas are filled after the merge (ADR-022).
 priority:
@@ -114,6 +146,8 @@ priority:
   - {source: csmp_halfmoonbay, erode_edge_m: 4} # same CSMP surveys, next map area south
   - {source: csmp_sanfrancisco, erode_edge_m: 4} # map areas north: Golden Gate → Pacifica
   - {source: csmp_bolinas, erode_edge_m: 4}     # Point Bonita → Duxbury Reef
+  - {source: csmp_pigeonpoint, erode_edge_m: 4} # Pescadero → Año Nuevo
+  - {source: csmp_sangregorio, erode_edge_m: 4} # Miramontes Point → Pescadero; same CC-09 data as Pigeon Point where they overlap
   - {source: bluetopo}
 # Normalize → merge runs per block (ADR-020, ADR-027); each block is merged with this overlap, then cut back.
 blocks:
@@ -158,6 +192,20 @@ sources:
     url: https://pubs.usgs.gov/ds/781/OffshoreBolinas/data/Bathymetry_OffshoreBolinas.zip
     tif: Bathymetry_OffshoreBolinas/Bathymetry_OffshoreBolinas.tif
     vertical_datum: NAVD88
+  csmp_pigeonpoint:
+    url: https://cmgds.marine.usgs.gov/data/csmp/OffshorePigeonPoint/data/Bathymetry_OffshorePigeonPoint.zip
+    tif: Bathymetry_OffshorePigeonPoint/Bathymetry_OffshorePigeonPoint/Bathymetry_OffshorePigeonPoint.tif
+    vertical_datum: NAVD88
+  csmp_sangregorio:
+    url: https://pubs.usgs.gov/ds/781/OffshoreSanGregorio/data/Bathymetry_OffshoreSanGregorio.zip
+    tif: Bathymetry_OffshoreSanGregorio/Bathymetry_OffshoreSanGregorio.tif
+    vertical_datum: NAVD88
+    georef:                         # published as WGS 84 / UTM 10N with its corner 2.53 m E, 4.26 m S of where the
+      crs: "EPSG:26910"             # data match Pigeon Point's (same CC-09 soundings, 6 mm rms after the move): ADR-036
+      origin: [543672.0, 4138432.0]
+    upsampled:                      # north of ~37.28 N it's 25 m grids enlarged to 2 m by nearest neighbour: those
+      cell_m: 25                    # parts are smoothed one cell wide and stored on the 4 m level (ADR-037)
+      out_level: [4.0, 2.0]
   bluetopo:
     bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com
     scheme_prefix: BlueTopo/_BlueTopo_Tile_Scheme/

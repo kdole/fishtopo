@@ -46,7 +46,7 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
     for name in reg.sources:
         s = cfg["sources"][name]
         if name.startswith("csmp"):
-            got[name] = [csmp.fetch(s, raw)]
+            got[name] = csmp.fetch(s, raw)
         elif name == "bluetopo":
             # tiles under the region (its polygon, ADR-020) and a block margin past it (~1 km)
             area = (
@@ -329,6 +329,26 @@ def _lattice(path: Path) -> tuple[float, float]:
         return res, edge_offset(d.transform.c, res)
 
 
+def _stack_files(
+    paths: list[Path], reg: Region
+) -> tuple[np.ndarray, float | np.ndarray, float | np.ndarray]:
+    """One source's files (finest first; CSMP San Gregorio's native and coarse parts, ADR-037) on
+    the grid, each pixel from the first file with data there; and the cell size and edge offset per
+    pixel (a number when there's one file)."""
+    z = _warp(paths[0], 1, reg, Resampling.bilinear)
+    if len(paths) == 1:
+        return (z, *_lattice(paths[0]))
+    res, off = _lattice(paths[0])
+    cell = np.where(np.isnan(z), np.nan, res)
+    offs = np.where(np.isnan(z), np.nan, off)
+    for p in paths[1:]:
+        zi = _warp(p, 1, reg, Resampling.bilinear)
+        new = np.isnan(z) & ~np.isnan(zi)
+        res, off = _lattice(p)
+        z[new], cell[new], offs[new] = zi[new], res, off
+    return z, cell, offs
+
+
 def normalize(
     cfg: dict, reg: Region, fetched: dict, offsets: dict | None = None
 ) -> tuple[dict[tuple, np.ndarray], dict[str, float | np.ndarray]]:
@@ -348,8 +368,9 @@ def normalize(
                 layers[("bluetopo_class", None, 0, 0)] = empty
             cells[name] = offsets[name] = np.nan
         elif name.startswith("csmp"):
-            layers[(name, None, 0, 0)] = _warp(paths[0], 1, reg, Resampling.bilinear)
-            cells[name], offsets[name] = _lattice(paths[0])
+            layers[(name, None, 0, 0)], cells[name], offsets[name] = _stack_files(
+                paths, reg
+            )
         elif name == "bluetopo":
             z, trend, cls = bluetopo_surface(cfg, reg, paths)
             layers[(name, None, 0, 0)] = z
