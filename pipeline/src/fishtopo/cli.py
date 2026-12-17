@@ -13,7 +13,7 @@ from rasterio.windows import Window
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-from . import build, contours, render, stack, tiles
+from . import build, coast, contours, render, stack, tiles
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 STEPS = ("merge", "relief", "dem", "contours")
@@ -32,6 +32,11 @@ def cmd_build(args):
     elif not stack.exists(d["work"]):
         raise SystemExit("no merged levels in work/: run the merge step first")
     land = shape(json.loads(paths["land"].read_text())["geometry"])
+    # The outputs' coast: OSM land grown by the surveys' dry ground beside it (ADR-039); the merge and
+    # the choice of blocks keep the OSM polygon.
+    shore = coast.dry_land(
+        d["work"], reg, build.region_blocks(cfg, reg, land)[0], land, cfg
+    )
     tcfg, dcfg = cfg["tiles"], cfg["derive"]
     meta = {
         "name": f"FishTopo {reg.name}",
@@ -125,7 +130,7 @@ def cmd_build(args):
                         .round()
                         .astype("uint8")
                     )
-            a = tiles.water_alpha(land, tr, shp)
+            a = tiles.water_alpha(shore, tr, shp)
             if reg.polygon:  # cut at the polygon (outputs are stored a little past it)
                 a = tiles.inside_alpha(reg.area_lonlat(), a, tr)
             a[np.isnan(zf)] = 0  # no data (the water-only DEM is NaN wherever this is)
@@ -193,7 +198,7 @@ def cmd_build(args):
     if "contours" in steps:
         contours.build(
             d["work"],
-            land,
+            shore,
             d["work"],
             d["out"] / "contours.pmtiles",
             dcfg["contours"],
@@ -206,7 +211,7 @@ def cmd_build(args):
         )
 
     # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
-    (d["out"] / "land.geojson").write_text(paths["land"].read_text())
+    (d["out"] / "land.geojson").write_text(coast.geojson(shore))
     (d["out"] / "manifest.json").write_text(
         json.dumps(
             {

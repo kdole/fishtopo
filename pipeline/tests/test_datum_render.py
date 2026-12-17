@@ -49,6 +49,42 @@ def test_single_light_comes_from_northwest():
     assert nw_flank > flat > se_flank
 
 
+def test_hillshade_matches_gdaldem_for_one_light():
+    """The numpy hillshade reproduces `gdaldem hillshade` (the old implementation) away from the edges."""
+    from scipy.ndimage import gaussian_filter
+
+    from fishtopo.render import gdaldem_hillshade
+
+    z = gaussian_filter(np.random.default_rng(0).normal(size=(80, 80)), 3) * 100
+    for az in (45, 200, 315):
+        ours = hillshade(z, 2.0, 5.0, altitude=35, azimuth=az)
+        ref = gdaldem_hillshade(z, 2.0, 5.0, 35, ["-az", str(az)])
+        assert np.abs(ours - ref)[1:-1, 1:-1].max() <= 1 / 255 + 1e-9
+        assert (ours != ref)[1:-1, 1:-1].mean() < 0.001
+
+
+def test_slope_limit_keeps_gentle_slopes_and_lightens_steep_lee_sides():
+    from fishtopo.render import soft_limit_deg
+
+    s = np.array([0.0, 10.0, 20.0, 30.0, 60.0, 89.0])
+    lim = soft_limit_deg(s, 20.0, 30.0)
+    assert np.allclose(lim[:3], s[:3])  # unchanged up to the knee
+    assert np.all(np.diff(lim) > 0) and lim.max() < 30.0  # monotonic, below the top
+    # A plane facing away from the light, steep after exaggeration: black without the limit.
+    y, x = np.mgrid[:20, :20].astype("float64")
+    # Rises to the SE (rows run south), so it faces NW, away from a SE light; 70°.
+    z = (x + y) * 2.0
+    plain = hillshade(z, 1.0, 1.0, altitude=35, azimuth=135)[10, 10]
+    limited = hillshade(z, 1.0, 1.0, 35, 135, slope_limit=(20, 30))[10, 10]
+    # top below the light's altitude: never black, sin(35° − ~30°) ≈ 0.09
+    assert plain <= 1 / 255 + 1e-9 and limited > 0.06
+    gentle = z * 0.05  # 4° slope: below the knee, identical
+    assert np.array_equal(
+        hillshade(gentle, 1.0, 1.0, 35, 135),
+        hillshade(gentle, 1.0, 1.0, 35, 135, slope_limit=(20, 30)),
+    )
+
+
 def test_water_distance_offset_goes_around_land():
     """Two stations either side of a long barrier: a cell next to A but across the barrier from B
     follows A, though B is nearer in a straight line; each station's own cell keeps its value."""

@@ -254,10 +254,12 @@ def block_key(
     bl: list[Block],
     ccfg: dict,
     res: float | None = None,
+    land_work=None,
 ) -> str | None:
     """Cache key of a block's contours: the merge keys of every block under its window (ADR-028),
-    the level it's traced on (ADR-031), the contour settings and this module's code. None if a
-    merge key is missing (always rebuild)."""
+    the level it's traced on (ADR-031), the land mask inside the window (the outputs' coast changes
+    without the merge, ADR-039), the contour settings and this module's code. None if a merge key is
+    missing (always rebuild)."""
     from . import cache
 
     res = res or reg.res
@@ -283,10 +285,26 @@ def block_key(
             "window": [r0, r1, c0, c1],
             "core": [[s.start, s.stop] for s in b.core],
             "res": res,
+            "land": _land_digest(land_work, reg, win),
             "contours": {k: ccfg[k] for k in ("smooth_sigma_m", "interval_ft")},
             "code": cache.code_version(("contours.py", "config.py", "stack.py")),
         }
     )
+
+
+def _land_digest(land_work, reg: Region, win) -> str | None:
+    """Hash of the land polygon's part inside a region-grid window (None: no land mask)."""
+    if land_work is None:
+        return None
+    from shapely import box, to_wkb
+
+    from . import cache
+
+    t = reg.transform
+    x0, y0 = t * (win.col_off, win.row_off + win.height)
+    x1, y1 = t * (win.col_off + win.width, win.row_off)
+    clip = land_work.intersection(box(x0, y0, x1, y1))
+    return cache.sha256_bytes(to_wkb(clip, hex=False))
 
 
 def trace_levels(
@@ -384,7 +402,7 @@ def build(
     for b in bl:
         r = res[(b.row, b.col)]
         path = cdir / f"{b.row:03d}_{b.col:03d}.json"
-        key = block_key(work, reg, b, bl, ccfg, r)
+        key = block_key(work, reg, b, bl, ccfg, r, land_work)
         old = cache.read(path)
         if force or key is None or old is None or old["key"] != key:
             g = None if r == reg.res else grids[r]

@@ -247,6 +247,10 @@ datum:
 land:
   overpass_url: https://overpass-api.de/api/interpreter
   pad_deg: 0.03             # coastline query extends this far past the bbox
+  dry_above_m: 2.0          # the outputs' coast (relief, contours, app land layer) also takes in the merged DEM's ground above
+                            #   this (m MLLW; MHHW ≈ 1.8 m here) beside OSM land: lidar beaches and cliffs (ADR-039); omit for OSM only
+  dry_cell_m: 2.0           # traced on this grid
+  dry_min_area_m2: 50       # smaller dry pieces and holes are dropped (speckle, spikes)
 
 derive:
   hillshade:                # single light from the NE (ADR-017, ADR-023); multidirectional: true for the old look
@@ -256,6 +260,8 @@ derive:
     z_factor: 5.0           # at max_zoom and above
     z_factor_per_zoom_out: 1.3    # multiply per zoom level below max_zoom (low zooms flatten otherwise; more brings out survey-line streaks)
     strength: 1.0           # 0 = colour only, 1 = full hillshade multiply
+    slope_limit_deg: [20, 30]   # exaggerated slopes bend from 20° towards 30° (kept below altitude, or lee faces go
+                            #   black): the continental slope at zoomed-out z-factors (ADR-038); omit for none
     land_cap_m: 2.0         # land elevations clamped to this (m MLLW) so cliffs don't shade the water
   band_gradient: 0.12       # lightening across each depth band (fine variation inside a band)
   contours:

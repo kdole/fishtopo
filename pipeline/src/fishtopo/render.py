@@ -52,6 +52,13 @@ def fill_nearest(z: np.ndarray) -> np.ndarray:
     return z[iy, ix]
 
 
+def soft_limit_deg(s_deg: np.ndarray, knee: float, top: float) -> np.ndarray:
+    """Slope angles unchanged up to `knee`, then bending smoothly towards `top` (never reached):
+    knee + (top − knee)·tanh((s − knee)/(top − knee)). Continuous with slope 1 at the knee."""
+    w = top - knee
+    return np.where(s_deg <= knee, s_deg, knee + w * np.tanh((s_deg - knee) / w))
+
+
 def hillshade(
     z: np.ndarray,
     cell: float,
@@ -59,11 +66,41 @@ def hillshade(
     altitude: float = 45.0,
     azimuth: float = 315.0,
     multidirectional: bool = False,
+    slope_limit: tuple[float, float] | None = None,
 ) -> np.ndarray:
-    """Hillshade 0..1 (flat ≈ sin(alt)) from `gdaldem hillshade`: one light at `azimuth`, or
-    `-multidirectional` (lights at 225/270/315/360°, USGS OF 92-422, softer). Only the cell size
-    matters, so a dummy CRS is used."""
-    zz = fill_nearest(z).astype("float32")
+    """Hillshade 0..1 (flat ≈ sin(alt)), quantized like `gdaldem hillshade` (identical output for one
+    light). One light at `azimuth` (Horn's gradient, edges replicated), or `-multidirectional` via gdaldem
+    (lights at 225/270/315/360°, USGS OF 92-422, softer). `slope_limit` = (knee, top) degrees: the
+    exaggerated slope is bent by `soft_limit_deg`, keeping its direction, so steep ground shaded at a big
+    z-factor isn't black (ADR-038)."""
+    zz = fill_nearest(z).astype("float32").astype("float64")  # as gdaldem read it
+    if multidirectional:
+        return gdaldem_hillshade(zz, cell, z_factor, altitude, ["-multidirectional"])
+    p = np.pad(zz, 1, mode="edge")
+    a, b, c = p[:-2, :-2], p[:-2, 1:-1], p[:-2, 2:]
+    d, f = p[1:-1, :-2], p[1:-1, 2:]
+    g, h, i = p[2:, :-2], p[2:, 1:-1], p[2:, 2:]
+    # Gradient (Horn): dz/d(east), dz/d(north); rows run south.
+    ze = z_factor * ((c + 2 * f + i) - (a + 2 * d + g)) / (8 * cell)
+    zn = z_factor * ((a + 2 * b + c) - (g + 2 * h + i)) / (8 * cell)
+    if slope_limit is not None:
+        mag = np.hypot(ze, zn)
+        s = np.degrees(np.arctan(mag))
+        lim = np.tan(np.radians(soft_limit_deg(s, *slope_limit)))
+        k = np.divide(lim, mag, out=np.ones_like(mag), where=mag > 0)
+        ze, zn = ze * k, zn * k
+    alt, az = np.radians(altitude), np.radians(azimuth)
+    cang = (np.sin(alt) - np.cos(alt) * (ze * np.sin(az) + zn * np.cos(az))) / np.sqrt(
+        1 + ze**2 + zn**2
+    )
+    return np.round(1 + 254 * np.clip(cang, 0, 1)) / 255.0
+
+
+def gdaldem_hillshade(
+    zz: np.ndarray, cell: float, z_factor: float, altitude: float, light: list[str]
+) -> np.ndarray:
+    """`gdaldem hillshade` with `light` (["-multidirectional"] or ["-az", "315"]), 0..1; only the cell
+    size matters, so a dummy CRS is used."""
     with tempfile.TemporaryDirectory() as td:
         src, dst = Path(td) / "z.tif", Path(td) / "hs.tif"
         prof = {
@@ -76,13 +113,13 @@ def hillshade(
             "transform": Affine(cell, 0, 0, 0, -cell, 0),
         }
         with rasterio.open(src, "w", **prof) as d:
-            d.write(zz, 1)
+            d.write(zz.astype("float32"), 1)
         subprocess.run(
             [
                 "gdaldem",
                 "hillshade",
                 "-q",
-                *(["-multidirectional"] if multidirectional else ["-az", str(azimuth)]),
+                *light,
                 "-compute_edges",
                 "-alt",
                 str(altitude),
@@ -109,12 +146,19 @@ def relief_rgb(
         hs_cfg["altitude"],
         hs_cfg.get("azimuth", 315),
         hs_cfg.get("multidirectional", False),
+        slope_limit(hs_cfg),
     )
     flat = np.sin(np.radians(hs_cfg["altitude"]))
     f = np.clip(hs / flat, 0, 1.6)[..., None]
     s = hs_cfg["strength"]
     out = rgb * ((1 - s) + s * f)
     return np.clip(out, 0, 255).astype("uint8")
+
+
+def slope_limit(hs_cfg: dict) -> tuple[float, float] | None:
+    """(knee, top) degrees from the hillshade config, or None when `slope_limit_deg` isn't set."""
+    v = hs_cfg.get("slope_limit_deg")
+    return None if v is None else (float(v[0]), float(v[1]))
 
 
 def terrarium(z_m: np.ndarray) -> np.ndarray:
