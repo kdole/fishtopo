@@ -59,7 +59,7 @@ _Last updated: 2026-12-16 (region extended to Pigeon Point and renamed `duxbury-
 - 2026-12-16 — Found: a one-pixel spike in BlueTopo BH44G5CV (USACE 2014 lidar, contributor 116077): +168 m on the beach at −122.4013, 37.3422 (neighbours 1.5–3 m), 10 m on the water side of the OSM coast, so it shows as a dot at the shore. In the raw tile; was in the first build too (as +95.5 m on the 2 m grid). Not fixed: see Next 0b.
 
 ## Next
-0a. Krishna: ask CSUMB for native 2 m grids of CSMP blocks CC-07 / CC-08 (San Gregorio north of 37.28° N is 25 m, ADR-037). Krishna's look at the south in the app (`?region=duxbury-pigeonpt`). Make `duxbury-pigeonpt` the default region?
+0a. Waiting on replies (emails sent 2026-12-16): CSUMB (1 m or native 2 m depth grids for CC-07 / CC-08 / CC-09; Krishna's CSUMB Block 07/08 images are true 2 m) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset, confirmed in the published file by a fresh download: identical SHA-256, raw values in runs of 12–13 px). If grids come: add them as a source above `csmp_sangregorio` (ADR-037). Krishna's look at the south in the app (`?region=duxbury-pigeonpt`). Make `duxbury-pigeonpt` the default region?
 0b. Despike BlueTopo like NOAA (`noaa_bag.despike`, or only isolated spikes > a few m) and rebuild: needs a decision on thresholds for lidar on cliffs.
 0. Krishna: look at the ladder build in the app (`pacifica-hmb` z16–18, edges where 4 m areas meet 2 m / 1 m ones, and the Pillar Point Harbor fill, which shows faint 4 m facets at z17).
 1. Expansion to Duxbury Reef → Half Moon Bay + SF Bay (Krishna, 2026-12-15), remaining steps in order:
