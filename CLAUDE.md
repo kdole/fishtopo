@@ -29,6 +29,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 - Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~1.5 min once downloads are cached, since pedro-point is on a 1 m grid; `pacifica-hmb` ~3.5 min; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged levels in `data/work/` (per-block GeoTIFFs per level + one VRT per level, ADR-027/031); read them stacked with `fishtopo.stack.read`, not the VRTs alone)
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
+- Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
@@ -42,7 +43,8 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - MapLibre GL JS 6: no default export (use named imports), and the worker URL must be set (`setWorkerUrl(workerUrl)` with `?url` import) or Vite breaks it.
 - Installing GDAL via Homebrew upgraded `simdjson` and broke Homebrew `node` (dyld error) on 2026-12-10; `brew upgrade node` fixed it (now Node 26). If `node` fails with a missing dylib after a `brew install`, upgrade node.
 - The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out.
-- Overpass can take ~1 min; the coastline is cached per region in `data/raw/osm/`.
+- Overpass can take ~1 min (and sometimes returns 502: retry); the coastline is cached per region **name** in `data/raw/osm/` and never refetched: delete the file when a region's bbox grows, or the land polygon misses the new coast.
+- Moving a region's bbox south, north or west shifts its grid (west edge = smallest projected x on the bbox outline) → every block rebuilds and NOAA BAG crops are cut again.
 - NOAA BAG crops in `data/raw/noaa_bag/` are keyed to the region grid's bounds: changing a region's grid (`resolution_m`, `grid_offset_m`, bbox) re-downloads the whole BAGs (minutes).
 - If port 5173 is taken, Vite moves to 5174: pass `--url http://localhost:5174/…` to `npm run smoke`.
 - Local disk is ~90 % full: download only what intersects the bbox; clean `pipeline/data/work/` between builds.

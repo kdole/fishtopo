@@ -76,6 +76,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 ## Candidates (Phase 2+)
 - **USGS SF Bay DEMs** (Fregoso, Jaffe & Foxgrover 2021, DOI 10.5066/P9TJTS8M): north/central/south bay, 1 m, NAVD88, public domain per catalogue. 🔎
 - **USACE NCMP 2014 California topobathy lidar** (JALBTCX), NOAA Digital Coast: surf zone and beaches. 🔎
+- **CSMP Offshore of San Gregorio** (DS 781): 37.23–37.39° N, −122.54…−122.34, 2 m, NAVD88, survey blocks CC-07…09, zip 14 MB (`https://pubs.usgs.gov/ds/781/OffshoreSanGregorio/data/Bathymetry_OffshoreSanGregorio.zip`). For the expansion south of Half Moon Bay; licence not yet read. 🔎
 - **Other CSMP map areas** (USGS DS 781 and later CSMP releases): state waters (to 3 nm) along the whole target coast, 2 m; per-map-area zips like Offshore of Pacifica. Rank against NOAA native surveys per ADR-019. 🔎
 - **NOAA survey BAGs beyond H12110/H12113**: discover from BlueTopo's contributor band per tile, fetch from NCEI (same layout as data-sources §NOAA surveys) (ADR-019). 🔎
 - **MBARI Monterey Bay / Monterey Canyon multibeam**: high-resolution, licence and datum to check. 🔎

@@ -29,7 +29,7 @@ regions:
 
   duxbury-hmb:              # Expansion step 1 (ADR-020, 2026-12-16): just north of Duxbury Reef → Miramontes Point, open coast only
                             # (SF Bay cut at the Golden Gate Bridge, Bolinas Lagoon at its inlet), out to 20 nm from the mainland
-                            # and 3 nm past the Farallones. Polygon from pipeline/data/scratch/expansion/make_polygon.py (OSM coast
+                            # and 3 nm past the Farallones. Polygon from notebooks/make_polygon.py (OSM coast
                             # grown 500 m inland, simplified 150 m). The bbox is wider than the polygon so widening it west / south / east
                             # later keeps the grid and every built block.
     bbox: [-123.20, 37.44, -122.38, 37.95]
