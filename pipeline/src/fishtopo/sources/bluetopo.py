@@ -36,7 +36,9 @@ def _gpkg_geom(blob: bytes):
 
 
 def tiles_for_bbox(gpkg: Path, bbox) -> list[dict]:
-    q = box(*bbox)
+    """Tile records whose footprint meets `bbox` (lon/lat W S E N, or a lon/lat shapely geometry:
+    a region polygon, ADR-020)."""
+    q = bbox if hasattr(bbox, "intersects") else box(*bbox)
     con = sqlite3.connect(gpkg)
     try:
         table = con.execute(
@@ -59,7 +61,7 @@ def tiles_for_bbox(gpkg: Path, bbox) -> list[dict]:
 def fetch(
     src_cfg: dict, raw_dir: Path, bbox, checksums: dict[Path, str] | None = None
 ) -> list[Path]:
-    """Tiles (and their attribute tables) under `bbox`; their published SHA-256s go into `checksums`."""
+    """Tiles (and their attribute tables) under `bbox` (or a lon/lat geometry); their published SHA-256s go into `checksums`."""
     d = raw_dir / "bluetopo"
     checksums = {} if checksums is None else checksums
     key = _latest_scheme_key(src_cfg["bucket_url"], src_cfg["scheme_prefix"])

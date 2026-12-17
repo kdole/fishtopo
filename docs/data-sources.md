@@ -21,6 +21,14 @@
 - **Coverage:** "from about the 10-m isobath" to past 3 nm: **no data in water shallower than ~10 m (33 ft)**, so inside Half Moon Bay and along the beaches only BlueTopo (mostly 1929–34 lead-line, interpolated) is left.
 - **Licence:** same as Pacifica: public domain; acknowledge USGS and CSUMB; share derived products with USGS; not for navigation; don't violate the spatial resolution.
 
+### CSMP — USGS DS 781, Offshore of San Francisco and Offshore of Bolinas ✅ (checked 2026-12-16; region `duxbury-hmb`)
+- **Download:** `https://pubs.usgs.gov/ds/781/OffshoreSanFrancisco/data/Bathymetry_OffshoreSanFrancisco.zip` (116 MB zip), `https://pubs.usgs.gov/ds/781/OffshoreBolinas/data/Bathymetry_OffshoreBolinas.zip` (50 MB zip). Catalogues: [San Francisco](https://pubs.usgs.gov/ds/781/OffshoreSanFrancisco/data_catalog_OffshoreSanFrancisco.html), [Bolinas](https://pubs.usgs.gov/ds/781/OffshoreBolinas/data_catalog_OffshoreBolinas.html).
+- **Grid:** both float32, 2 m, 8845 × 8850, EPSG:26910, nodata −3.4028e38, edges on even metres (same lattice as Pacifica / Half Moon Bay). San Francisco −122.62…−122.42, 37.70…37.86 (Golden Gate → Pacifica, reaches inside the Gate); Bolinas −122.78…−122.58, 37.81…37.97 (Point Bonita → past Duxbury Reef).
+- **Vertical:** NAVD88, metres (same processing notes as Pacifica: WGS84 grids re-projected to NAD83 relative to NAVD88).
+- **Surveys:** San Francisco: CSMP blocks CC-00, CC-01, "SF West Bay", "San Francisco Mouth" (processed 2011); Bolinas: CSMP 2 m grids from CSUMB (2012).
+- **Other DS 781 map areas nearby** (not used yet): Offshore of Point Reyes, Tomales Point, Bodega Head (north); San Gregorio (south of Half Moon Bay). A "BolinasToPescadero" catalogue exists with no bathymetry zip.
+- **Licence (both metadata files, read 2026-12-16):** "Please recognize the U.S. Geological Survey (USGS) and California State University, Monterey Bay, Seafloor Mapping Lab (CSUMB). USGS-authored or produced data and information are in the public domain. This information is not intended for navigational purposes." Plus the same resolution caveat, acknowledgement and share-back requests as Pacifica.
+
 ### NOAA BlueTopo ✅ (checked 2026-12-10)
 - **Find tiles:** tile-scheme GeoPackage in `s3://noaa-ocs-nationalbathymetry-pds/BlueTopo/_BlueTopo_Tile_Scheme/` (public, anonymous HTTPS listing; filename is dated and changes, so list the prefix). Columns: `tile, GeoTIFF_Link, RAT_Link, Delivered_Date, Resolution, UTM, GeoTIFF_SHA256_Checksum, RAT_SHA256_Checksum`; geometry EPSG:4326.
 - **South of Pedro Point** (tiles `BH44F5CX`, `BH44G5CX`, `BH44F5CZ`, checked 2026-12-13 for `pacifica-hmb`): no modern multibeam. Water is 93–99 % 1929–34 lead-line surveys (H04977/H04978/H05345/H05365/H05395, interpolated), plus slivers of 2014 USACE and 2016 El Niño lidar at the shore. No native NOAA survey to add there (ADR-019 check).

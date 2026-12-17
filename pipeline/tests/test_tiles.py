@@ -92,3 +92,32 @@ def test_tile_fractions(tmp_path):
     assert (
         abs(f[(0, 0)] - (1 - 1 / 16)) < 1e-9
     )  # NaN corner (8×8 of 32×32) counts as false
+
+
+def test_tile_fractions_in_blocks_and_only_wanted_tiles():
+    # A source that is a function of position: block-wise sampling must give the same shares.
+    def source(tr, shape):
+        r, c = np.mgrid[: shape[0], : shape[1]]
+        x, y = tr * (c + 0.5, r + 0.5)
+        return np.sin(x / 3e3) + np.cos(y / 5e3)
+
+    bbox = (-122.6, 37.5, -122.4, 37.7)
+    z = 14
+    whole = tiles.tile_fractions(
+        source, bbox, z, lambda v: v > 0.3, 8, block_tiles=10**6
+    )
+    blocked = tiles.tile_fractions(source, bbox, z, lambda v: v > 0.3, 8, block_tiles=3)
+    assert whole == blocked and 0 < np.mean(list(whole.values())) < 1
+    want = set(list(whole)[::5])
+    calls = []
+
+    def counted(tr, shape):
+        calls.append(shape)
+        return source(tr, shape)
+
+    some = tiles.tile_fractions(counted, bbox, z, lambda v: v > 0.3, 8, want, 3)
+    assert some == {k: whole[k] for k in want}
+    assert all(s[0] <= 3 * 8 and s[1] <= 3 * 8 for s in calls)  # one block at a time
+    calls.clear()
+    assert tiles.tile_fractions(counted, bbox, z, lambda v: v > 0.3, 8, set(), 3) == {}
+    assert not calls  # nothing wanted: nothing sampled

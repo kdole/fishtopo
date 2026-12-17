@@ -27,11 +27,93 @@ regions:
     relief_max_zoom: 17
     sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, bluetopo]
 
+  duxbury-hmb:              # Expansion step 1 (ADR-020, 2026-12-16): just north of Duxbury Reef → Miramontes Point, open coast only
+                            # (SF Bay cut at the Golden Gate Bridge, Bolinas Lagoon at its inlet), out to 20 nm from the mainland
+                            # and 3 nm past the Farallones. Polygon from pipeline/data/scratch/expansion/make_polygon.py (OSM coast
+                            # grown 500 m inland, simplified 150 m). The bbox is wider than the polygon so widening it west / south / east
+                            # later keeps the grid and every built block.
+    bbox: [-123.20, 37.44, -122.38, 37.95]
+    polygon:
+      - [-122.9533, 37.9350]
+      - [-122.7406, 37.9342]
+      - [-122.7316, 37.9277]
+      - [-122.7220, 37.9070]
+      - [-122.7114, 37.9048]
+      - [-122.7047, 37.8992]
+      - [-122.6824, 37.9142]
+      - [-122.6766, 37.9130]
+      - [-122.6761, 37.9108]
+      - [-122.6620, 37.9098]
+      - [-122.6460, 37.9045]
+      - [-122.6313, 37.8953]
+      - [-122.6171, 37.8823]
+      - [-122.6008, 37.8801]
+      - [-122.5923, 37.8750]
+      - [-122.5838, 37.8649]
+      - [-122.5750, 37.8637]
+      - [-122.5688, 37.8590]
+      - [-122.5583, 37.8556]
+      - [-122.5436, 37.8411]
+      - [-122.5439, 37.8384]
+      - [-122.5345, 37.8362]
+      - [-122.5308, 37.8320]
+      - [-122.5293, 37.8333]
+      - [-122.5283, 37.8281]
+      - [-122.5161, 37.8305]
+      - [-122.5004, 37.8266]
+      - [-122.4997, 37.8292]
+      - [-122.4915, 37.8312]
+      - [-122.4739, 37.8303]
+      - [-122.4720, 37.8090]
+      - [-122.4796, 37.7902]
+      - [-122.4862, 37.7850]
+      - [-122.5037, 37.7831]
+      - [-122.5082, 37.7790]
+      - [-122.5016, 37.7253]
+      - [-122.4914, 37.6870]
+      - [-122.4879, 37.6538]
+      - [-122.4913, 37.6113]
+      - [-122.4943, 37.6019]
+      - [-122.5016, 37.5928]
+      - [-122.5119, 37.5921]
+      - [-122.5126, 37.5756]
+      - [-122.5068, 37.5710]
+      - [-122.5104, 37.5696]
+      - [-122.5079, 37.5546]
+      - [-122.5116, 37.5415]
+      - [-122.5105, 37.5370]
+      - [-122.5136, 37.5348]
+      - [-122.5117, 37.5243]
+      - [-122.5072, 37.5165]
+      - [-122.4956, 37.5058]
+      - [-122.4849, 37.5091]
+      - [-122.4729, 37.5073]
+      - [-122.4537, 37.4934]
+      - [-122.4421, 37.4725]
+      - [-122.4389, 37.4450]
+      - [-122.9507, 37.4450]
+      - [-123.1604, 37.7396]
+      - [-123.1668, 37.7546]
+      - [-123.1675, 37.7705]
+      - [-123.1624, 37.7860]
+      - [-123.1519, 37.7996]
+    resolution_m: 1.0
+    grid_offset_m: 0.5
+    coarse_levels:
+      - [2.0, 0.0]
+      - [4.0, 2.0]
+    min_zoom: 10
+    max_zoom: 16
+    relief_max_zoom: 17
+    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, bluetopo]
+
 # Merge priority, high → low (ADR-018). BlueTopo's modern surveys are one layer; its low-confidence areas are filled after the merge (ADR-022).
 priority:
   - {source: noaa_bag, erode_edge_m: 4}        # NOAA 2009 multibeam: newest and sharpest where it exists
   - {source: csmp_pacifica, erode_edge_m: 4}   # trim noisy edge-of-survey pixels
   - {source: csmp_halfmoonbay, erode_edge_m: 4} # same CSMP surveys, next map area south
+  - {source: csmp_sanfrancisco, erode_edge_m: 4} # map areas north: Golden Gate → Pacifica
+  - {source: csmp_bolinas, erode_edge_m: 4}     # Point Bonita → Duxbury Reef
   - {source: bluetopo}
 # Normalize → merge runs per block (ADR-020, ADR-027); each block is merged with this overlap, then cut back.
 blocks:
@@ -66,6 +148,14 @@ sources:
   csmp_halfmoonbay:
     url: https://pubs.usgs.gov/ds/781/OffshoreHalfMoonBay/data/Bathymetry_OffshoreHalfMoonBay.zip
     tif: Bathymetry_OffshoreHalfMoonBay/Bathymetry_OffshoreHalfMoonBay.tif
+    vertical_datum: NAVD88
+  csmp_sanfrancisco:
+    url: https://pubs.usgs.gov/ds/781/OffshoreSanFrancisco/data/Bathymetry_OffshoreSanFrancisco.zip
+    tif: Bathymetry_OffshoreSanFrancisco/Bathymetry_OffshoreSanFrancisco.tif
+    vertical_datum: NAVD88
+  csmp_bolinas:
+    url: https://pubs.usgs.gov/ds/781/OffshoreBolinas/data/Bathymetry_OffshoreBolinas.zip
+    tif: Bathymetry_OffshoreBolinas/Bathymetry_OffshoreBolinas.tif
     vertical_datum: NAVD88
   bluetopo:
     bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com

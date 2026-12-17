@@ -44,12 +44,17 @@ def cmd_build(args):
     # Tiles outside a region polygon would be empty: not rendered (box regions: every tile).
     touching: dict[int, set] = {}
 
-    def inside(z: int, x: int, y: int) -> bool:
+    def touching_set(z: int) -> set | None:
+        """The zoom-z tiles touching the region polygon (None: a box region, every tile)."""
         if reg.polygon is None:
-            return True
+            return None
         if z not in touching:
             touching[z] = tiles.tiles_touching(reg.area_lonlat(), reg.bbox, z)
-        return (x, y) in touching[z]
+        return touching[z]
+
+    def inside(z: int, x: int, y: int) -> bool:
+        t = touching_set(z)
+        return t is None or (x, y) in t
 
     lat = (s + n) / 2
     lv = levels(cfg, reg.name)
@@ -135,6 +140,7 @@ def cmd_build(args):
                 z,
                 lambda c, z=z: relief_zoom(c) >= z,
                 16 if hd_zoom else 32,
+                want=touching_set(z),
             )
             mf = hd["min_fraction"] if hd_zoom else 0.0
             picks[z] = {k for k, f in frac.items() if f > 0 and f >= mf}

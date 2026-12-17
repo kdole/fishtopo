@@ -214,21 +214,41 @@ def tile_fractions(
     z: int,
     test: Callable[[np.ndarray], np.ndarray],
     samples: int = 16,
+    want: set[tuple[int, int]] | None = None,
+    block_tiles: int = 64,
 ) -> dict[tuple[int, int], float]:
     """{(x, y): share of the tile where `test(values)` holds} for the zoom-z tiles over bbox, from a
     `samples`² sample per tile (NaN counts as false) of a raster (nearest neighbour) or of
-    `source(transform, shape)` (EPSG:3857)."""
-    tr, shape, (x0, y0, nx, ny), _ = zoom_grid(bbox, z, samples)
-    v = (
-        source(tr, shape)
-        if callable(source)
-        else warp_to(source, tr, shape, Resampling.nearest)
-    )
-    hit = np.zeros(v.shape, bool)
-    ok = ~np.isnan(v)
-    hit[ok] = test(v[ok])
-    f = hit.reshape(ny, samples, nx, samples).mean(axis=(1, 3))
-    return {(x0 + i, y0 + j): float(f[j, i]) for j in range(ny) for i in range(nx)}
+    `source(transform, shape)` (EPSG:3857). Sampled in blocks of `block_tiles`² tiles, so memory
+    stays flat as regions grow; with `want` (tiles {(x, y)}, e.g. those touching a region polygon)
+    only blocks holding one are sampled, and only those tiles are returned."""
+    tr, _, (x0, y0, nx, ny), _ = zoom_grid(bbox, z, samples)
+    out = {}
+    for bj in range(0, ny, block_tiles):
+        for bi in range(0, nx, block_tiles):
+            bnx, bny = min(block_tiles, nx - bi), min(block_tiles, ny - bj)
+            keys = [
+                (x0 + bi + i, y0 + bj + j)
+                for j in range(bny)
+                for i in range(bnx)
+                if want is None or (x0 + bi + i, y0 + bj + j) in want
+            ]
+            if not keys:
+                continue
+            btr = tr * Affine.translation(bi * samples, bj * samples)
+            shp = (bny * samples, bnx * samples)
+            v = (
+                source(btr, shp)
+                if callable(source)
+                else warp_to(source, btr, shp, Resampling.nearest)
+            )
+            hit = np.zeros(v.shape, bool)
+            ok = ~np.isnan(v)
+            hit[ok] = test(v[ok])
+            f = hit.reshape(bny, samples, bnx, samples).mean(axis=(1, 3))
+            for x, y in keys:
+                out[(x, y)] = float(f[y - y0 - bj, x - x0 - bi])
+    return out
 
 
 def tiles_touching(area_lonlat, bbox, z: int) -> set[tuple[int, int]]:

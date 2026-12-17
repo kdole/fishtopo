@@ -48,7 +48,13 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
         if name.startswith("csmp"):
             got[name] = [csmp.fetch(s, raw)]
         elif name == "bluetopo":
-            got[name] = bluetopo.fetch(s, raw, reg.bbox, checksums)
+            # tiles under the region (its polygon, ADR-020) and a block margin past it (~1 km)
+            area = (
+                reg.area_lonlat()
+                if reg.polygon is None
+                else reg.area_lonlat().buffer(0.01)
+            )
+            got[name] = bluetopo.fetch(s, raw, area, checksums)
         elif name == "noaa_bag":
             got[name] = noaa_bag.fetch(s, raw, reg)
         else:
