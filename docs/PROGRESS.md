@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-16 overnight (slope-shading limit ADR-038, lidar coast ADR-039; both proposed, built without Krishna)_
+_Last updated: 2026-12-17 (ADR-038 / ADR-039 accepted after Krishna's look; repo not public yet)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -68,19 +68,20 @@ _Last updated: 2026-12-16 overnight (slope-shading limit ADR-038, lidar coast AD
 
 ## Next
 0a. Waiting on replies (emails sent 2026-12-16): CSUMB (1 m or native 2 m depth grids for CC-07 / CC-08 / CC-09; Krishna's CSUMB Block 07/08 images are true 2 m) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset, confirmed in the published file by a fresh download: identical SHA-256, raw values in runs of 12–13 px). If grids come: add them as a source above `csmp_sangregorio` (ADR-037). Krishna's look at the south in the app (`?region=duxbury-pigeonpt`). Make `duxbury-pigeonpt` the default region?
-0b. ~~Despike BlueTopo~~ not needed: the spike is under the ADR-039 land (2026-12-16 overnight). Krishna: look at ADR-038 / ADR-039 in the app (`?region=duxbury-pigeonpt`: the continental slope at z10–13, Ocean Beach, Rodeo Cove / Point Bonita, San Gregorio) and accept or reject them.
+0b. ~~Despike BlueTopo~~ not needed: the spike is under the ADR-039 land (2026-12-16 overnight). ~~Krishna's look at ADR-038 / ADR-039~~: both accepted 2026-12-17 ("slope looks good"; the coast "looks better"). Left for later: false cliffs remain along the coast off Pescadero Road (see Open questions).
 0. Krishna: look at the ladder build in the app (`pacifica-hmb` z16–18, edges where 4 m areas meet 2 m / 1 m ones, and the Pillar Point Harbor fill, which shows faint 4 m facets at z17).
 1. Expansion to Duxbury Reef → Half Moon Bay + SF Bay (Krishna, 2026-12-15), remaining steps in order:
-   a. ~~Region as a polygon~~ done 2026-12-16; ~~open-coast region `duxbury-hmb`~~ built 2026-12-16, ~~extended to Pigeon Point as `duxbury-pigeonpt`~~ 2026-12-16. Next for it, in order: ~~ADR-034~~ and ~~deep bands~~ done 2026-12-16; Krishna's look at the new colours and fills; ~~slope shading on the continental slope~~ (ADR-038) and ~~the Marin cliff strip~~ (ADR-039) built 2026-12-16 overnight, proposed; Krishna's look in the app (`?region=duxbury-pigeonpt`). Then make it the default region?
+   a. ~~Region as a polygon~~ done 2026-12-16; ~~open-coast region `duxbury-hmb`~~ built 2026-12-16, ~~extended to Pigeon Point as `duxbury-pigeonpt`~~ 2026-12-16. Next for it, in order: ~~ADR-034~~ and ~~deep bands~~ done 2026-12-16; Krishna's look at the new colours and fills; ~~slope shading on the continental slope~~ (ADR-038) and ~~the Marin cliff strip~~ (ADR-039) built 2026-12-16 overnight, accepted 2026-12-17. Then make it the default region?
    b. Sources for the bay: (CSMP San Francisco and Bolinas added 2026-12-16; Point Reyes / Tomales / Bodega Head / San Gregorio exist in DS 781 for later) the USGS SF Bay 1 m DEMs (ADR-007, data-sources 🔎), NOAA surveys (survey discovery, ADR-019); BlueTopo comes by bbox already. The SF Bay DEMs are 1 m on their own lattice: ADR-029 handles that (they'd trigger the 1 m merge), but check what the 1 m mosaic costs over ~1,000 km² of bay.
    c. VDatum CAsfbay grids inside the bay (Krishna downloads them in a browser; ADR-004/030).
    d. Coastline: Overpass handled the whole trial box in ~45 s, so OSM land polygons (ADR-011) can wait.
 2. Krishna's phone look at `pacifica-hmb` (new colours, NE light, Pillar Point / Half Moon Bay): ramp / shading / contours → tune `config.yaml` `derive.hillshade` (z-factor, strength) and `styles/ramps/depth-ft.txt`.
-3. ~~First commit; GitHub repo `fishtopo`~~ done (github.com/kdole/fishtopo). Is it public as ADR-014 says? (Setup checklist below still unticked.)
+3. ~~First commit; GitHub repo `fishtopo`~~ done (github.com/kdole/fishtopo). Private for now (Krishna, 2026-12-17); ADR-014 plans it public: make it public when Krishna says.
 4. Publish step: R2 bucket `fishtopo-data` + `data.fishtopo.com` + CORS; `fishtopo publish`; Cloudflare Pages for `app/`.
 5. Phase 2a (PLAN): survey discovery (ADR-019); per-block tiles and work-file deletion. Time `pacifica-hmb` (slowest-first, 3/4/6 workers) on a quiet machine: the pool ran blocks 2–4× slower than alone under load. Faster fill solver still open (a cheaper ordering didn't help; options: CHOLMOD via scikit-sparse, or a fill whose correction fades with distance, which would change ADR-022). VDatum packages for the region's bays (Krishna, by hand in a browser).
 
 ## Open questions
+- ADR-039 (Krishna, 2026-12-17): false cliffs remain along the coast off Pescadero Road (`duxbury-pigeonpt`), better than before. Revisit: find what makes them (San Gregorio's 25 m part / 5 m offset, ADR-037, or the +2 m dry level against the OSM line) before changing anything.
 - ADR-031: add 8 / 16 m levels and coarser effective cell sizes for chart-derived areas when the offshore strip comes in? Not needed in `pacifica-hmb`.
 - ADR-031: Pillar Point Harbor 1930s fill now on 4 m shows faint bilinear facets at z17. Acceptable, or let low-confidence fills near finer data run on the finer level?
 - Expansion extent (2026-12-15): does "all of the SF Bay" include Suisun Bay (to Pittsburg / Antioch), the Napa / Petaluma rivers and the sloughs? (Offshore limit settled 2026-12-16: 20 nm + Farallones.) The trial box was −122.76 … −121.85, 37.43 … 38.17 (Suisun included).
@@ -98,7 +99,8 @@ _Last updated: 2026-12-16 overnight (slope-shading limit ADR-038, lidar coast AD
 ## Setup checklist
 - [x] fishtopo.com on Cloudflare (Krishna)
 - [x] Toolchain: GDAL 3.13.3, tippecanoe 2.79.0, pmtiles 1.31.2 (Homebrew); Node 26.15, uv 0.13
-- [ ] GitHub repo `fishtopo` (public), first commit
+- [x] GitHub repo `fishtopo`, first commit (private for now)
+- [ ] Make the repo public (ADR-014), when Krishna says
 - [ ] R2 bucket `fishtopo-data` + `data.fishtopo.com` + CORS (GET/HEAD, Range; expose Content-Range, ETag) (ADR-014)
 - [ ] Cloudflare Pages project for `app/`
 
