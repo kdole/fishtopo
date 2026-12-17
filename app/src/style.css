@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 #panel .title { font-weight: 600; }
 #panel .nfn { font-weight: 400; color: #a33; font-size: 11px; margin-left: 4px; }
 #legend { display: flex; margin-top: 4px; font-size: 10px; }
-#legend span { flex: 1; text-align: center; padding: 2px 0; color: #123; }
+#legend span { flex: 1 1 auto; text-align: center; padding: 2px 3px; color: #123; }
 #legend .unit { flex: 0 0 auto; padding-left: 4px; background: none; }
 #readout {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;

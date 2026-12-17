@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-16 (first expansion build `duxbury-hmb`; ADR-034 proposed)_
+_Last updated: 2026-12-16 (ADR-034 fading fill built; ADR-035 depth bands)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -52,10 +52,12 @@ _Last updated: 2026-12-16 (first expansion build `duxbury-hmb`; ADR-034 proposed
   - BlueTopo lidar land (up to +48 m) lies seaward of the OSM coastline along the Marin cliffs (Point Bonita → Muir Beach) and at Pedro Point: a thin strip inside the water mask.
   - Chart-TIN facets around the Farallones, stair-step texture in some low-confidence areas (the data's own look; relief there stops at z14).
 
+- 2026-12-16 — Krishna: push, do ADR-034's recommended fix, stretch the colours past 25–30 ft so violet starts ~1000 ft. Expansion commit pushed (07ac753). ADR-034 built: low-confidence fills fade from the surrounding data to the trend over `fill_fade_m` (200 m), local by construction (new tests: window vs whole grid to 1e-6; edge continuity; trend past the fade). `duxbury-hmb` rebuilt: merge 2 h 10 min → 15 min, full build 41 min; steps across block edges in fill p99 4.4 → 0.005 m; block-grid lines gone (`pipeline/data/scratch/expansion/z12-v2_small.png`); the straight lines left are BlueTopo survey edges. `pacifica-hmb` / `pedro-point` rebuilt: only fill pixels changed (class / cell identical); biggest changes: Pillar Point outer harbor ~7 → ~14 ft (chart 18682 shows ~10–20 ft), the unsurveyed strip west of Pedro Point (was dragged up to +0.1 m by the rocks, now −4.3 m); 0.7 % of `pedro-point`'s water moved > 1 m. ADR-035: bands 30, 40, 50, 70, 100, 150, 250, 400, 650, 1000 ft, then violets to 1500 / 2000 / 3000 ft; legend 0…650, 1k, 2k ft (cells padded). Tests: pipeline 56, app 5; ruff + typecheck clean; smoke passes on all three regions.
+
 ## Next
 0. Krishna: look at the ladder build in the app (`pacifica-hmb` z16–18, edges where 4 m areas meet 2 m / 1 m ones, and the Pillar Point Harbor fill, which shows faint 4 m facets at z17).
 1. Expansion to Duxbury Reef → Half Moon Bay + SF Bay (Krishna, 2026-12-15), remaining steps in order:
-   a. ~~Region as a polygon~~ done 2026-12-16; ~~open-coast region `duxbury-hmb`~~ built 2026-12-16. Next for it, in order: Krishna decides ADR-034 (block-independent low-confidence fill) → implement, rebuild, re-measure edge steps; deep bands in the ramp past 300 ft and slope shading (z-factor limit or by depth); the Marin cliff strip (cap water-mask elevations, or trust BlueTopo's lidar coast over OSM there); Krishna's look in the app (`?region=duxbury-hmb`). Then make it the default region?
+   a. ~~Region as a polygon~~ done 2026-12-16; ~~open-coast region `duxbury-hmb`~~ built 2026-12-16. Next for it, in order: ~~ADR-034~~ and ~~deep bands~~ done 2026-12-16; Krishna's look at the new colours and fills; slope shading on the continental slope (z-factor limit or by depth); the Marin cliff strip (cap water-mask elevations, or trust BlueTopo's lidar coast over OSM there); Krishna's look in the app (`?region=duxbury-hmb`). Then make it the default region?
    b. Sources for the bay: (CSMP San Francisco and Bolinas added 2026-12-16; Point Reyes / Tomales / Bodega Head / San Gregorio exist in DS 781 for later) the USGS SF Bay 1 m DEMs (ADR-007, data-sources 🔎), NOAA surveys (survey discovery, ADR-019); BlueTopo comes by bbox already. The SF Bay DEMs are 1 m on their own lattice: ADR-029 handles that (they'd trigger the 1 m merge), but check what the 1 m mosaic costs over ~1,000 km² of bay.
    c. VDatum CAsfbay grids inside the bay (Krishna downloads them in a browser; ADR-004/030).
    d. Coastline: Overpass handled the whole trial box in ~45 s, so OSM land polygons (ADR-011) can wait.
@@ -70,7 +72,7 @@ _Last updated: 2026-12-16 (first expansion build `duxbury-hmb`; ADR-034 proposed
 - Expansion extent (2026-12-15): does "all of the SF Bay" include Suisun Bay (to Pittsburg / Antioch), the Napa / Petaluma rivers and the sloughs? (Offshore limit settled 2026-12-16: 20 nm + Farallones.) The trial box was −122.76 … −121.85, 37.43 … 38.17 (Suisun included).
 - Build machine for Phase 2: external disk on the laptop, or a cloud runner (ADR-020)?
 - Offshore limit elsewhere on the coast: ~20 nm (as `duxbury-hmb`), or to a depth where that's closer?
-- ADR-034: which low-confidence fill (fade with distance, recommended; or one coarse solve per region)?
+- ADR-034: is 200 m the right fade? Longer follows surveys deeper into big fills but needs a bigger block margin (reach ≈ 1.8×).
 - Shading strength: survey-line streaks in open sand are now visible. Acceptable, or soften?
 - z17 relief pushes the full-region offline download to ~520 MB: keep it offline, make it online only, or lower its quality (ADR-015)?
 - Depth bands (ADR-012): distinct enough?

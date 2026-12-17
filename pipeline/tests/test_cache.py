@@ -28,6 +28,7 @@ def _cfg(res=2.0):
         "sources": {"csmp_a": {"vertical_datum": "NAVD88"}, "other": {"x": 1}},
         "feather_m": 60,
         "fill_tension_per_m2": 0.01,
+        "fill_fade_m": 200,
         "min_class_fragment_m2": 200,
         "datum": {"method": "station_offset", "stations": []},
         "blocks": {"size_m": 500, "margin_m": 60, "workers": 4},

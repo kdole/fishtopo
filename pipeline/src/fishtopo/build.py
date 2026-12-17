@@ -256,16 +256,29 @@ def bluetopo_surface(
     return z_mod, trend, cls
 
 
+# Width (px) of the spline band next to the data in a low-confidence fill (ADR-034): it matches the
+# merged surface's value and slope at the edge and hands over to the smooth, tapered correction.
+FILL_BAND_PX = 6
+
+
 def fill_low_confidence(
-    z: np.ndarray, trend: np.ndarray, tension: float = 0.0, cap: float | None = None
+    z: np.ndarray,
+    trend: np.ndarray,
+    tension: float = 0.0,
+    cap: float | None = None,
+    fade_px: float = 50.0,
 ) -> np.ndarray:
-    """Fill the gaps left where only low-confidence data exists (ADR-022): the smoothed trend plus a
-    tension-spline correction that matches the merged surface around each gap in value and slope
-    (the tension limits overshoot next to rough rock). Small or enclosed gaps follow the surveys
-    around them; large open ones keep the trend's broad shape. Gaps with no data around them get
-    the trend as is. Known values above `cap` (land: cliffs, dunes) enter the fill as `cap`: their
-    slope would otherwise carry on into the water (ADR-031: a fill against a 30 m cliff came out
-    metres above MLLW, more so on coarser grids)."""
+    """Fill the gaps left where only low-confidence data exists (ADR-022, ADR-034): the smoothed trend
+    plus a correction c = (merged surface − trend), known around each gap, that fades to 0 within
+    `fade_px` of the data. Far from the edge, c is the known differences extended by a normalized
+    Gaussian (σ = fade_px / 5, truncated at 4σ) times a smoothstep taper (1 at the edge, 0 at
+    fade_px); in a `FILL_BAND_PX` band next to the data a tension-spline solve joins the exact edge
+    values and slopes to it. So every pixel depends only on data within ~1.8 × fade_px (plus the
+    band), never on the whole gap: blocks give the same fill as a whole-region build, and big gaps
+    need no big solve. Beyond fade_px the fill is the trend itself. Known values above `cap` (land:
+    cliffs, dunes) enter as `cap`: their slope would otherwise carry on into the water (ADR-031)."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter
+
     from . import fill
 
     gap = np.isnan(z) & ~np.isnan(trend)
@@ -273,11 +286,30 @@ def fill_low_confidence(
         return z
     t_ext = merge.extend(trend, 3)
     known = ~np.isnan(z) & ~np.isnan(t_ext)
-    zk = z if cap is None else np.minimum(z, cap)
-    c = np.where(known, zk - t_ext, np.nan)
-    c = fill.spline(c, known, gap, tension)
     out = z.copy()
-    out[gap] = trend[gap] + np.nan_to_num(c[gap], nan=0.0)
+    if not known.any():
+        out[gap] = trend[gap]
+        return out
+    zk = z if cap is None else np.minimum(z, cap)
+    c = np.where(known, zk - t_ext, 0.0)
+
+    # far field: extended known differences × taper (exactly local)
+    sigma = max(fade_px / 5.0, 1.0)
+    num = gaussian_filter(c, sigma, mode="constant", truncate=4.0)
+    den = gaussian_filter(known.astype("float64"), sigma, mode="constant", truncate=4.0)
+    d = distance_transform_edt(~known)
+    t = np.clip(d / fade_px, 0.0, 1.0)
+    taper = 1.0 - t * t * (3.0 - 2.0 * t)
+    far = np.where(den > 1e-9, num / np.maximum(den, 1e-12), 0.0) * taper
+
+    # band next to the data: spline from the exact edge (2 px ring of known c) to the far field
+    # (2 px ring just past the band)
+    band = gap & (d <= FILL_BAND_PX)
+    outer = gap & (d > FILL_BAND_PX)
+    vals = np.where(known, c, far)
+    cb = fill.spline(vals, known | outer, band, tension)
+    corr = np.where(band & np.isfinite(cb), cb, far)
+    out[gap] = trend[gap] + corr[gap]
     return out
 
 
@@ -485,7 +517,13 @@ def merge_block(
             )
             zf = z.copy()
             zf[far] = prior[far]
-        z = fill_low_confidence(zf, trend, tension, cfg.get("fill_land_cap_m"))
+        z = fill_low_confidence(
+            zf,
+            trend,
+            tension,
+            cfg.get("fill_land_cap_m"),
+            cfg["fill_fade_m"] / reg.res,
+        )
     # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"

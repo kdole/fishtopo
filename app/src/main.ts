@@ -192,9 +192,9 @@ function wirePanel(map: MlMap) {
 
 function renderLegend(bands: ReturnType<typeof parseRamp>) {
   const el = document.getElementById("legend")!;
-  const shown = bands.filter((b) => [0, 10, 20, 30, 50, 100, 200, 300].includes(b.toFt));
+  const shown = bands.filter((b) => [0, 10, 20, 30, 50, 100, 250, 650, 1000, 2000].includes(b.toFt));
   el.innerHTML = shown
-    .map((b) => `<span style="background:rgb(${b.rgb.join(",")})">${b.toFt}</span>`)
+    .map((b) => `<span style="background:rgb(${b.rgb.join(",")})">${b.toFt >= 1000 ? `${b.toFt / 1000}k` : b.toFt}</span>`)
     .join("") + '<span class="unit">ft</span>';
 }
 

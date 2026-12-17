@@ -124,6 +124,7 @@ blocks:
 feather_m: 60
 fine_blend_m: 60            # each level's merge fades into the next coarser one over this distance outside its data (ADR-029, ADR-031)
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
+fill_fade_m: 200           # low-confidence fills follow the surveys around them within this distance, then the trend (ADR-034); reach ≈ 1.8× this, keep it inside blocks.margin_m
 fill_land_cap_m: 2.0        # low-confidence fills see land above this as this (cliff slopes ran on into the water, ADR-031)
 min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them
 

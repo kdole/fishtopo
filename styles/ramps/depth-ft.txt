@@ -1,24 +1,24 @@
-# Depth bands (ADR-012, colours ADR-023). Each line: upper depth in feet below MLLW (band starts at the previous line), R G B.
+# Depth bands (ADR-012, colours ADR-023, depths past 25 ft ADR-035). Each line: upper depth in feet below MLLW (band starts at the previous line), R G B.
 # Spectral: red at the shoreline → orange → yellow → green → teal → blue → violet, slightly muted so hillshade reads in every band.
-# Hues spent on 0–150 ft (this coast's fishing water); interpolated in OKLab between anchors. Last line: everything deeper.
+# 5 ft bands to 25 ft; past that each band is wider than the one before, so the blues reach the shelf edge and violet starts at 1000 ft. Last line: everything deeper.
 # depth_ft  R   G   B
-0     222  75  70
-5     231 108  71
-10    238 137  70
-15    241 163  77
-20    240 187  86
-25    236 210  95
-30    205 207  99
-40    171 204 102
-50    135 200 106
-60    116 194 132
-70     97 187 155
-80     75 180 175
-90     74 167 183
-100    74 154 191
-125    74 140 198
-150    75 125 205
-200    92 117 200
-250   105 108 195
-300   116  99 190
-99999 125  90 185
+0      222  75  70
+5      231 108  71
+10     238 137  70
+15     241 163  77
+20     240 187  86
+25     236 210  95
+30     205 207  99
+40     171 204 102
+50     135 200 106
+70     116 194 132
+100     97 187 155
+150     75 180 175
+250     74 167 183
+400     74 154 191
+650     74 140 198
+1000    75 125 205
+1500    92 117 200
+2000   105 108 195
+3000   116  99 190
+99999  125  90 185

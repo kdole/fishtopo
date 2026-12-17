@@ -134,3 +134,45 @@ def test_relief_zoom_follows_cell_size():
     np.testing.assert_array_equal(
         tiles.data_zoom(np.array([1.0, 2.0, 4.0]), lat), [17, 16, 15]
     )
+
+
+def _fill_case(h=200, w=400, seed=0):
+    """Surveyed strips left and right (rough, offset from the trend), a 300 px low-confidence gap."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:h, :w]
+    truth = -20 - 0.02 * xx + np.sin(yy / 15.0) + 0.3 * rng.standard_normal((h, w))
+    z = truth.copy()
+    z[:, 50:350] = np.nan
+    trend = -21.5 - 0.02 * xx + 0.2 * np.cos(yy / 40.0)  # 1.5 m off the surveys
+    return z, trend
+
+
+def test_fill_is_local_so_blocks_match_the_whole_region():
+    """ADR-034: the fill of a window with enough margin equals the whole-grid fill in its core."""
+    z, trend = _fill_case()
+    fade = 20.0
+    whole = build.fill_low_confidence(z, trend, 0.01, None, fade)
+    m = 60  # > 1.8 × fade + band
+    for r0, c0 in [(0, 0), (70, 120), (100, 280)]:
+        win = np.s_[max(r0 - m, 0) : r0 + 100 + m, max(c0 - m, 0) : c0 + 100 + m]
+        part = build.fill_low_confidence(z[win], trend[win], 0.01, None, fade)
+        core_r = slice(r0 - max(r0 - m, 0), r0 - max(r0 - m, 0) + 100)
+        core_c = slice(c0 - max(c0 - m, 0), c0 - max(c0 - m, 0) + 100)
+        np.testing.assert_allclose(
+            part[core_r, core_c], whole[r0 : r0 + 100, c0 : c0 + 100], atol=1e-6
+        )
+
+
+def test_fill_meets_the_data_and_fades_to_the_trend():
+    z, trend = _fill_case()
+    fade = 20.0
+    f = build.fill_low_confidence(z, trend, 0.01, None, fade)
+    assert np.isfinite(f).all()
+    # at the edge: no step (the first fill column continues the data's last ones)
+    step = np.abs(f[:, 50] - (2 * f[:, 49] - f[:, 48]))
+    assert np.median(step) < 0.5  # data noise is 0.3 m
+    # beyond the fade distance: the trend itself
+    np.testing.assert_allclose(f[:, 50 + 25 : 350 - 25], trend[:, 75:325], atol=1e-9)
+    # half-way through the fade: between the survey offset and the trend
+    mid = (f - trend)[:, 60]
+    assert 0.2 < np.median(mid) < 1.5
