@@ -18,7 +18,7 @@ import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
 /** Region (pipeline/config.yaml): `?region=<name>` overrides; pedro-point is the small test region. */
-const REGION = new URLSearchParams(location.search).get("region") ?? "pacifica-hmb";
+const REGION = new URLSearchParams(location.search).get("region") ?? "duxbury-pigeonpt";
 
 interface Manifest {
   region: string;
