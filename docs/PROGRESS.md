@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-17 (publishing built, ADR-042 proposed; waiting on Cloudflare setup)_
+_Last updated: 2026-12-17 (FishTopo online at https://fishtopo.com: duxbury-pigeonpt published)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,6 +15,7 @@ _Last updated: 2026-12-17 (publishing built, ADR-042 proposed; waiting on Cloudf
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-17 — **Online.** https://fishtopo.com (Worker `fishtopo`, deployed by GitHub Actions) reads `duxbury-pigeonpt` from https://data.fishtopo.com (build `20261218T061112Z`). Smoke test passes there; `index.html` no-cache, `/assets/*` immutable, tiles served from the edge cache. Still to do: Krishna's phone over mobile data (Next 1d); publish `pacifica-hmb` and `pedro-point`; accept ADR-042.
 - 2026-12-17 — Publishing (Next 1): ADR-042 (immutable `tiles/<region>/<build-id>/` folders, 60 s pointer manifest, only changed files uploaded, verify by range requests through the public URL), `fishtopo publish` + tests, app production build; app on a Worker deployed by GitHub Actions (ADR-043). Bucket, CORS and `data.fishtopo.com` created; waiting on the R2 token, cache rule and the `production` environment's secrets (checklist below) before the first upload.
 - 2026-12-11 — Krishna's phone look: "great start"; less fine detail than Navionics (which covers nothing we don't). Cause was our rendering, not the data (comparison against the raw CSMP hillshade). Fixed → ADR-017: single NW light, stronger shading, relief to z17. Relief 0.15 → 1.04 MB for the region, which puts the full-region estimate just over budget (ADR-015 update). Tests: pipeline 10, app 3; smoke passes at z16 and z17.
 - Waiting for Krishna's second phone look at the sharper relief.
@@ -123,10 +124,10 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - [x] Cloudflare API token `fishtopo-deploy` (Workers Scripts: Edit, this account) — 2026-12-17
 - [x] GitHub environment `production` (Settings → Environments; deployment branches: `main` only) with secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; no repo-level copies (ADR-043)
 - [x] GitHub PAT `fishtopo-push`: Workflows: Read and write — 2026-12-17
-- [ ] First deploy (push to main) → attach `fishtopo.com` to Worker `fishtopo` (Settings → Domains)
+- [x] First deploy (push to main) → attach `fishtopo.com` to Worker `fishtopo` — 2026-12-17
 - [ ] `wrangler logout` once nothing needs the OAuth login (ADR-043)
 - [x] First publish `duxbury-pigeonpt`; `fishtopo publish --verify-only` passes — 2026-12-17
-- [ ] Smoke test against https://fishtopo.com
+- [x] Smoke test against https://fishtopo.com (desktop and 390 × 844) — 2026-12-17
 
 ## Credentials expiry log
 | Credential | Expires |
