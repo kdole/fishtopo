@@ -216,6 +216,9 @@ sources:
                                     #   lines (500 m) → 100 m, their TIN facets go (ADR-040)
     low_confidence_sigma_max_m: 100 # the most; the trend reads 4σ past each block grid
     low_confidence_seam_m: 150      # boundaries between low-confidence surveys fade to the widest σ over this
+    topo_only: [west_coast_2016_el_nino]  # lidar survey ids (prefix) with no seabed: below topo_only_below_m
+                                    #   it is the sea surface at the flight, a flat sheet 150–250 m wide (ADR-041)
+    topo_only_below_m: 2.0          # NAVD88 (≈ MLLW here, as land.dry_above_m); below it: low-confidence, inpainted
     levelling:                      # one vertical offset per low-confidence survey, solved over the region from
       grid_m: 32                    #   the steps along its boundaries, modern surveys fixed (ADR-040)
       min_area_km2: 1               # smaller surveys keep 0

@@ -30,7 +30,7 @@ How it works: ARCHITECTURE.md.
 - [x] Tests: merge/feathering, fragments, datum, Terrarium, bands (pipeline 9); depth helpers (app 3); headless smoke test
 - [x] Size per km² measured (ADR-008, ADR-015)
 - [ ] Look on a phone (Krishna): ramp, hillshade strength, contour density (pre-rendered vs device settled: ADR-026)
-- [ ] Publish: R2 bucket + `data.fishtopo.com`, Cloudflare Pages, upload step (ADR-014)
+- [ ] Publish: R2 bucket + `data.fishtopo.com`, Cloudflare Pages, upload step (ADR-014). **Current priority (2026-12-17)**, with `duxbury-pigeonpt` (Duxbury Reef → Pigeon Point) as the first published region.
 - **Done when:** on a phone at max zoom around Pedro Point and Linda Mar, reefs and ledges read clearly, no seams show between sources, 10 ft contours agree with the relief, and the whole build runs from scratch with one command. (Desktop screenshots: yes for all four; the phone check is still to do.)
 
 ### Phase 2 — Full coverage (Cape Mendocino → Point Sur) and quality

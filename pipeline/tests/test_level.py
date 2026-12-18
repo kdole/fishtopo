@@ -150,3 +150,68 @@ def test_coarse_compilations_count_as_low_confidence(tmp_path):
     assert t[1].survey == "W00443_4m_MLLW_Xof4" and t[3].survey == "B00018"
     assert t[2].h_uncert_m == 500
     assert bluetopo.contributor_table(p, 1990)[2].cls == bluetopo.MODERN
+
+
+def test_topo_only_lidar_is_flagged(tmp_path):
+    from fishtopo.sources import bluetopo
+
+    cols = ["value", "horizontal_uncert_fixed", "source_survey_id", "survey_date_start"]
+    rows = [
+        ["1", "5", "west_coast_2016_el_nino_dem_J1337041tR46_C15", "2016-04-28"],
+        ["2", "5", "ca2014_usace_ncmp_ca_dem_J1392745tR3_C0", "2014-06-01"],
+    ]
+    xml = "<PAMDataset><PAMRasterBand band='3'><GDALRasterAttributeTable>"
+    xml += "".join(f"<FieldDefn><Name>{c}</Name></FieldDefn>" for c in cols)
+    xml += "".join("<Row>" + "".join(f"<F>{v}</F>" for v in r) + "</Row>" for r in rows)
+    xml += "</GDALRasterAttributeTable></PAMRasterBand></PAMDataset>"
+    p = tmp_path / "t.aux.xml"
+    p.write_text(xml)
+    t = bluetopo.contributor_table(p, 1990, 100, ["west_coast_2016_el_nino"])
+    assert t[1].topo_only and not t[2].topo_only
+    assert t[1].cls == bluetopo.MODERN  # still modern on dry ground
+    assert not bluetopo.contributor_table(p, 1990, 100)[1].topo_only
+
+
+def test_topo_only_sea_surface_is_replaced():
+    from fishtopo import build
+    from fishtopo.sources import bluetopo
+
+    # columns: 0–3 cliff (lidar, +20 m), 4–9 the lidar's flat sea surface (+0.5 m), 10–15 seabed
+    # sloping from −2 to −7 m (another survey)
+    z = np.zeros((5, 16))
+    z[:, :4] = 20.0
+    z[:, 4:10] = 0.5
+    z[:, 10:] = -2.0 - np.arange(6)
+    cid = np.where(np.arange(16) < 10, 1, 2)[None, :].repeat(5, 0)
+    info = {
+        1: bluetopo.Contributor(bluetopo.MODERN, 2016, "elnino", 5.0, True),
+        2: bluetopo.Contributor(bluetopo.MODERN, 2019, "mb", 5.0),
+    }
+    cfg = {"sources": {"bluetopo": {"topo_only_below_m": 2.0}}}
+    wet = build.topo_only_wet(cfg, z, cid, info)
+    assert wet[:, 4:10].all() and not wet[:, :4].any() and not wet[:, 10:].any()
+    out = build.topo_only_inpaint(z, wet, 2.0)
+    row = out[2]
+    # land seen as +2 m, so the strip runs from +2 down to −2 m, monotonic, no sheet
+    assert np.all(np.diff(row[3:11]) < 0)
+    assert row[4] < 2.0 and row[9] > -2.0
+    np.testing.assert_array_equal(out[:, :4], z[:, :4])
+    np.testing.assert_array_equal(out[:, 10:], z[:, 10:])
+    # nothing flagged without the setting
+    assert not build.topo_only_wet({"sources": {"bluetopo": {}}}, z, cid, info).any()
+
+
+def test_rocks_next_to_the_sea_surface_stay():
+    from fishtopo import build
+
+    valid = np.ones((9, 9), dtype=bool)
+    low = np.zeros((9, 9), dtype=bool)
+    low[:, :3] = True  # an old survey
+    wet = np.zeros((9, 9), dtype=bool)
+    wet[:, 6:] = True  # topo-only lidar's sea surface
+    low |= wet
+    ext = build.low_confidence_extent(valid, low, wet)
+    assert (
+        ext[:, :5].all() and not ext[:, 5].any()
+    )  # 2 px past the old survey, none past the sheet
+    assert ext[:, 6:].all()

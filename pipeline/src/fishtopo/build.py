@@ -198,10 +198,12 @@ def absorb_fragments(cls: np.ndarray, classes, min_px: int, empty="") -> np.ndar
 
 
 def _bluetopo_on(
-    cfg: dict, g: Region, paths: list[Path]
+    cfg: dict, g: Region, paths: list[Path], inpaint: bool = False
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[int, bluetopo.Contributor]]:
     """BlueTopo's elevation (NAVD88), contributor id and class (2 modern, 3 chart, 4 old, NaN none)
-    on grid `g`, with small class fragments joined to the class around them; and the contributors."""
+    on grid `g`, with small class fragments joined to the class around them; and the contributors.
+    Topo-only lidar below `topo_only_below_m` (its sea surface, ADR-041) is class 3; with `inpaint`
+    its elevation there is replaced by `topo_only_inpaint` of the BlueTopo around it."""
     s = cfg["sources"]["bluetopo"]
     z_all = np.full(g.shape, np.nan)
     cid = np.zeros(g.shape, dtype="int64")
@@ -214,6 +216,7 @@ def _bluetopo_on(
                 Path(str(p) + ".aux.xml"),
                 s["modern_min_year"],
                 s.get("modern_max_h_uncert_m"),
+                s.get("topo_only", ()),
             )
         )
         m = ~np.isnan(z) & ~np.isnan(c)
@@ -229,7 +232,48 @@ def _bluetopo_on(
         c = info.get(int(k))
         cls[cid == k] = code[c.cls if c else bluetopo.OLD]
     cls[np.isnan(z_all)] = np.nan
+    wet = topo_only_wet(cfg, z_all, cid, info)
+    if wet.any():
+        cls[wet] = 3
+        if inpaint:
+            z_all = topo_only_inpaint(z_all, wet, float(s["topo_only_below_m"]))
     return z_all, cid, cls, info
+
+
+def topo_only_wet(
+    cfg: dict, z: np.ndarray, cid: np.ndarray, info: dict[int, bluetopo.Contributor]
+) -> np.ndarray:
+    """Pixels of topo-only lidar contributors (`sources.bluetopo.topo_only`) below
+    `topo_only_below_m` (NAVD88): the sea surface at the time of the flight, not the seabed (ADR-041)."""
+    s = cfg["sources"]["bluetopo"]
+    ids = [k for k, c in info.items() if c.topo_only]
+    if not ids or "topo_only_below_m" not in s:
+        return np.zeros(z.shape, dtype=bool)
+    return np.isin(cid, ids) & (z < float(s["topo_only_below_m"]))
+
+
+def low_confidence_extent(
+    valid: np.ndarray, low: np.ndarray, wet: np.ndarray
+) -> np.ndarray:
+    """Pixels left to the low-confidence fill: `low` and the 2 px of modern data next to it, which
+    the bilinear resampling of BlueTopo's grid part-mixes with it (their slope would carry the error
+    into the fill). Not next to topo-only lidar's sea surface (`wet`, ADR-041): that is the same
+    survey, and its rocks and cliff foot would be flattened to the fill's land cap."""
+    from scipy.ndimage import binary_dilation
+
+    return valid & (binary_dilation(low & ~wet, iterations=2) | low)
+
+
+def topo_only_inpaint(z: np.ndarray, wet: np.ndarray, cap: float) -> np.ndarray:
+    """`wet` pixels replaced by the harmonic interpolation of the BlueTopo around them, land seen as
+    at most `cap` (cliffs would lift the surf zone): a base for the low-confidence trend between the
+    coast and the surveys offshore (ADR-041). Areas with no data around them stay NaN."""
+    from . import fill
+
+    known = ~np.isnan(z) & ~wet
+    vals = np.where(known, np.minimum(z, cap), np.nan)
+    out = fill.harmonic(vals, known, wet)
+    return np.where(wet, out, z)
 
 
 def low_confidence_sigma_m(s: dict, h_uncert_m: float) -> float:
@@ -330,20 +374,18 @@ def bluetopo_surface(
     3 chart, 4 old, NaN none)."""
     s = cfg["sources"]["bluetopo"]
     survey_offsets = survey_offsets or {}
-    z_all, cid, cls, _ = _bluetopo_on(cfg, reg, paths)
+    z_all, cid, cls, info0 = _bluetopo_on(cfg, reg, paths)
     valid = ~np.isnan(z_all)
 
-    from scipy.ndimage import binary_dilation, distance_transform_edt
+    from scipy.ndimage import distance_transform_edt
 
     low = valid & (cls != 2)
-    # Modern pixels next to low-confidence ones are part-mixed with them by the bilinear resampling of
-    # BlueTopo's 4 m grid; leave them to the fill as well (their slope would carry the error into it).
-    low_ext = valid & binary_dilation(low, iterations=2)
+    low_ext = low_confidence_extent(valid, low, topo_only_wet(cfg, z_all, cid, info0))
 
     # Trend on BlueTopo's finest lattice around the grid (exact per block: the kernel fits the pad).
     tres, toff = min(_lattice(p) for p in paths)
     tg = grid_on(_padded(reg, trend_pad_m(cfg)), tres, toff)
-    zt, cidt, clst, info = _bluetopo_on(cfg, tg, paths)
+    zt, cidt, clst, info = _bluetopo_on(cfg, tg, paths, inpaint=True)
     low_t = ~np.isnan(zt) & (clst != 2)
     shift = np.zeros(tg.shape)
     sig = np.full(tg.shape, np.nan)

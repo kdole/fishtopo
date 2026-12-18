@@ -107,7 +107,7 @@ def survey_offsets(cfg: dict, reg: Region, paths: list[Path]) -> dict[str, float
     """Offsets (m) of the region's low-confidence BlueTopo surveys (ADR-040), from the tiles warped
     onto a coarse grid over the region (`sources.bluetopo.levelling.grid_m`). Surveys with a modern
     contributor, or smaller than `min_area_km2`, stay at 0."""
-    from .build import _warp
+    from .build import _warp, topo_only_wet
 
     s = cfg["sources"]["bluetopo"]
     lc = s["levelling"]
@@ -123,9 +123,12 @@ def survey_offsets(cfg: dict, reg: Region, paths: list[Path]) -> dict[str, float
             Path(str(p) + ".aux.xml"),
             s["modern_min_year"],
             s.get("modern_max_h_uncert_m"),
+            s.get("topo_only", ()),
         )
         info.update(t)
         m = ~np.isnan(z) & ~np.isnan(c)
+        # topo-only lidar's sea surface is no survey to level against (ADR-041)
+        m &= ~topo_only_wet(cfg, z, np.nan_to_num(c, nan=0).astype("int64"), t)
         ids = c[m].astype("int64")
         lut = np.zeros(max([*t, int(ids.max(initial=0))]) + 1, dtype="int64")
         for k, v in t.items():

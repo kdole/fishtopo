@@ -88,6 +88,9 @@ class Contributor:
     year: int  # survey start year
     survey: str  # the survey it comes from (`survey_name`)
     h_uncert_m: float  # horizontal_uncert_fixed: how far a sounding may be from where it's drawn
+    topo_only: bool = (
+        False  # lidar with no seabed: its water is the sea surface (ADR-041)
+    )
 
 
 def survey_name(source_survey_id: str) -> str:
@@ -97,12 +100,16 @@ def survey_name(source_survey_id: str) -> str:
 
 
 def contributor_table(
-    aux_xml: Path, modern_min_year: int, max_h_uncert_m: float | None = None
+    aux_xml: Path,
+    modern_min_year: int,
+    max_h_uncert_m: float | None = None,
+    topo_only: tuple[str, ...] | list[str] = (),
 ) -> dict[int, Contributor]:
     """Contributor id → `Contributor` from the tile's raster attribute table (ADR-010, ADR-040).
     Chart-derived, pre-`modern_min_year` and interpolated contributors are low-confidence; so are
     those whose horizontal uncertainty is above `max_h_uncert_m` (compilations such as GMRT's 61 m
-    grid, enlarged onto BlueTopo's cells by repeating values), as CHART."""
+    grid, enlarged onto BlueTopo's cells by repeating values), as CHART. Contributors whose survey id
+    starts with one of `topo_only` are marked `topo_only` (ADR-041)."""
     rat = ET.parse(aux_xml).getroot().find(".//GDALRasterAttributeTable")
     names = [f.find("Name").text for f in rat.findall("FieldDefn")]
     out = {}
@@ -122,5 +129,6 @@ def contributor_table(
             c = CHART
         else:
             c = MODERN
-        out[int(v["value"])] = Contributor(c, year, survey_name(sid), hu)
+        topo = any(sid.startswith(t) for t in topo_only)
+        out[int(v["value"])] = Contributor(c, year, survey_name(sid), hu, topo)
     return out
