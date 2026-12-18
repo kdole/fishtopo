@@ -297,3 +297,11 @@ tiles:
   dem_format: webp-lossless   # Terrarium RGB; must stay lossless
   dem_zoom: 15                # the DEM tiles' only zoom, for tap-for-depth (ADR-026): 3.8 m pixels, 99 % of taps within 0.7 ft of z16
   dem_quantum_m: 0.03125      # depth rounding before encoding (survey accuracy is decimetres)
+
+publish:                      # `fishtopo publish` (ADR-042); credentials: macOS Keychain or env, never here
+  bucket: fishtopo-data
+  public_url: https://data.fishtopo.com   # R2 custom domain; the app's production VITE_DATA_URL is <public_url>/<prefix>/
+  prefix: tiles               # keys <prefix>/<region>/<build-id>/<file> (immutable) and <prefix>/<region>/manifest.json
+  manifest_max_age_s: 60      # Cache-Control on the pointer manifest: how long until a new build shows
+  keychain_service: fishtopo-r2
+  cors_check_origin: https://fishtopo.com  # verify reads as a browser on this origin would

@@ -1,0 +1,44 @@
+# Build, test and deploy the app to Cloudflare (Worker with static assets, ADR-043) on push to main.
+# Secrets live in the `production` environment, whose deployment branches are main only, so a
+# workflow on any other branch can't read them: CLOUDFLARE_API_TOKEN (fishtopo-deploy: Workers
+# Scripts Edit, this account only) and CLOUDFLARE_ACCOUNT_ID. Run by hand from the Actions tab
+# (workflow_dispatch, on main) to redeploy.
+name: Deploy app
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "styles/**", ".github/workflows/deploy-app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-app
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://fishtopo.com
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" # the smoke test runs locally, not here
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build # reads app/.env.production: tiles from https://data.fishtopo.com/tiles/
+      - run: grep -q "Not for navigation" dist/index.html
+      - run: npx --yes wrangler@4.176.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"

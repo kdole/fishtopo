@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-17 (ADR-041 accepted; priority now: get the app online)_
+_Last updated: 2026-12-17 (publishing built, ADR-042 proposed; waiting on Cloudflare setup)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,6 +15,7 @@ _Last updated: 2026-12-17 (ADR-041 accepted; priority now: get the app online)_
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-17 — Publishing (Next 1): ADR-042 (immutable `tiles/<region>/<build-id>/` folders, 60 s pointer manifest, only changed files uploaded, verify by range requests through the public URL), `fishtopo publish` + tests, app production build; app on a Worker deployed by GitHub Actions (ADR-043). Bucket, CORS and `data.fishtopo.com` created; waiting on the R2 token, cache rule and the `production` environment's secrets (checklist below) before the first upload.
 - 2026-12-11 — Krishna's phone look: "great start"; less fine detail than Navionics (which covers nothing we don't). Cause was our rendering, not the data (comparison against the raw CSMP hillshade). Fixed → ADR-017: single NW light, stronger shading, relief to z17. Relief 0.15 → 1.04 MB for the region, which puts the full-region estimate just over budget (ADR-015 update). Tests: pipeline 10, app 3; smoke passes at z16 and z17.
 - Waiting for Krishna's second phone look at the sharper relief.
 - 2026-12-13 — Krishna: Navionics shows more soft-bottom texture than our map, and its sand features sit elsewhere, so it uses a different survey (CSUMB's files are the same survey as CSMP). Best guess: NOAA H12113/H12110 (2009 multibeam). Downloaded the native BAGs (cropped to the region in `data/raw/noaa_bag/`) and compared them with CSMP (data-sources.md). They cover 61 % of the region's water (none south of Pedro Point), carry ~4× CSMP's fine-scale relief (real bedform texture, not survey lines), and reach further onto the Pedro Point reef than CSMP. This corrects the 2026-12-11 conclusion that only our rendering held back detail. Comparison figures (temporary): scratchpad `cmp/overview.png`, `cmp/crop_*.png`. Our merged DEM matches raw CSMP, so if CSUMB's files look sharper, either they are finer than 2 m or the cause is tiling/rendering: still to check.
@@ -77,13 +78,13 @@ _Last updated: 2026-12-17 (ADR-041 accepted; priority now: get the app online)_
 ## Next
 **Priority (Krishna, 2026-12-17): get the app online.** Everything else waits.
 1. **Publish** (PLAN Phase 1 last box; ADR-003 key layout, ADR-014 hosting):
-   a. Krishna, in the Cloudflare dashboard: R2 bucket `fishtopo-data`, custom domain `data.fishtopo.com`, CORS (GET/HEAD, `Range`; expose `Content-Range`, `ETag`, `Content-Length`), and an R2 API token (Object Read & Write, this bucket only) stored outside the repo. Pages project for `app/`.
-   b. `fishtopo publish --region R`: upload `data/out/R/` under immutable `tiles/<region>/<build-id>/…`, then a short-TTL `manifest.json` pointing at it (ADR-003 is "Proposed" for the key layout: settle it in a new ADR). Upload only what changed; never secrets.
-   c. App: `VITE_DATA_URL=https://data.fishtopo.com/…` for production builds; Pages build `npm run build` in `app/`; "Not for navigation" stays visible.
+   a. Cloudflare set-up: see the setup checklist below (bucket, domain, CORS done 2026-12-17; R2 token, cache rule, repo secrets to do).
+   b. ~~`fishtopo publish --region R`~~ built 2026-12-17 (ADR-042, ARCHITECTURE "Publishing"; 11 tests), not yet run against R2.
+   c. ~~App production build and deploy~~ done: `app/.env.production`, Worker with static assets deployed by GitHub Actions on push to main (ADR-043), `_headers`. Still to do: first publish, then `npm run smoke -- --url "http://localhost:5173/?data=https://data.fishtopo.com/tiles/"` (CORS from localhost), first deploy, `npm run smoke -- --url https://fishtopo.com/`.
    d. Check on Krishna's phone over mobile data: range requests work, tiles cached, tap-for-depth.
    e. Sizes to upload today: `duxbury-pigeonpt` 224 MB, `pacifica-hmb` 23 MB, `pedro-point` 8 MB. Publish `duxbury-pigeonpt` first (the default region).
 2. Krishna's phone look once online: ramp, shading, contours (PLAN Phase 1); the drying strip just below +2 m next to the coast (ADR-041); the `pacifica-hmb` ladder edges and Pillar Point Harbor fill at z17.
-3. Make the repo public (ADR-014) when Krishna says; private for now.
+3. ~~Make the repo public~~ done 2026-12-17.
 
 **Deferred (Krishna, 2026-12-17):**
 - USACE NCMP 2014/15 topobathy lidar as its own source (NOAA Digital Coast, cropped; data-sources 🔎): real surf-zone depths to ~−8 m that BlueTopo hides wherever El Niño won the pixel (ADR-041).
@@ -113,11 +114,23 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - [x] fishtopo.com on Cloudflare (Krishna)
 - [x] Toolchain: GDAL 3.13.3, tippecanoe 2.79.0, pmtiles 1.31.2 (Homebrew); Node 26.15, uv 0.13
 - [x] GitHub repo `fishtopo`, first commit (private for now)
-- [ ] Make the repo public (ADR-014), when Krishna says
-- [ ] R2 bucket `fishtopo-data` + `data.fishtopo.com` + CORS (GET/HEAD, Range; expose Content-Range, ETag) (ADR-014)
-- [ ] Cloudflare Pages project for `app/`
+- [x] Repo public (ADR-014) — 2026-12-17 (history scanned for keys, tokens, data files: none)
+- [x] R2 bucket `fishtopo-data` (r2.dev URL off) (ADR-014, ADR-042) — 2026-12-17
+- [x] Custom domain `data.fishtopo.com` on the bucket (min TLS 1.2) — 2026-12-17
+- [x] Bucket CORS policy `pipeline/r2-cors.json` (fishtopo.com + localhost; GET/HEAD; Range, If-Match, If-None-Match; expose Content-Range, ETag, Content-Length, Accept-Ranges) — 2026-12-17
+- [ ] Cache rule: `data.fishtopo.com` eligible for cache, edge TTL from origin headers
+- [x] R2 API token `fishtopo-publish` (Object Read & Write, `fishtopo-data` only) → Keychain `fishtopo-r2`: `account-id`, `access-key-id`, `secret-access-key`; expiry in the log below
+- [x] Cloudflare API token `fishtopo-deploy` (Workers Scripts: Edit, this account) — 2026-12-17
+- [x] GitHub environment `production` (Settings → Environments; deployment branches: `main` only) with secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; no repo-level copies (ADR-043)
+- [ ] GitHub PAT `fishtopo-push`: add Workflows: Read and write (or Krishna pushes the workflow commit)
+- [ ] First deploy (push to main) → attach `fishtopo.com` to Worker `fishtopo` (Settings → Domains)
+- [ ] `wrangler logout` once nothing needs the OAuth login (ADR-043)
+- [ ] First publish `duxbury-pigeonpt`; `fishtopo publish --verify-only` passes; smoke test against https://fishtopo.com
 
 ## Credentials expiry log
 | Credential | Expires |
 |---|---|
 | GitHub fine-grained PAT `fishtopo-push` (kdole/fishtopo: Contents RW; stored in macOS Keychain) | 2027-12-13 |
+| R2 API token `fishtopo-publish` (Object Read & Write, bucket `fishtopo-data`; Keychain service `fishtopo-r2`) | 2027-12-17 |
+| Cloudflare API token `fishtopo-deploy` (Workers Scripts: Edit; GitHub environment `production` secret `CLOUDFLARE_API_TOKEN`) | 2027-12-17 |
+| wrangler OAuth login on the laptop (set-up only: bucket, CORS, domain) | log out when set-up is done |

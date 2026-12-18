@@ -11,10 +11,11 @@ _As built for the Phase 1 prototype (2026-12-10)._
                                         │
                                         ▼
                Cloudflare R2, public at https://data.fishtopo.com (CORS, Range)
-                 tiles/<region>/<build-id>/*.pmtiles     manifest.json
+                 tiles/<region>/<build-id>/{*.pmtiles, land.geojson, manifest.json}  (immutable)
+                 tiles/<region>/manifest.json  (60 s: points at the current build, ADR-042)
                                         ▲  HTTP range requests (pmtiles protocol)
                                         │
-               app/ (Vite + MapLibre GL JS) on Cloudflare Pages → https://fishtopo.com
+               app/ (Vite + MapLibre GL JS) on a Cloudflare Worker (static assets) → https://fishtopo.com
                later: same build in Capacitor (iOS/Android), PMTiles stored on-device
 ```
 
@@ -66,7 +67,15 @@ Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut 
    - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × hillshade, one NE light (ADR-017, ADR-023; Horn's gradient in numpy, identical to `gdaldem hillshade`; z-factor grows per zoom out; exaggerated slopes above 20° bend towards 30° so steep ground isn't black, ADR-038; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast), times the region polygon's coverage (same way) if there is one. WebP q85. **Per-area max zoom** (ADR-031): data of cell size c gets relief to one zoom past its data's zoom (`tiles.data_zoom` + `relief_zooms_past_data`: 4 m → z16, 2 m → z17, 1 m → z18, at most `relief_hd.zoom`). Every tile is written up to the coarsest data's last zoom (`full_zoom`); past it, a tile only where some of its `cell_m` sample (`tiles.tile_fractions`, read in blocks of 64 × 64 tiles, only over tiles touching the region polygon) reaches that zoom (past the region's `relief_max_zoom`: on ≥ `relief_hd.min_fraction` of it, ADR-025); blocks without such tiles aren't rendered. Areas whose relief ends at a zoom where the z-factor is still raised are shaded there at the max-zoom z-factor (none in the current regions). `relief.json` (`full_zoom`, `max_zoom`) goes into the manifest.
    - `bathy-dem.pmtiles`: one zoom only (`tiles.dem_zoom`, z15), for tap-for-depth (ADR-026); Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
    - `contours.pmtiles` (ADR-028, ADR-031): per block, on its finest merge level, the core plus the smoothing's reach + 2 px of the DEM (levels stacked, land masked) → σ 4 m smoothing → feet → `gdal_contour -i 10` → lines clipped to the core (after joining, to the region polygon), cached in `blocks/contours/<row>_<col>.json` (keyed by the merge keys under the window and the level); piece ends on edges between blocks of different levels paired with the nearest end of the same depth within 4 coarse cells and moved to their midpoint (`contours.pair_edge_ends`); pieces of a depth joined across block edges → EPSG:4326 (pyproj, as the tiles) → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
-8. **Out** — `data/out/<region>/`: the PMTiles (relief, DEM, contours; `manifest.json` lists those present, the relief's `full_zoom` / `max_zoom` and the region `polygon` (clockwise lon/lat ring) or null), `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²). Publishing to R2 is not built yet (ADR-014).
+8. **Out** — `data/out/<region>/`: the PMTiles (relief, DEM, contours; `manifest.json` lists those present, the relief's `full_zoom` / `max_zoom` and the region `polygon` (clockwise lon/lat ring) or null), `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²).
+
+## Publishing (`fishtopo publish`, ADR-042)
+- `fishtopo publish --region R [--dry-run] [--force] [--verify-only]` (`publish.py`; settings in `config.yaml` `publish`): sha256 of each file the local `manifest.json` lists → the live pointer `tiles/R/manifest.json` read through the public URL (fresh query string, past the edge cache) → files whose sha256/size differ go to `tiles/R/<build-id>/<file>` (boto3, S3 API at `<account>.r2.cloudflarestorage.com`, multipart; size checked after upload); unchanged files keep their old key → `tiles/R/<build-id>/manifest.json`, then the pointer. Nothing changed: nothing published.
+- Published manifest = local manifest with `layers` as `<build-id>/<file>` paths, plus `build`, `published`, `files` (path, sha256, bytes).
+- Cache-Control: build files `public, max-age=31536000, immutable`; pointer `public, max-age=60`. A Cloudflare cache rule makes `data.fishtopo.com` cacheable at the edge.
+- Verify (also after every publish): through `https://data.fishtopo.com` with `Origin: https://fishtopo.com`: pointer names the build; CORS preflight allows `Range`; per PMTiles file, ranged GETs of the 127-byte header and the last KB → 206, exact `Content-Range`, ETag, local bytes, immutable Cache-Control, `Content-Range`/`ETag`/`Content-Length` exposed; HEAD size for `land.geojson`.
+- App (ADR-043): Worker `fishtopo` with static assets (`app/wrangler.jsonc`, `workers_dev`/preview URLs off), custom domain https://fishtopo.com. `.github/workflows/deploy-app.yml` on push to main touching `app/`, `styles/` or itself (or by hand): `npm ci` → typecheck → tests → production build (`app/.env.production`: `VITE_DATA_URL=https://data.fishtopo.com/tiles/`) → "Not for navigation" check → `wrangler deploy` with secrets of the `production` environment (main only) `CLOUDFLARE_API_TOKEN` (`fishtopo-deploy`: Workers Scripts Edit only) and `CLOUDFLARE_ACCOUNT_ID`. `app/public/_headers`: `/assets/*` immutable, `index.html` no-cache.
+- R2 bucket CORS: `pipeline/r2-cors.json` (apply with `wrangler r2 bucket cors set fishtopo-data --file …`, needs a login with R2 rights).
 
 ## App
 - MapLibre GL JS 6 + `pmtiles` protocol; OpenFreeMap positron base map (ADR-013). The worker URL is set explicitly (`setWorkerUrl`); Vite's dependency pre-bundling breaks MapLibre 6's default worker path.
@@ -74,7 +83,7 @@ Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut 
 - Panel: relief on/off, contours, band legend, "Not for navigation". No relief drawn on the device (ADR-026).
 - Tap → depth from the DEM tiles' one zoom (manifest `dem.zoom`) read from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon.
 - Flat north-up chart (no tilt/rotation); scale bars in nautical miles and feet; geolocate button.
-- Data URL: `?data=<base>` or `VITE_DATA_URL`, default `/data/` (dev middleware). Region: `?region=<name>`, default `pacifica-hmb` (`pedro-point` is the small test region); a region without tiles shows an error message.
+- Data URL: `?data=<base>`, else `VITE_DATA_URL` (production: `https://data.fishtopo.com/tiles/`), else `/data/` (dev middleware); the app reads `<base><region>/manifest.json` (fetched `no-cache`) and joins its `layers` paths to that folder. Region: `?region=<name>`, default `duxbury-pigeonpt` (`pedro-point` is the small test region); a region without tiles shows an error message.
 
 ## Secrets
-R2 access keys in `pipeline/.env` (gitignored), added when publishing starts (ADR-014).
+R2 credentials (ADR-042): bucket-scoped API token's access key id and secret, and the account id, in the macOS Keychain, service `fishtopo-r2`, accounts `access-key-id`, `secret-access-key`, `account-id` (or env `FISHTOPO_R2_ACCESS_KEY_ID`, `FISHTOPO_R2_SECRET_ACCESS_KEY`, `FISHTOPO_R2_ACCOUNT_ID`). `publish.credentials` reads them with `security find-generic-password … -w`; never logged. App deploy token: GitHub environment `production` secrets only, main branch only (ADR-043). Expiry in PROGRESS's credentials log.

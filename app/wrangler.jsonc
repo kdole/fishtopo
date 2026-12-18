@@ -1,0 +1,10 @@
+// Cloudflare Worker serving the built app as static files (ADR-043). Deployed by
+// .github/workflows/deploy-app.yml on push to main; fishtopo.com is attached in the dashboard, so
+// the deploy token needs only Workers Scripts: Edit. `_headers` comes from public/ via dist/.
+{
+  "name": "fishtopo",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "workers_dev": false,
+  "preview_urls": false
+}

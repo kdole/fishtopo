@@ -34,7 +34,8 @@ interface Manifest {
   attribution: string;
 }
 
-/** Data base URL: `?data=<url>` overrides; default is the dev server's /data/ (pipeline/data/out). */
+/** Data base URL: `?data=<url>` overrides; else VITE_DATA_URL (production: R2, `.env.production`, ADR-042);
+ * else the dev server's /data/ (pipeline/data/out). Either way `<base><region>/manifest.json` lists the files. */
 function dataBase(): string {
   const q = new URLSearchParams(location.search).get("data");
   const base = q ?? import.meta.env.VITE_DATA_URL ?? "/data/";
@@ -47,10 +48,14 @@ addProtocol("pmtiles", protocol.tile);
 
 async function main() {
   const base = dataBase();
-  const res = await fetch(base + "manifest.json");
+  const res = await fetch(base + "manifest.json", { cache: "no-cache" }); // revalidate: a new build shows on reload
   // A missing region gets the dev server's index.html (200, text/html), not a 404.
   if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
-    throw new Error(`Region "${REGION}" has no tiles at ${base}: build it with \`fishtopo build --region ${REGION}\`, or pick another with ?region=`);
+    throw new Error(
+      import.meta.env.DEV
+        ? `Region "${REGION}" has no tiles at ${base}: build it with \`fishtopo build --region ${REGION}\`, or pick another with ?region=`
+        : `Region "${REGION}" isn't published (${base}): pick another with ?region=`,
+    );
   }
   const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];

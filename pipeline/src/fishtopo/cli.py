@@ -13,7 +13,7 @@ from rasterio.windows import Window
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-from . import build, coast, contours, render, stack, tiles
+from . import build, coast, contours, publish, render, stack, tiles
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 STEPS = ("merge", "relief", "dem", "contours")
@@ -254,6 +254,17 @@ def cmd_build(args):
     log.info("done in %.1f s → %s", time.time() - t0, d["out"])
 
 
+def cmd_publish(args):
+    cfg = load_config()
+    reg = region(cfg, args.region)
+    out = dirs(cfg, reg.name)["out"]
+    if not (out / "manifest.json").exists():
+        raise SystemExit(
+            f"nothing built for {reg.name}: run `fishtopo build --region {reg.name}`"
+        )
+    publish.run(cfg, reg.name, out, args.dry_run, args.force, args.verify_only)
+
+
 def main():
     p = argparse.ArgumentParser(prog="fishtopo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -271,6 +282,27 @@ def main():
         help="rebuild every block, even those whose inputs haven't changed",
     )
     b.set_defaults(func=cmd_build)
+    pb = sub.add_parser(
+        "publish",
+        help="upload a region's outputs to R2 and point its manifest at them (ADR-042)",
+    )
+    pb.add_argument("--region", required=True)
+    pb.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="show what would be uploaded; change nothing",
+    )
+    pb.add_argument(
+        "--force",
+        action="store_true",
+        help="publish a new build even if nothing changed",
+    )
+    pb.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="only check the live build through the public URL (range requests, CORS)",
+    )
+    pb.set_defaults(func=cmd_publish)
     args = p.parse_args()
     logging.basicConfig(
         level=logging.INFO,

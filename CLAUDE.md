@@ -28,6 +28,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 ## Commands
 - Pipeline (`cd pipeline`): `uv run pytest` · `uv run ruff check . && uv run ruff format --check .`
 - Build: `uv run fishtopo build --region pedro-point [--steps merge relief dem contours] [--workers N] [--force]` (from scratch ~1.5 min once downloads are cached, since pedro-point is on a 1 m grid; `pacifica-hmb` ~3.5 min; merge and contours skip blocks whose inputs haven't changed (ADR-028), `--force` redoes them; `relief`/`dem`/`contours` alone reuse the merged levels in `data/work/` (per-block GeoTIFFs per level + one VRT per level, ADR-027/031); read them stacked with `fishtopo.stack.read`, not the VRTs alone)
+- Publish (ADR-042): `uv run fishtopo publish --region R [--dry-run] [--force] [--verify-only]` (R2 credentials from the Keychain, service `fishtopo-r2`); the app deploys itself on push to main (GitHub Actions → Cloudflare Worker, ADR-043), so pushing app changes is outward-facing. Ask Krishna first.
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`

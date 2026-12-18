@@ -1,0 +1,29 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": [
+          "https://fishtopo.com",
+          "http://localhost:5173",
+          "http://localhost:5174"
+        ],
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "headers": [
+          "Range",
+          "If-Match",
+          "If-None-Match"
+        ]
+      },
+      "exposeHeaders": [
+        "Content-Range",
+        "ETag",
+        "Content-Length",
+        "Accept-Ranges"
+      ],
+      "maxAgeSeconds": 86400
+    }
+  ]
+}
