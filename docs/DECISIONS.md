@@ -18,7 +18,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** No backend; immutable, cacheable files. One file per layer per region doubles as the offline download unit.
 
 ## ADR-003 — Host tiles on Cloudflare R2 under versioned keys
-**2026-12-10 · Accepted** (storage: Krishna's brief) / **Proposed** (key layout)
+**2026-12-10 · Accepted** (storage: Krishna's brief) / key layout settled by ADR-042
 **Context:** Same reasoning as TunaTemp ADR-002: no egress fees, custom domain, CORS.
 **Decision:** Bucket served at `data.fishtopo.com`. Keys `tiles/<region>/<build-id>/<layer>.pmtiles`, immutable; `manifest.json` (short TTL) points at the current build. CORS must allow `Range` and expose `Content-Range`, `ETag`.
 **Consequences:** Rebuilds never invalidate cached tiles; old builds can be pruned by lifecycle rule.
@@ -367,7 +367,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** The surf zone off El Niño beaches slopes smoothly from the coast to CSMP or the lead lines instead of sitting on a flat sheet with a cliff at its edge. The sheet also reaches up to ~400 m offshore in places (north side of Pedro Point, where CSMP measures −9 to −11 m under it): the fill there now follows CSMP instead of rising towards the sheet (−3.7 → −11 m). Rocks above +2 m stay as small islands; real intertidal rock below +2 m inside the sheet is lost (it was indistinguishable from the water surface). Next to the coast the fill can level off just below +2 m for up to ~100 m (the land cap and the fill's correction), so that strip draws as drying foreshore. Every block with El Niño lidar reruns its merge, and the levelling offsets change slightly. Later: add the USACE NCMP lidar directly (NOAA Digital Coast) so its real surf-zone depths show where El Niño hides them.
 
 ## ADR-042 — Publishing: immutable build folders on R2, a short-lived manifest per region, app on Pages by direct upload
-**2026-12-17 · Proposed** (Krishna: "get FishTopo online"; settles ADR-003's key layout, carries out ADR-014)
+**2026-12-17 · Accepted 2026-12-18** (Krishna: "get FishTopo online"; accepted after the first publish; settles ADR-003's key layout, carries out ADR-014)
 **Hosting and CORS origins superseded by ADR-043** (Worker with static assets, deployed by GitHub Actions; no `fishtopo.pages.dev`).
 **Context:** ADR-003 left the R2 key layout "Proposed". Rebuilds often change one or two files (a contour tweak, a relief re-render) while `duxbury-pigeonpt` is 224 MB, so a publish should upload only what changed. PMTiles readers cache the header and directories by URL and ETag, so a file must never change under a URL that browsers or the edge may have cached. The app already reads `<data-url><region>/manifest.json` and joins its `layers` paths to the same folder.
 **Decision:**
