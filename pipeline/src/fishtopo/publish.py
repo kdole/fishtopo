@@ -394,13 +394,12 @@ def verify(
             size = path.stat().st_size
             url = base + manifest["files"][name]["path"]
             if not name.endswith(".pmtiles"):
-                h = c.head(url)
-                if (
-                    h.status_code != 200
-                    or int(h.headers.get("content-length", -1)) != size
-                ):
+                # Whole file (small): the edge compresses JSON, so there's no Content-Length
+                g = c.get(url)
+                digest = hashlib.sha256(g.content).hexdigest()
+                if g.status_code != 200 or digest != manifest["files"][name]["sha256"]:
                     errs.append(
-                        f"{name}: HEAD {h.status_code}, Content-Length {h.headers.get('content-length')}"
+                        f"{name}: GET {g.status_code}, content differs from the local file"
                     )
                 continue
             with open(path, "rb") as f:

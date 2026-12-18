@@ -79,7 +79,7 @@ _Last updated: 2026-12-17 (publishing built, ADR-042 proposed; waiting on Cloudf
 **Priority (Krishna, 2026-12-17): get the app online.** Everything else waits.
 1. **Publish** (PLAN Phase 1 last box; ADR-003 key layout, ADR-014 hosting):
    a. Cloudflare set-up: see the setup checklist below (bucket, domain, CORS done 2026-12-17; R2 token, cache rule, repo secrets to do).
-   b. ~~`fishtopo publish --region R`~~ built 2026-12-17 (ADR-042, ARCHITECTURE "Publishing"; 11 tests), not yet run against R2.
+   b. ~~`fishtopo publish --region R`~~ built 2026-12-17 (ADR-042, ARCHITECTURE "Publishing"; 10 tests). First publish 2026-12-17: `duxbury-pigeonpt` build `20261218T061112Z` (220 MB in ~10 s), verified; local app against R2 passes the smoke test.
    c. ~~App production build and deploy~~ done: `app/.env.production`, Worker with static assets deployed by GitHub Actions on push to main (ADR-043), `_headers`. Still to do: first publish, then `npm run smoke -- --url "http://localhost:5173/?data=https://data.fishtopo.com/tiles/"` (CORS from localhost), first deploy, `npm run smoke -- --url https://fishtopo.com/`.
    d. Check on Krishna's phone over mobile data: range requests work, tiles cached, tap-for-depth.
    e. Sizes to upload today: `duxbury-pigeonpt` 224 MB, `pacifica-hmb` 23 MB, `pedro-point` 8 MB. Publish `duxbury-pigeonpt` first (the default region).
@@ -118,14 +118,15 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - [x] R2 bucket `fishtopo-data` (r2.dev URL off) (ADR-014, ADR-042) — 2026-12-17
 - [x] Custom domain `data.fishtopo.com` on the bucket (min TLS 1.2) — 2026-12-17
 - [x] Bucket CORS policy `pipeline/r2-cors.json` (fishtopo.com + localhost; GET/HEAD; Range, If-Match, If-None-Match; expose Content-Range, ETag, Content-Length, Accept-Ranges) — 2026-12-17
-- [ ] Cache rule: `data.fishtopo.com` eligible for cache, edge TTL from origin headers
+- [x] Cache rule: `data.fishtopo.com` eligible for cache, edge TTL from origin headers (verify sees `cf-cache-status: HIT`) — 2026-12-17
 - [x] R2 API token `fishtopo-publish` (Object Read & Write, `fishtopo-data` only) → Keychain `fishtopo-r2`: `account-id`, `access-key-id`, `secret-access-key`; expiry in the log below
 - [x] Cloudflare API token `fishtopo-deploy` (Workers Scripts: Edit, this account) — 2026-12-17
 - [x] GitHub environment `production` (Settings → Environments; deployment branches: `main` only) with secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; no repo-level copies (ADR-043)
-- [ ] GitHub PAT `fishtopo-push`: add Workflows: Read and write (or Krishna pushes the workflow commit)
+- [x] GitHub PAT `fishtopo-push`: Workflows: Read and write — 2026-12-17
 - [ ] First deploy (push to main) → attach `fishtopo.com` to Worker `fishtopo` (Settings → Domains)
 - [ ] `wrangler logout` once nothing needs the OAuth login (ADR-043)
-- [ ] First publish `duxbury-pigeonpt`; `fishtopo publish --verify-only` passes; smoke test against https://fishtopo.com
+- [x] First publish `duxbury-pigeonpt`; `fishtopo publish --verify-only` passes — 2026-12-17
+- [ ] Smoke test against https://fishtopo.com
 
 ## Credentials expiry log
 | Credential | Expires |
