@@ -49,6 +49,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - NOAA BAG crops in `data/raw/noaa_bag/` are keyed to the region grid's bounds: changing a region's grid (`resolution_m`, `grid_offset_m`, bbox) re-downloads the whole BAGs (minutes).
 - If port 5173 is taken, Vite moves to 5174: pass `--url http://localhost:5174/…` to `npm run smoke`.
 - Local disk is ~90 % full: download only what intersects the bbox; clean `pipeline/data/work/` between builds.
+- Cross-origin fetches to `data.fishtopo.com` must send only headers the R2 CORS policy allows (`pipeline/r2-cors.json`): no `cache:` modes on `fetch` (Safari adds `Cache-Control`, the preflight gets 403, "Load failed"). Check app changes with `npm run smoke -- --browser webkit` too.
 - Never print secret values; only check whether they're set.
 
 ## Conventions

@@ -48,7 +48,13 @@ addProtocol("pmtiles", protocol.tile);
 
 async function main() {
   const base = dataBase();
-  const res = await fetch(base + "manifest.json", { cache: "no-cache" }); // revalidate: a new build shows on reload
+  // A plain GET: cache modes like "no-cache" make Safari add a Cache-Control request header, which
+  // needs a CORS preflight that R2 refuses ("Load failed"). The published manifest's own max-age=60
+  // (ADR-042) is what lets a new build show.
+  const manifestUrl = base + "manifest.json";
+  const res = await fetch(manifestUrl).catch((e: unknown) => {
+    throw new Error(`Couldn't load ${manifestUrl}: ${e instanceof Error ? e.message : String(e)}`);
+  });
   // A missing region gets the dev server's index.html (200, text/html), not a 404.
   if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
     throw new Error(

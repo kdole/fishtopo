@@ -1,8 +1,9 @@
 // Browser smoke test against a running dev server (`npm run dev`): the map loads, the bathymetry
 // layers render, a tap on the water shows a depth, and nothing errors. Optionally saves screenshots.
 //   node scripts/smoke.mjs [--url http://localhost:5173/] [--screenshot out.png] [--zoom 15] [--center lon,lat]
+//     [--browser webkit]   (Safari's engine: `npx playwright install webkit` once)
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const { values: o } = parseArgs({
   options: {
@@ -12,10 +13,14 @@ const { values: o } = parseArgs({
     center: { type: "string" }, // "lon,lat"
     width: { type: "string", default: "900" },
     height: { type: "string", default: "900" },
+    browser: { type: "string", default: "chromium" },
   },
 });
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser =
+  o.browser === "webkit"
+    ? await webkit.launch()
+    : await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: +o.width, height: +o.height } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
