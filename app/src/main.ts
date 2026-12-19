@@ -17,6 +17,7 @@ import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { scaleBar } from "./lib/scale";
+import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import "./style.css";
 
@@ -72,11 +73,12 @@ async function main() {
   const dem = new PMTiles(url("bathy-dem")); // one zoom, read directly for tap-for-depth (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
+  const container = document.getElementById("map")!;
+  const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
   const map = new MlMap({
-    container: "map",
+    container,
     style: BASEMAP,
-    bounds: [w, s, e, n],
-    fitBoundsOptions: { padding: 20 },
+    ...startView(outline, container.clientWidth, container.clientHeight),
     maxPitch: 0,
     dragRotate: false,
     touchPitch: false,

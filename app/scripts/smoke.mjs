@@ -85,6 +85,8 @@ await page.click("#readout-close");
 if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("× didn't clear the readout and mark");
 
 // A tap where the readout appears: the map slides so the mark isn't hidden under it.
+// (Once the attribution has folded: on a phone it covers that spot for the first seconds.)
+await page.waitForFunction(() => !document.querySelector(".maplibregl-compact-show"), null, { timeout: 10_000 });
 await page.mouse.click(+o.width / 2, +o.height - 80);
 await page.waitForFunction(() => !document.getElementById("readout").hidden, null, { timeout: 10_000 });
 await page
