@@ -12,6 +12,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 import rampText from "../../styles/ramps/depth-ft.txt?raw";
+import { formatLatLon } from "./lib/coords";
 import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
@@ -86,7 +87,6 @@ async function main() {
   map.keyboard.disableRotation();
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
   map.addControl(new ScaleControl({ unit: "nautical" }), "bottom-left");
-  map.addControl(new ScaleControl({ unit: "imperial" }), "bottom-left");
   map.addControl(
     new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
     "top-right",
@@ -405,7 +405,7 @@ async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
     text = "Land";
   }
   const line = document.createElement("div");
-  line.textContent = `${text} · ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
+  line.textContent = `${text} · ${formatLatLon(ll.lat, ll.lng)}`;
   out.replaceChildren(line, ...navaidLines(map, ll), ...mpaLines(map, ll));
   out.hidden = false;
 }

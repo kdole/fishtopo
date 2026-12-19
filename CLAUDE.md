@@ -56,6 +56,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - Python 3.12, `uv`, `ruff` (lint+format), `pytest`. rasterio / numpy / scipy; GDAL CLI tools (`gdaldem`, `gdal_contour`) via `subprocess` where they're the best tool.
 - TypeScript strict, `npm`, no UI framework unless a decision says otherwise.
 - Internal units: metres, **elevation positive up relative to MLLW** (depth negative). Feet only in the UI and contour labels.
+- Coordinates in the UI: degrees and decimal minutes via `app/src/lib/coords.ts` (ADR-047); decimal degrees everywhere else.
 - Never hard-code bboxes or source priorities: read `pipeline/config.yaml`.
 - Never commit downloaded data, rasters, tiles, or credentials.
 - Pipeline steps are idempotent and skip work whose inputs haven't changed.
