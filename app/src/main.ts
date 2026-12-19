@@ -13,6 +13,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 import rampText from "../../styles/ramps/depth-ft.txt?raw";
 import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
+import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import "./style.css";
 
@@ -92,7 +93,7 @@ async function main() {
 
   map.on("load", () => {
     addLayers(map, manifest, url);
-    wirePanel(map);
+    wirePanel(map, "mpa" in manifest.layers);
     renderLegend(bands);
   });
   map.on("click", (ev: { lngLat: LngLat }) => void showDepth(map, dem, manifest, ev.lngLat));
@@ -120,6 +121,12 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   }
   map.addSource("contours", { type: "vector", url: `pmtiles://${url("contours")}` });
   map.addSource("land", { type: "geojson", data: url("land") });
+  // Marine protected areas (ADR-045): polygons plus one label point each; older builds have none.
+  const hasMpa = "mpa" in m.layers;
+  if (hasMpa) map.addSource("mpa", { type: "geojson", data: url("mpa") });
+  const mpaColor = colorExpression() as unknown as string;
+  const isArea = ["==", ["geometry-type"], "Polygon"]; // also matches MultiPolygon
+  const isClosure = ["==", ["get", "type"], "Special Closure"];
   // Outside the region there are no tiles: cover it with the base map's water. The hole must wind
   // opposite to the outer ring (clockwise), or MapLibre reads it as a second polygon.
   const [w, s, e, n] = m.bbox;
@@ -163,6 +170,29 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
         "line-width": ["match", ["get", "kind"], "index", 1.4, "major", 1.1, 0.6],
       },
     },
+    ...((hasMpa
+      ? [
+          { id: "mpa-fill", type: "fill", source: "mpa", filter: isArea, paint: { "fill-color": mpaColor, "fill-opacity": 0.12 } },
+          {
+            id: "mpa-line",
+            type: "line",
+            source: "mpa",
+            filter: ["all", isArea, ["!", isClosure]],
+            paint: { "line-color": mpaColor, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1, 14, 2.5] },
+          },
+          {
+            id: "mpa-line-closure",
+            type: "line",
+            source: "mpa",
+            filter: ["all", isArea, isClosure],
+            paint: {
+              "line-color": mpaColor,
+              "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1, 14, 2.5],
+              "line-dasharray": [2, 1.5],
+            },
+          },
+        ]
+      : []) as unknown as LayerSpecification[]),
     // Land drawn over the bathymetry so the coast matches the pipeline's mask (ADR-011).
     { id: "fishtopo-land", type: "fill", source: "land", paint: { "fill-color": bg } },
     {
@@ -181,6 +211,25 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
       },
       paint: { "text-color": "#23232d", "text-halo-color": "rgba(255,255,255,0.85)", "text-halo-width": 1.5 },
     },
+    ...((hasMpa
+      ? [
+          {
+            id: "mpa-label",
+            type: "symbol",
+            source: "mpa",
+            minzoom: 9,
+            // closures are small (rocks, haul-outs) with long names: labelled only from z13
+            filter: ["all", ["==", ["geometry-type"], "Point"], ["any", ["!", isClosure], [">=", ["zoom"], 13]]],
+            layout: {
+              "text-field": ["get", "label"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 9, 11, 14, 13],
+              "text-font": ["Noto Sans Bold"],
+              "text-max-width": 8,
+            },
+            paint: { "text-color": mpaColor, "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.5 },
+          },
+        ]
+      : []) as unknown as LayerSpecification[]),
   ];
   for (const l of add) map.addLayer(l, before);
 }
@@ -189,15 +238,24 @@ function setVis(map: MlMap, ids: string[], on: boolean) {
   for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
 
-function wirePanel(map: MlMap) {
+const MPA_LAYERS = ["mpa-fill", "mpa-line", "mpa-line-closure", "mpa-label"];
+
+function wirePanel(map: MlMap, hasMpa: boolean) {
   const relief = document.getElementById("t-relief") as HTMLInputElement;
   const contours = document.getElementById("t-contours") as HTMLInputElement;
+  const mpa = document.getElementById("t-mpa") as HTMLInputElement;
+  document.getElementById("mpa-row")!.hidden = !hasMpa;
+  document.getElementById("mpa-key")!.innerHTML = MPA_LEGEND.map(
+    (k) => `<span><i style="border-color:${k.color};background:${k.color}26"></i>${k.text}</span>`,
+  ).join("");
   const apply = () => {
     const ids = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("relief-baked"));
     setVis(map, ids, relief.checked);
     setVis(map, ["contours-line", "contours-label"], contours.checked);
+    setVis(map, MPA_LAYERS, mpa.checked);
+    document.getElementById("mpa-key")!.hidden = !(hasMpa && mpa.checked);
   };
-  for (const el of [relief, contours]) el.addEventListener("change", apply);
+  for (const el of [relief, contours, mpa]) el.addEventListener("change", apply);
   apply();
 }
 
@@ -234,8 +292,33 @@ async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
   } else if (onLand) {
     text = "Land";
   }
-  out.textContent = `${text} · ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
+  const line = document.createElement("div");
+  line.textContent = `${text} · ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
+  out.replaceChildren(line, ...mpaLines(map, ll));
   out.hidden = false;
+}
+
+/** One line per protected area under the tap: name, what it means, a link to CDFW's rules. */
+function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
+  if (!map.getLayer("mpa-fill") || map.getLayoutProperty("mpa-fill", "visibility") === "none") return [];
+  const hits = map.queryRenderedFeatures(map.project(ll), { layers: ["mpa-fill"] });
+  const seen = new Set<string>();
+  return hits.flatMap((f) => {
+    const p = f.properties as MpaProps;
+    if (seen.has(p.name)) return []; // a polygon cut by tile edges can come back more than once
+    seen.add(p.name);
+    const div = document.createElement("div");
+    div.className = "mpa";
+    const b = document.createElement("b");
+    b.textContent = p.label;
+    const a = document.createElement("a");
+    a.href = rulesUrl(p.study_region);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "Rules";
+    div.append(b, ` · ${typeInfo(p.type).meaning} · `, a);
+    return [div];
+  });
 }
 
 main().catch((err: unknown) => {

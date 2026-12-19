@@ -80,6 +80,16 @@ API: `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datu
 ## Land mask ✅ (ADR-011)
 OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpreter`, POST `data=[out:json];way["natural"="coastline"](S,W,N,E);out geom;`), ODbL. For the padded Phase 1 box: 13 ways, 851 nodes; the query took ~1 min on 2026-12-10. Cached in `data/raw/osm/coastline_<region>.json`.
 
+## Protected areas
+### CDFW California Marine Protected Areas [ds582] ✅ (checked 2026-12-18; ADR-045)
+- **Service:** `https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0` (ArcGIS feature layer, no key; `query?where=1=1&outFields=*&outSR=4326&f=geojson`; maxRecordCount 2000). File geodatabase: `https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/500_599/ds582.zip`. Metadata: `https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/metadata/DS0582.html`.
+- **Licence:** CC BY 4.0; credit "California Department of Fish and Wildlife" (BIOS citation standard satisfies it).
+- **Content:** 155 polygons statewide (SMCA 61, SMR 49, Special Closure 14, SMCA (No-Take) 10, FMR 8, SMP 7, SMRMA 5, FMCA 1). Fields used: `FULLNAME`, `NAME` (short, e.g. "Montara SMR"), `Type`, `CCR` (Title 14 §632 subsection), `Study_Regi` (NCSR, NCCSR, SFBSR, CCSR, SCSR). Statewide GeoJSON at 6 decimals: 2.4 MB.
+- **Dates:** "MPAs as of January 1, 2019"; metadata revision 2023-03-01; service data last edited 2024-01-09 (`editingInfo.dataLastEditDate` 1704833473570). Decadal-review petitions (2023–) may change MPAs; check CDFW / Fish and Game Commission rulemaking before trusting a boundary for fishing.
+- **Disclaimer (CDFW):** "solely intended as a visual representation … do not replace or supersede the legal definitions"; "not intended for navigational use or defining legal boundaries". Legal text: CCR Title 14 §632.
+- **In `duxbury-pigeonpt` (inside the polygon):** Duxbury Reef SMCA; North Farallon Islands SMR and Special Closure; Southeast Farallon Island SMR, SMCA and Special Closure; Egg (Devil's Slide) Rock to Devil's Slide Special Closure; Montara SMR; Pillar Point SMCA; Año Nuevo SMR (its northern part). Point Reyes SMCA, Double Point / Stormy Stack Rock and the SF Bay parks lie outside it.
+- **Rules pages** (per study region; no per-area pages): `https://wildlife.ca.gov/Conservation/Marine/MPAs/Network/{North-Coast,North-Central-California,Central-California,South-Coast}`, `https://wildlife.ca.gov/Conservation/Marine/MPAs/San-Francisco-Bay`.
+
 ## Base map
 **OpenFreeMap** (ADR-013) — style `https://tiles.openfreemap.org/styles/positron`, OSM data (ODbL), no key. ✅ in the app (one style request timed out on 2026-12-10, fine on retry). Phase 3: Protomaps basemap extract. ⚠️
 

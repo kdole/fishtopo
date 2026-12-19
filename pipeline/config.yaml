@@ -266,6 +266,10 @@ land:
   dry_cell_m: 2.0           # traced on this grid
   dry_min_area_m2: 50       # smaller dry pieces and holes are dropped (speckle, spikes)
 
+mpa:                        # California marine protected areas (ADR-045): `fishtopo build --steps mpa`, every region
+  service_url: https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0
+  attribution: "MPAs: California Department of Fish and Wildlife (CC BY 4.0)."
+
 derive:
   hillshade:                # single light from the NE (ADR-017, ADR-023); multidirectional: true for the old look
     multidirectional: false

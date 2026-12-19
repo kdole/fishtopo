@@ -31,7 +31,7 @@ fishtopo/
 │   ├── pyproject.toml          uv-managed
 │   ├── config.yaml             regions, priority, datum stations, render/tile settings
 │   ├── src/fishtopo/
-│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours] [--workers N] [--force]`
+│   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours mpa] [--workers N] [--force]`
 │   │   ├── config.py           config + region grid (bbox or polygon → snapped grid in the working CRS) + levels + processing blocks
 │   │   ├── cache.py            per-block cache keys: code version, config subset, file ids (ADR-028)
 │   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, land.py (Overpass coastline)
@@ -42,14 +42,16 @@ fishtopo/
 │   │   ├── fill.py             harmonic / biharmonic / tension-spline fills (sparse solves)
 │   │   ├── render.py           depth bands, hillshade (numpy Horn, = gdaldem; soft slope limit, ADR-038), Terrarium encoding
 │   │   ├── tiles.py            per-zoom raster pyramids → PMTiles; tile stats
-│   │   └── contours.py         per block on its finest level: smoothed DEM in ft → gdal_contour → clip; join → tippecanoe → PMTiles
+│   │   ├── contours.py         per block on its finest level: smoothed DEM in ft → gdal_contour → clip; join → tippecanoe → PMTiles
+│   │   └── mpa.py              CDFW marine protected areas → region-cut GeoJSON with label points (ADR-045)
 │   ├── data/                   gitignored: raw/<source>/, work/<region>/, out/<region>/
 │   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom), compare_dem.py (diff two merge outputs, levels stacked)
 │   └── tests/
 ├── app/                        Vite + TS + MapLibre GL JS 6
 │   ├── src/main.ts             map, layers, panel, tap → depth
 │   ├── src/lib/depth.ts        ramp parsing, Terrarium decode, ft formatting (+ tests)
-│   ├── scripts/smoke.mjs       headless Chromium check against the dev server (+ screenshots)
+│   ├── src/lib/mpa.ts          MPA designations: colour, meaning, CDFW rules page (+ tests)
+│   ├── scripts/smoke.mjs       headless Chromium/WebKit check against the dev server (`--tap lon,lat`, screenshots)
 │   └── vite.config.ts          dev middleware serving pipeline/data/out at /data/ with Range
 └── styles/ramps/depth-ft.txt   depth bands, read by the pipeline and the app
 ```
@@ -67,7 +69,8 @@ Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut 
    - `bathy-relief.pmtiles`: bands from the ramp (slight lightening within each band) × hillshade, one NE light (ADR-017, ADR-023; Horn's gradient in numpy, identical to `gdaldem hillshade`; z-factor grows per zoom out; exaggerated slopes above 20° bend towards 30° so steep ground isn't black, ADR-038; land capped at +2 m so cliffs don't shade the water); alpha from the land polygon rasterized at 4× (anti-aliased coast), times the region polygon's coverage (same way) if there is one. WebP q85. **Per-area max zoom** (ADR-031): data of cell size c gets relief to one zoom past its data's zoom (`tiles.data_zoom` + `relief_zooms_past_data`: 4 m → z16, 2 m → z17, 1 m → z18, at most `relief_hd.zoom`). Every tile is written up to the coarsest data's last zoom (`full_zoom`); past it, a tile only where some of its `cell_m` sample (`tiles.tile_fractions`, read in blocks of 64 × 64 tiles, only over tiles touching the region polygon) reaches that zoom (past the region's `relief_max_zoom`: on ≥ `relief_hd.min_fraction` of it, ADR-025); blocks without such tiles aren't rendered. Areas whose relief ends at a zoom where the z-factor is still raised are shaded there at the max-zoom z-factor (none in the current regions). `relief.json` (`full_zoom`, `max_zoom`) goes into the manifest.
    - `bathy-dem.pmtiles`: one zoom only (`tiles.dem_zoom`, z15), for tap-for-depth (ADR-026); Terrarium RGB, land capped at +2 m, rounded to 1/32 m, lossless WebP.
    - `contours.pmtiles` (ADR-028, ADR-031): per block, on its finest merge level, the core plus the smoothing's reach + 2 px of the DEM (levels stacked, land masked) → σ 4 m smoothing → feet → `gdal_contour -i 10` → lines clipped to the core (after joining, to the region polygon), cached in `blocks/contours/<row>_<col>.json` (keyed by the merge keys under the window and the level); piece ends on edges between blocks of different levels paired with the nearest end of the same depth within 4 coarse cells and moved to their midpoint (`contours.pair_edge_ends`); pieces of a depth joined across block edges → EPSG:4326 (pyproj, as the tiles) → `depth_ft`, `kind` (minor/major/index) with per-kind min zoom → tippecanoe.
-8. **Out** — `data/out/<region>/`: the PMTiles (relief, DEM, contours; `manifest.json` lists those present, the relief's `full_zoom` / `max_zoom` and the region `polygon` (clockwise lon/lat ring) or null), `land.geojson`, `manifest.json`, `*.stats.json` (tiles and KB per zoom, MB/km²).
+8. **MPAs** (ADR-045; `mpa.py`, step `mpa`, needs only the region outline) — CDFW ds582 statewide from its feature service, cached as `raw/cdfw_mpa/ds582_<dataLastEditDate>.geojson` (the date is checked every run; offline: newest copy) → each area cut to the region polygon (or bbox), 6-decimal coordinates, followed by a Point feature (same properties: `name`, `label`, `type`, `ccr`, `study_region`) at the pole of inaccessibility of its largest piece → `out/<region>/mpa.geojson`. Run alone (`--steps mpa`) it adds `layers.mpa` and the attribution to the existing manifest; a full build writes them itself.
+9. **Out** — `data/out/<region>/`: the PMTiles (relief, DEM, contours; `manifest.json` lists those present, the relief's `full_zoom` / `max_zoom` and the region `polygon` (clockwise lon/lat ring) or null), `land.geojson`, `mpa.geojson` (if built), `manifest.json` (attribution: MPA source if present, then the bathymetry's, ending "Not for navigation."), `*.stats.json` (tiles and KB per zoom, MB/km²).
 
 ## Publishing (`fishtopo publish`, ADR-042)
 - `fishtopo publish --region R [--dry-run] [--force] [--verify-only]` (`publish.py`; settings in `config.yaml` `publish`): sha256 of each file the local `manifest.json` lists → the live pointer `tiles/R/manifest.json` read through the public URL (fresh query string, past the edge cache) → files whose sha256/size differ go to `tiles/R/<build-id>/<file>` (boto3, S3 API at `<account>.r2.cloudflarestorage.com`, multipart; size checked after upload); unchanged files keep their old key → `tiles/R/<build-id>/manifest.json`, then the pointer. Nothing changed: nothing published.
@@ -79,9 +82,9 @@ Steps 2–6 run per processing block (ADR-020, ADR-027): the region grid is cut 
 
 ## App
 - MapLibre GL JS 6 + `pmtiles` protocol; OpenFreeMap positron base map (ADR-013). The worker URL is set explicitly (`setWorkerUrl`); Vite's dependency pre-bundling breaks MapLibre 6's default worker path.
-- Layer order, inserted after the base map's `water`: baked relief (ADR-031: one raster source to the manifest's `relief.full_zoom`, then one per partial zoom up to `relief.max_zoom`, all on the same file with minzoom = maxzoom = that zoom, each drawn over the ones below, which show through enlarged where it has no tile; tile zoom follows the screen's pixel density, ADR-033) → contour lines → outside-region mask (base-map water colour; the world minus the manifest's `polygon`, or its bbox) → our land polygon (base-map background colour) → contour labels → base map land use, roads, labels.
-- Panel: relief on/off, contours, band legend, "Not for navigation". No relief drawn on the device (ADR-026).
-- Tap → depth from the DEM tiles' one zoom (manifest `dem.zoom`) read from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon.
+- Layer order, inserted after the base map's `water`: baked relief (ADR-031: one raster source to the manifest's `relief.full_zoom`, then one per partial zoom up to `relief.max_zoom`, all on the same file with minzoom = maxzoom = that zoom, each drawn over the ones below, which show through enlarged where it has no tile; tile zoom follows the screen's pixel density, ADR-033) → outside-region mask (base-map water colour; the world minus the manifest's `polygon`, or its bbox) → contour lines → MPA fill (12 %) and outlines (closures dashed), coloured by designation (`lib/mpa.ts`) → our land polygon (base-map background colour) → contour labels → MPA labels (closures from z13) → base map land use, roads, labels. MPA layers only if the manifest lists `mpa`.
+- Panel: relief on/off, contours, protected areas (with a three-colour key; hidden when the region has no `mpa` layer), band legend, "Not for navigation". No relief drawn on the device (ADR-026).
+- Tap → depth from the DEM tiles' one zoom (manifest `dem.zoom`) read from the PMTiles directly (`getZxy`, decoded in an OffscreenCanvas); "Land" over the land polygon. Inside a visible MPA, one more line per area: short name, what its designation means, link to the CDFW rules page for its study region.
 - Flat north-up chart (no tilt/rotation); scale bars in nautical miles and feet; geolocate button.
 - Data URL: `?data=<base>`, else `VITE_DATA_URL` (production: `https://data.fishtopo.com/tiles/`), else `/data/` (dev middleware); the app reads `<base><region>/manifest.json` (a plain GET; its 60 s max-age decides when a new build shows) and joins its `layers` paths to that folder. Region: `?region=<name>`, default `duxbury-pigeonpt` (`pedro-point` is the small test region); a region without tiles shows an error message.
 

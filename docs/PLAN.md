@@ -64,7 +64,8 @@ How it works: ARCHITECTURE.md.
 - [ ] Capacitor wrapper (iOS/Android); PMTiles stored on-device
 - [ ] Offline base map (ADR-013)
 
-### Phase 4 — Nav aids (NOAA ENC S-57)
+### Phase 4 — Nav aids and protected areas (NOAA ENC S-57, CDFW MPAs)
+- [x] California MPAs (CDFW ds582): areas, labels, tap → designation and rules link (ADR-045) — 2026-12-18
 - [ ] ENC cells → GDAL S57 driver → buoys, lights, beacons, wrecks/obstructions, restricted areas → vector PMTiles + simplified symbols
 
 ### Phase 5 — Tides and currents

@@ -1,4 +1,4 @@
-"""`fishtopo build --region <name> [--steps merge relief dem contours] [--workers N] [--force]`."""
+"""`fishtopo build --region <name> [--steps merge relief dem contours mpa] [--workers N] [--force]`."""
 
 from __future__ import annotations
 
@@ -13,10 +13,12 @@ from rasterio.windows import Window
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-from . import build, coast, contours, publish, render, stack, tiles
+from . import build, coast, contours, mpa, publish, render, stack, tiles
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
-STEPS = ("merge", "relief", "dem", "contours")
+RASTER_STEPS = ("merge", "relief", "dem", "contours")
+STEPS = (*RASTER_STEPS, "mpa")  # mpa needs only the region outline (ADR-045)
+BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation."
 log = logging.getLogger("fishtopo")
 
 
@@ -27,6 +29,12 @@ def cmd_build(args):
     steps = args.steps or STEPS
     paths = build.outputs(d["work"])
     t0 = time.time()
+    if "mpa" in steps:
+        mpa.build(cfg["mpa"], d["raw"], reg.area_lonlat(), d["out"] / "mpa.geojson")
+    if not set(steps) & set(RASTER_STEPS):
+        update_manifest(cfg, d["out"])
+        log.info("done in %.1f s → %s", time.time() - t0, d["out"])
+        return
     if "merge" in steps:
         build.run(cfg, reg, d["raw"], d["work"], args.workers, args.force)
     elif not stack.exists(d["work"]):
@@ -40,7 +48,7 @@ def cmd_build(args):
     tcfg, dcfg = cfg["tiles"], cfg["derive"]
     meta = {
         "name": f"FishTopo {reg.name}",
-        "attribution": "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation.",
+        "attribution": BATHY_ATTRIBUTION,
         "vertical_datum": "MLLW",
     }
     _, s, _, n = reg.bbox
@@ -240,18 +248,44 @@ def cmd_build(args):
                         if (d["out"] / f"{k}.pmtiles").exists()
                     },
                     "land": "land.geojson",
+                    **extra_layers(d["out"]),
                 },
                 "dem": {
                     "encoding": "terrarium",
                     "format": tcfg["dem_format"],
                     "zoom": tcfg["dem_zoom"],
                 },
-                "attribution": meta["attribution"],
+                "attribution": attribution(cfg, d["out"]),
             },
             indent=1,
         )
     )
     log.info("done in %.1f s → %s", time.time() - t0, d["out"])
+
+
+def extra_layers(out) -> dict[str, str]:
+    """Layers built by their own steps (not every build writes them): manifest key → file."""
+    return {"mpa": "mpa.geojson"} if (out / "mpa.geojson").exists() else {}
+
+
+def attribution(cfg: dict, out) -> str:
+    """The manifest's attribution line: each extra layer's source, then the bathymetry's."""
+    parts = [BATHY_ATTRIBUTION]
+    if "mpa" in extra_layers(out):
+        parts.insert(0, cfg["mpa"]["attribution"])  # keep "Not for navigation." last
+    return " ".join(parts)
+
+
+def update_manifest(cfg: dict, out) -> None:
+    """After steps that don't touch the bathymetry: add their layers to the region's manifest."""
+    path = out / "manifest.json"
+    if not path.exists():
+        raise SystemExit(f"no manifest in {out}: build the region's bathymetry first")
+    m = json.loads(path.read_text())
+    m["layers"].update(extra_layers(out))
+    m["attribution"] = attribution(cfg, out)
+    m["built"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    path.write_text(json.dumps(m, indent=1))
 
 
 def cmd_publish(args):

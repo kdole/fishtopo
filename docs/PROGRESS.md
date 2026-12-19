@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-18 (http → https redirect at the zone, ADR-044)_
+_Last updated: 2026-12-18 (MPA layer, ADR-045; next: NOAA ENC nav aids and hazards)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,6 +15,8 @@ _Last updated: 2026-12-18 (http → https redirect at the zone, ADR-044)_
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-18 — **MPA layer** (ADR-045): `fishtopo build --steps mpa` cuts CDFW ds582 to the region (10 areas in `duxbury-pigeonpt`: Montara SMR, Pillar Point SMCA, Duxbury Reef SMCA, Farallon reserves and closures, Devil's Slide closure, Año Nuevo SMR); app draws them by designation (no take / limited take / closure) with labels, a panel toggle and tap → name, meaning, CDFW rules link. Tests: pipeline 88, app 9; smoke passes (Chromium desktop and 390 × 844, WebKit). Published and pushed 2026-12-18 (see Done once Krishna has seen it on the phone).
+- 2026-12-18 — Phone check over mobile data passed (Krishna): tiles load and cache, tap-for-depth works; `cf-cache-status: HIT` on desktop. A friend's "Load failed" was the site opened over http (ADR-044).
 - 2026-12-17 — **Online.** https://fishtopo.com (Worker `fishtopo`, deployed by GitHub Actions) reads `duxbury-pigeonpt` from https://data.fishtopo.com (build `20261218T061112Z`). Smoke test passes there (Chromium and WebKit); Krishna's phone loads it (a first "Load failed" right after the domain was attached cleared by itself); `index.html` no-cache, `/assets/*` immutable, tiles served from the edge cache. 2026-12-18 Krishna: "map looks pretty good" on the phone. `pacifica-hmb` and `pedro-point` are not published: both lie inside `duxbury-pigeonpt` and stay local test regions (Krishna, 2026-12-18). ADR-042 accepted 2026-12-18. 2026-12-18: a friend's phone got "Load failed" on `http://fishtopo.com` (CORS allows only the https origin); fixed by Always Use HTTPS (ADR-044).
 - 2026-12-17 — Publishing (Next 1): ADR-042 (immutable `tiles/<region>/<build-id>/` folders, 60 s pointer manifest, only changed files uploaded, verify by range requests through the public URL), `fishtopo publish` + tests, app production build; app on a Worker deployed by GitHub Actions (ADR-043). Bucket, CORS and `data.fishtopo.com` created; waiting on the R2 token, cache rule and the `production` environment's secrets (checklist below) before the first upload.
 - 2026-12-11 — Krishna's phone look: "great start"; less fine detail than Navionics (which covers nothing we don't). Cause was our rendering, not the data (comparison against the raw CSMP hillshade). Fixed → ADR-017: single NW light, stronger shading, relief to z17. Relief 0.15 → 1.04 MB for the region, which puts the full-region estimate just over budget (ADR-015 update). Tests: pipeline 10, app 3; smoke passes at z16 and z17.
@@ -77,15 +79,11 @@ _Last updated: 2026-12-18 (http → https redirect at the zone, ADR-044)_
 - 2026-12-17 — Krishna: Pescadero false cliffs (37.2594, −122.4173), "Does the lidar really give us much useful info?". **ADR-041** (accepted: "yes"; after the rebuild "App looks better"): the 2016 El Niño lidar has no seabed; below +2 m it is the sea surface at the flight (flat, 150–250 m wide, up to ~400 m off Pedro Point), and its edge was the cliff. It is now low-confidence below +2 m, inpainted from the BlueTopo around it (land capped at +2 m) and filled; levelling leaves it out. The USACE NCMP lidar is real surf-zone bathymetry and stays. First build flattened rocks and cliff feet next to the sheet (the 2 px fill buffer); fixed (`low_confidence_extent`, test). Rebuilt all three regions (merge of duxbury-pigeonpt 21 min; the builds paused while the Mac slept on battery with the lid closed: `caffeinate -i` doesn't prevent that). `pacifica-hmb` against the pre-fix copy: CSMP / BAG unchanged; 979 px changed > 5 m, nearly all where the sheet lay over CSMP depths off Pedro Point (−3.7 → −11 m, now following CSMP). Figures: `pipeline/data/scratch/pescadero/before_after_tiles.png`, `blk_profiles.png`. Tests 75. Default region is now `duxbury-pigeonpt`.
 
 ## Next
-**Priority (Krishna, 2026-12-17): get the app online.** Everything else waits.
-1. **Publish** (PLAN Phase 1 last box; ADR-003 key layout, ADR-014 hosting):
-   a. Cloudflare set-up: see the setup checklist below (bucket, domain, CORS done 2026-12-17; R2 token, cache rule, repo secrets to do).
-   b. ~~`fishtopo publish --region R`~~ built 2026-12-17 (ADR-042, ARCHITECTURE "Publishing"; 10 tests). First publish 2026-12-17: `duxbury-pigeonpt` build `20261218T061112Z` (220 MB in ~10 s), verified; local app against R2 passes the smoke test.
-   c. ~~App production build and deploy~~ done: `app/.env.production`, Worker with static assets deployed by GitHub Actions on push to main (ADR-043), `_headers`. Still to do: first publish, then `npm run smoke -- --url "http://localhost:5173/?data=https://data.fishtopo.com/tiles/"` (CORS from localhost), first deploy, `npm run smoke -- --url https://fishtopo.com/`.
-   d. Check on Krishna's phone over mobile data: range requests work, tiles cached, tap-for-depth.
-   e. ~~Publish `duxbury-pigeonpt`~~ done (224 MB). `pacifica-hmb` and `pedro-point` lie inside it: local test regions only, not published (Krishna, 2026-12-18).
-2. Krishna's phone look once online (2026-12-18: "map looks pretty good"; details below not yet reported): ramp, shading, contours (PLAN Phase 1); the drying strip just below +2 m next to the coast (ADR-041); the `pacifica-hmb` ladder edges and Pillar Point Harbor fill at z17.
-3. ~~Make the repo public~~ done 2026-12-17.
+**Priority (Krishna, 2026-12-18): other data layers** while a faster laptop for rebuilds is on its way.
+1. **NOAA ENC nav aids and hazards** (PLAN Phase 4), data first as in Phase 0: fetch only the ENC cells covering `duxbury-pigeonpt`; inventory objects per class (rocks `UWTROC`, `OBSTRN`, `WRECKS`, kelp `WEDKLP`, buoys/beacons, `LIGHTS`, `SBDARE`, restricted / caution areas, traffic lanes, cables, `M_QUAL`); plot rocks, wrecks, obstructions and kelp over our relief at Pedro Point and Pillar Point and check how charted rocks line up with the 1 m data; data-sources entry (current download URLs, NOAA's re-scheming of cells, S-100 status, update cadence); then an ADR (classes, overlapping cells by `M_COVR`, own SVG symbols since S-52's are IHO's / OpenCPN's GPL, refresh cadence), a `navaids` step → vector PMTiles, app layers with tap details.
+2. Krishna's look at the MPA layer on the phone (colours over the relief, labels, tap line).
+3. CSMP seafloor character (rock / sediment) as a "where's the reef" layer (USGS, public domain).
+4. Krishna's detailed phone look at the bathymetry (2026-12-18: "map looks pretty good"; not yet reported): ramp, shading, contour colour over the red/orange shallows (ADR-041 drying strip; `pacifica-hmb` ladder edges; Pillar Point Harbor fill at z17).
 
 **Deferred (Krishna, 2026-12-17):**
 - USACE NCMP 2014/15 topobathy lidar as its own source (NOAA Digital Coast, cropped; data-sources 🔎): real surf-zone depths to ~−8 m that BlueTopo hides wherever El Niño won the pixel (ADR-041).
@@ -96,6 +94,7 @@ _Last updated: 2026-12-18 (http → https redirect at the zone, ADR-044)_
 Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accepted ("app looks better"), default region `duxbury-pigeonpt`, BlueTopo despike not needed.
 
 ## Open questions
+- ADR-045: refresh MPAs on a schedule (GitHub Actions: `--steps mpa` + publish when CDFW's edit date changes), or rebuild by hand? Add federal Rockfish Conservation Areas / groundfish depth limits (change by regulation; need an "as of" date)?
 - ~~ADR-039: false cliffs off Pescadero Road~~ cause found and fixed 2026-12-17 (ADR-041). Still open: add the USACE NCMP topobathy lidar directly (Digital Coast) so its surf-zone depths show where El Niño hid them; does the drying strip just below +2 m next to the coast (fill against the land cap) look right in the app?
 - ADR-031: add 8 / 16 m levels and coarser effective cell sizes for chart-derived areas when the offshore strip comes in? Not needed in `pacifica-hmb`.
 - ADR-031: Pillar Point Harbor 1930s fill now on 4 m shows faint bilinear facets at z17. Acceptable, or let low-confidence fills near finer data run on the finer level?
