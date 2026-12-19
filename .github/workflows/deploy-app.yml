@@ -36,7 +36,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build # reads app/.env.production: tiles from https://data.fishtopo.com/tiles/
-      - run: grep -q "Not for navigation" dist/index.html
+      - run: grep -rq "Not for navigation" dist/assets # in the info (ⓘ) popup
       - run: npx --yes wrangler@4.176.0 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

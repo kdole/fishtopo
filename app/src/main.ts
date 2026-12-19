@@ -11,9 +11,8 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
-import rampText from "../../styles/ramps/depth-ft.txt?raw";
 import { formatLatLon } from "./lib/coords";
-import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
+import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
@@ -69,7 +68,6 @@ async function main() {
   const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];
   const dem = new PMTiles(url("bathy-dem")); // one zoom, read directly for tap-for-depth (ADR-026)
-  const bands = parseRamp(rampText);
 
   const [w, s, e, n] = manifest.bbox;
   const map = new MlMap({
@@ -80,7 +78,7 @@ async function main() {
     maxPitch: 0,
     dragRotate: false,
     touchPitch: false,
-    attributionControl: { compact: true, customAttribution: manifest.attribution },
+    attributionControl: { compact: true, customAttribution: attributionHtml(manifest.attribution) },
   });
   (window as unknown as { __fishtopoMap: MlMap }).__fishtopoMap = map; // for scripts/smoke.mjs
   autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
@@ -96,7 +94,6 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
-    renderLegend(bands);
   });
   map.on("click", (ev: { lngLat: LngLat }) => void showDepth(map, dem, manifest, ev.lngLat));
   // Nav-aid icons are drawn when first needed (buoys and beacons in each colour they come in). The
@@ -343,6 +340,13 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
 }
 
+/** The app's own "Not for navigation" notice leads the info (ⓘ) popup; the manifest's copy at the end
+ * of its attribution is dropped so it isn't said twice. */
+function attributionHtml(sources: string): string[] {
+  const rest = sources.replace(/\s*Not for navigation\.?\s*$/i, "").trim();
+  return ['<strong class="nfn">Not for navigation.</strong>', ...(rest ? [rest] : [])];
+}
+
 /** How long the attribution stays expanded at start if the user doesn't move the map. */
 const ATTRIBUTION_SHOW_MS = 3000;
 
@@ -375,8 +379,6 @@ const MPA_LAYERS = ["mpa-fill", "mpa-line", "mpa-line-closure", "mpa-label"];
 const NAV_LAYERS = ["navaids-area-fill", "navaids-area-line", "navaids-light-ring", "navaids-icon", "navaids-label"];
 
 function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
-  const relief = document.getElementById("t-relief") as HTMLInputElement;
-  const contours = document.getElementById("t-contours") as HTMLInputElement;
   const mpa = document.getElementById("t-mpa") as HTMLInputElement;
   const navaids = document.getElementById("t-navaids") as HTMLInputElement;
   document.getElementById("mpa-row")!.hidden = !hasMpa;
@@ -385,23 +387,12 @@ function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
     (k) => `<span><i style="border-color:${k.color};background:${k.color}26"></i>${k.text}</span>`,
   ).join("");
   const apply = () => {
-    const ids = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("relief-baked"));
-    setVis(map, ids, relief.checked);
-    setVis(map, ["contours-line", "contours-label"], contours.checked);
     setVis(map, MPA_LAYERS, mpa.checked);
     setVis(map, NAV_LAYERS, navaids.checked);
     document.getElementById("mpa-key")!.hidden = !(hasMpa && mpa.checked);
   };
-  for (const el of [relief, contours, mpa, navaids]) el.addEventListener("change", apply);
+  for (const el of [mpa, navaids]) el.addEventListener("change", apply);
   apply();
-}
-
-function renderLegend(bands: ReturnType<typeof parseRamp>) {
-  const el = document.getElementById("legend")!;
-  const shown = bands.filter((b) => [0, 10, 20, 30, 50, 100, 250, 650, 1000, 2000].includes(b.toFt));
-  el.innerHTML = shown
-    .map((b) => `<span style="background:rgb(${b.rgb.join(",")})">${b.toFt >= 1000 ? `${b.toFt / 1000}k` : b.toFt}</span>`)
-    .join("") + '<span class="unit">ft</span>';
 }
 
 /** Tap → depth from the DEM tiles (one zoom: manifest `dem.zoom`). */
