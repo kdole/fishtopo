@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-18 (MPA layer, ADR-045; next: NOAA ENC nav aids and hazards)_
+_Last updated: 2026-12-18 (MPA and ENC hazards / aids layers live, ADR-045/046)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,7 +15,8 @@ _Last updated: 2026-12-18 (MPA layer, ADR-045; next: NOAA ENC nav aids and hazar
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
-- 2026-12-18 — **MPA layer** (ADR-045): `fishtopo build --steps mpa` cuts CDFW ds582 to the region (10 areas in `duxbury-pigeonpt`: Montara SMR, Pillar Point SMCA, Duxbury Reef SMCA, Farallon reserves and closures, Devil's Slide closure, Año Nuevo SMR); app draws them by designation (no take / limited take / closure) with labels, a panel toggle and tap → name, meaning, CDFW rules link. Tests: pipeline 88, app 9; smoke passes (Chromium desktop and 390 × 844, WebKit). Published and pushed 2026-12-18 (see Done once Krishna has seen it on the phone).
+- 2026-12-18 — **ENC hazards and aids** (ADR-046, accepted: "buoys and navigation aids look good"): `fishtopo build --steps navaids` picks the region's cells from NOAA's catalogue (27 cells, bands 3–5), keeps the finest band per spot, decodes S-57 into plain text and writes `navaids.pmtiles` (119 kB: 399 rocks, 48 obstructions, 18 wrecks, 27 kelp, 29 buoys, 7 beacons, 11 lighthouses / lights) in ~10 s. App: own chart-like icons, light rings, depth and light labels, panel toggle, tap → description, depth, name, light, source year. Inventory and overlay plots (Pedro Point, Pillar Point) in data-sources. Tests: pipeline 93, app 14; smoke passes (Chromium, WebKit). Published and pushed 2026-12-18. MPA labels moved from z9 to z11 (Krishna: too early for the big MPAs).
+- 2026-12-18 — **MPA layer** (ADR-045; NOAA ENC attribution line is enough, Krishna 2026-12-18): `fishtopo build --steps mpa` cuts CDFW ds582 to the region (10 areas in `duxbury-pigeonpt`: Montara SMR, Pillar Point SMCA, Duxbury Reef SMCA, Farallon reserves and closures, Devil's Slide closure, Año Nuevo SMR); app draws them by designation (no take / limited take / closure) with labels, a panel toggle and tap → name, meaning, CDFW rules link. Tests: pipeline 88, app 9; smoke passes (Chromium desktop and 390 × 844, WebKit). Published and pushed 2026-12-18 (see Done once Krishna has seen it on the phone).
 - 2026-12-18 — Phone check over mobile data passed (Krishna): tiles load and cache, tap-for-depth works; `cf-cache-status: HIT` on desktop. A friend's "Load failed" was the site opened over http (ADR-044).
 - 2026-12-17 — **Online.** https://fishtopo.com (Worker `fishtopo`, deployed by GitHub Actions) reads `duxbury-pigeonpt` from https://data.fishtopo.com (build `20261218T061112Z`). Smoke test passes there (Chromium and WebKit); Krishna's phone loads it (a first "Load failed" right after the domain was attached cleared by itself); `index.html` no-cache, `/assets/*` immutable, tiles served from the edge cache. 2026-12-18 Krishna: "map looks pretty good" on the phone. `pacifica-hmb` and `pedro-point` are not published: both lie inside `duxbury-pigeonpt` and stay local test regions (Krishna, 2026-12-18). ADR-042 accepted 2026-12-18. 2026-12-18: a friend's phone got "Load failed" on `http://fishtopo.com` (CORS allows only the https origin); fixed by Always Use HTTPS (ADR-044).
 - 2026-12-17 — Publishing (Next 1): ADR-042 (immutable `tiles/<region>/<build-id>/` folders, 60 s pointer manifest, only changed files uploaded, verify by range requests through the public URL), `fishtopo publish` + tests, app production build; app on a Worker deployed by GitHub Actions (ADR-043). Bucket, CORS and `data.fishtopo.com` created; waiting on the R2 token, cache rule and the `production` environment's secrets (checklist below) before the first upload.
@@ -80,8 +81,8 @@ _Last updated: 2026-12-18 (MPA layer, ADR-045; next: NOAA ENC nav aids and hazar
 
 ## Next
 **Priority (Krishna, 2026-12-18): other data layers** while a faster laptop for rebuilds is on its way.
-1. **NOAA ENC nav aids and hazards** (PLAN Phase 4), data first as in Phase 0: fetch only the ENC cells covering `duxbury-pigeonpt`; inventory objects per class (rocks `UWTROC`, `OBSTRN`, `WRECKS`, kelp `WEDKLP`, buoys/beacons, `LIGHTS`, `SBDARE`, restricted / caution areas, traffic lanes, cables, `M_QUAL`); plot rocks, wrecks, obstructions and kelp over our relief at Pedro Point and Pillar Point and check how charted rocks line up with the 1 m data; data-sources entry (current download URLs, NOAA's re-scheming of cells, S-100 status, update cadence); then an ADR (classes, overlapping cells by `M_COVR`, own SVG symbols since S-52's are IHO's / OpenCPN's GPL, refresh cadence), a `navaids` step → vector PMTiles, app layers with tap details.
-2. Krishna's look at the MPA layer on the phone (colours over the relief, labels, tap line).
+1. Krishna's look at both new layers on the phone (MPA colours and labels at z11, nav-aid icons and tap text).
+2. ENC areas: restricted / caution areas (`RESARE`, `CTNARE`), traffic lanes (`TSSLPT`), cables / pipelines; seabed type (`SBDARE`: rock / sand / mud) for fishing (ADR-046 "not yet").
 3. CSMP seafloor character (rock / sediment) as a "where's the reef" layer (USGS, public domain).
 4. Krishna's detailed phone look at the bathymetry (2026-12-18: "map looks pretty good"; not yet reported): ramp, shading, contour colour over the red/orange shallows (ADR-041 drying strip; `pacifica-hmb` ladder edges; Pillar Point Harbor fill at z17).
 
@@ -94,6 +95,7 @@ _Last updated: 2026-12-18 (MPA layer, ADR-045; next: NOAA ENC nav aids and hazar
 Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accepted ("app looks better"), default region `duxbury-pigeonpt`, BlueTopo despike not needed.
 
 ## Open questions
+- ADR-046: S-100 (S-101 ENCs) is NOAA's next format; S-57 still published. Revisit when NOAA announces an S-57 end date.
 - ADR-045: refresh MPAs on a schedule (GitHub Actions: `--steps mpa` + publish when CDFW's edit date changes), or rebuild by hand? Add federal Rockfish Conservation Areas / groundfish depth limits (change by regulation; need an "as of" date)?
 - ~~ADR-039: false cliffs off Pescadero Road~~ cause found and fixed 2026-12-17 (ADR-041). Still open: add the USACE NCMP topobathy lidar directly (Digital Coast) so its surf-zone depths show where El Niño hid them; does the drying strip just below +2 m next to the coast (fill against the land cap) look right in the app?
 - ADR-031: add 8 / 16 m levels and coarser effective cell sizes for chart-derived areas when the offshore strip comes in? Not needed in `pacifica-hmb`.

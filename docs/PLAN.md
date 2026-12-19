@@ -66,7 +66,8 @@ How it works: ARCHITECTURE.md.
 
 ### Phase 4 — Nav aids and protected areas (NOAA ENC S-57, CDFW MPAs)
 - [x] California MPAs (CDFW ds582): areas, labels, tap → designation and rules link (ADR-045) — 2026-12-18
-- [ ] ENC cells → GDAL S57 driver → buoys, lights, beacons, wrecks/obstructions, restricted areas → vector PMTiles + simplified symbols
+- [x] ENC cells → GDAL S57 driver → buoys, lights, beacons, rocks, wrecks/obstructions, kelp → vector PMTiles + own symbols (ADR-046) — 2026-12-18
+- [ ] Restricted / caution areas, traffic lanes, cables; seabed type (`SBDARE`) for fishing
 
 ### Phase 5 — Tides and currents
 - [ ] NOAA CO-OPS tide and current predictions for nearby stations, pre-fetched for offline; tide-adjusted depth readout as a stretch goal

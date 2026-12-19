@@ -1,4 +1,4 @@
-"""`fishtopo build --region <name> [--steps merge relief dem contours mpa] [--workers N] [--force]`."""
+"""`fishtopo build --region <name> [--steps merge relief dem contours mpa navaids] [--workers N] [--force]`."""
 
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ from rasterio.windows import Window
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-from . import build, coast, contours, mpa, publish, render, stack, tiles
+from . import build, coast, contours, mpa, navaids, publish, render, stack, tiles
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 RASTER_STEPS = ("merge", "relief", "dem", "contours")
-STEPS = (*RASTER_STEPS, "mpa")  # mpa needs only the region outline (ADR-045)
+LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-046)
+STEPS = (*RASTER_STEPS, *LAYER_STEPS)
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation."
 log = logging.getLogger("fishtopo")
 
@@ -31,6 +32,14 @@ def cmd_build(args):
     t0 = time.time()
     if "mpa" in steps:
         mpa.build(cfg["mpa"], d["raw"], reg.area_lonlat(), d["out"] / "mpa.geojson")
+    if "navaids" in steps:
+        navaids.build(
+            cfg["navaids"],
+            d["raw"],
+            d["work"],
+            reg.area_lonlat(),
+            d["out"] / "navaids.pmtiles",
+        )
     if not set(steps) & set(RASTER_STEPS):
         update_manifest(cfg, d["out"])
         log.info("done in %.1f s → %s", time.time() - t0, d["out"])
@@ -263,17 +272,23 @@ def cmd_build(args):
     log.info("done in %.1f s → %s", time.time() - t0, d["out"])
 
 
+EXTRA_LAYERS = {
+    "mpa": "mpa.geojson",
+    "navaids": "navaids.pmtiles",
+}  # manifest key → file
+
+
 def extra_layers(out) -> dict[str, str]:
-    """Layers built by their own steps (not every build writes them): manifest key → file."""
-    return {"mpa": "mpa.geojson"} if (out / "mpa.geojson").exists() else {}
+    """Layers built by their own steps (not every build writes them) that exist: manifest key → file."""
+    return {k: f for k, f in EXTRA_LAYERS.items() if (out / f).exists()}
 
 
 def attribution(cfg: dict, out) -> str:
-    """The manifest's attribution line: each extra layer's source, then the bathymetry's."""
-    parts = [BATHY_ATTRIBUTION]
-    if "mpa" in extra_layers(out):
-        parts.insert(0, cfg["mpa"]["attribution"])  # keep "Not for navigation." last
-    return " ".join(parts)
+    """The manifest's attribution line: each extra layer's source, then the bathymetry's (which ends
+    with "Not for navigation.")."""
+    return " ".join(
+        [*(cfg[k]["attribution"] for k in extra_layers(out)), BATHY_ATTRIBUTION]
+    )
 
 
 def update_manifest(cfg: dict, out) -> None:

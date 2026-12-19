@@ -270,6 +270,14 @@ mpa:                        # California marine protected areas (ADR-045): `fish
   service_url: https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0
   attribution: "MPAs: California Department of Fish and Wildlife (CC BY 4.0)."
 
+navaids:                    # NOAA ENC hazards and aids to navigation (ADR-046): `fishtopo build --steps navaids`, every region
+  catalog_url: https://charts.noaa.gov/ENCs/ENCProdCat.xml
+  catalog_max_age_h: 24     # the catalogue is refetched after this; a cell's zip when its edition or update changes
+  min_band: 3               # cells of usage band ≥ this (3 coastal 1:180k, 4 approach 1:45–90k, 5 harbour 1:12–22k); the finest wins
+  min_zoom: 8               # vector tile zooms (the app overzooms past max_zoom and picks what shows when)
+  max_zoom: 14
+  attribution: "Hazards and aids: NOAA ENC data (charts.noaa.gov), not an official ENC."
+
 derive:
   hillshade:                # single light from the NE (ADR-017, ADR-023); multidirectional: true for the old look
     multidirectional: false

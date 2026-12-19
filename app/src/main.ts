@@ -14,6 +14,7 @@ import { PMTiles, Protocol } from "pmtiles";
 import rampText from "../../styles/ramps/depth-ft.txt?raw";
 import { decodeTerrarium, formatDepth, parseRamp } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
+import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import "./style.css";
 
@@ -93,10 +94,17 @@ async function main() {
 
   map.on("load", () => {
     addLayers(map, manifest, url);
-    wirePanel(map, "mpa" in manifest.layers);
+    wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
     renderLegend(bands);
   });
   map.on("click", (ev: { lngLat: LngLat }) => void showDepth(map, dem, manifest, ev.lngLat));
+  // Nav-aid icons are drawn when first needed (buoys and beacons in each colour they come in). The
+  // resolver, unlike the styleimagemissing event, lets MapLibre wait for the image before laying out.
+  map.setMissingStyleImageResolver((id) => {
+    const ratio = Math.max(2, Math.ceil(window.devicePixelRatio));
+    const img = iconImage(id, ratio);
+    if (img && !map.hasImage(id)) map.addImage(id, img, { pixelRatio: ratio });
+  });
 }
 
 function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
@@ -127,6 +135,14 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   const mpaColor = colorExpression() as unknown as string;
   const isArea = ["==", ["geometry-type"], "Polygon"]; // also matches MultiPolygon
   const isClosure = ["==", ["get", "type"], "Special Closure"];
+  // Hazards and aids from NOAA ENCs (ADR-046).
+  const hasNav = "navaids" in m.layers;
+  if (hasNav) map.addSource("navaids", { type: "vector", url: `pmtiles://${url("navaids")}` });
+  const kind = ["get", "kind"];
+  const isPoint = ["==", ["geometry-type"], "Point"];
+  const isAid = ["in", kind, ["literal", ["buoy", "beacon"]]];
+  const isHazard = ["in", kind, ["literal", ["rock", "obstruction", "wreck"]]];
+  const nav = { source: "navaids", "source-layer": "navaids" };
   // Outside the region there are no tiles: cover it with the base map's water. The hole must wind
   // opposite to the outer ring (clockwise), or MapLibre reads it as a second polygon.
   const [w, s, e, n] = m.bbox;
@@ -217,12 +233,12 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
             id: "mpa-label",
             type: "symbol",
             source: "mpa",
-            minzoom: 9,
+            minzoom: 11, // z9 put the big MPAs' names up too early (Krishna, 2026-12-18)
             // closures are small (rocks, haul-outs) with long names: labelled only from z13
             filter: ["all", ["==", ["geometry-type"], "Point"], ["any", ["!", isClosure], [">=", ["zoom"], 13]]],
             layout: {
               "text-field": ["get", "label"],
-              "text-size": ["interpolate", ["linear"], ["zoom"], 9, 11, 14, 13],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 14, 13],
               "text-font": ["Noto Sans Bold"],
               "text-max-width": 8,
             },
@@ -230,8 +246,100 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
           },
         ]
       : []) as unknown as LayerSpecification[]),
+    // Over our land: rocks that cover and uncover lie on the drying strip, lights on headlands.
+    ...((hasNav
+      ? [
+          {
+            id: "navaids-area-fill",
+            type: "fill",
+            ...nav,
+            minzoom: 11,
+            filter: ["all", ["!", isPoint], ["==", kind, "kelp"]],
+            paint: { "fill-color": COLORS.kelp, "fill-opacity": 0.15 },
+          },
+          {
+            id: "navaids-area-line",
+            type: "line",
+            ...nav,
+            minzoom: 12,
+            filter: ["!", isPoint],
+            paint: {
+              "line-color": ["match", kind, "kelp", COLORS.kelp, COLORS.ink],
+              "line-width": 1.2,
+              "line-dasharray": [1, 2],
+            },
+          },
+          {
+            id: "navaids-light-ring", // a lit buoy or beacon: magenta ring, as the chart's light flare
+            type: "circle",
+            ...nav,
+            minzoom: 10,
+            filter: ["all", isPoint, isAid, ["has", "light"]],
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 15, 11],
+              "circle-opacity": 0,
+              "circle-stroke-color": COLORS.light,
+              "circle-stroke-width": 1.5,
+            },
+          },
+          {
+            id: "navaids-icon",
+            type: "symbol",
+            ...nav,
+            minzoom: 8,
+            // lighthouses from z8, buoys and beacons from z10, kelp from z11, rocks / obstructions / wrecks from z12
+            filter: [
+              "all",
+              isPoint,
+              [
+                "any",
+                ["==", kind, "light"],
+                ["all", isAid, [">=", ["zoom"], 10]],
+                ["all", ["==", kind, "kelp"], [">=", ["zoom"], 11]],
+                ["all", isHazard, [">=", ["zoom"], 12]],
+              ],
+            ],
+            layout: {
+              "icon-image": ICON_ID_EXPRESSION,
+              "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 0.9],
+              "icon-allow-overlap": true, // never hide a hazard to make room
+              "icon-ignore-placement": true,
+            },
+          },
+          {
+            id: "navaids-label",
+            type: "symbol",
+            ...nav,
+            minzoom: 13,
+            filter: ["all", isPoint, ["any", ["has", "light"], ["all", isHazard, ["has", "elev_m"], [">=", ["zoom"], 14]]]],
+            layout: {
+              // light characteristics, or a hazard's depth in ft ("(2)" = dries 2 ft, as on charts)
+              "text-field": [
+                "case",
+                ["has", "light"],
+                ["get", "light"],
+                [">=", ["get", "elev_m"], 0],
+                ["concat", "(", ["to-string", ["round", ["*", ["get", "elev_m"], 3.28084]]], ")"],
+                ["to-string", ["round", ["*", ["get", "elev_m"], -3.28084]]],
+              ],
+              "text-size": 10,
+              "text-font": ["Noto Sans Regular"],
+              "text-offset": [0, 1.1],
+              "text-anchor": "top",
+              "text-optional": true,
+            },
+            paint: {
+              "text-color": ["case", ["has", "light"], COLORS.light, COLORS.ink],
+              "text-halo-color": "rgba(255,255,255,0.9)",
+              "text-halo-width": 1.3,
+            },
+          },
+        ]
+      : []) as unknown as LayerSpecification[]),
   ];
-  for (const l of add) map.addLayer(l, before);
+  // Nav aids go above the base map's piers, breakwaters and roads (lights stand on them), below its labels.
+  const firstLabel = layers.find((l) => l.type === "symbol")?.id;
+  for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
 }
 
 function setVis(map: MlMap, ids: string[], on: boolean) {
@@ -239,12 +347,15 @@ function setVis(map: MlMap, ids: string[], on: boolean) {
 }
 
 const MPA_LAYERS = ["mpa-fill", "mpa-line", "mpa-line-closure", "mpa-label"];
+const NAV_LAYERS = ["navaids-area-fill", "navaids-area-line", "navaids-light-ring", "navaids-icon", "navaids-label"];
 
-function wirePanel(map: MlMap, hasMpa: boolean) {
+function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
   const relief = document.getElementById("t-relief") as HTMLInputElement;
   const contours = document.getElementById("t-contours") as HTMLInputElement;
   const mpa = document.getElementById("t-mpa") as HTMLInputElement;
+  const navaids = document.getElementById("t-navaids") as HTMLInputElement;
   document.getElementById("mpa-row")!.hidden = !hasMpa;
+  document.getElementById("navaids-row")!.hidden = !hasNav;
   document.getElementById("mpa-key")!.innerHTML = MPA_LEGEND.map(
     (k) => `<span><i style="border-color:${k.color};background:${k.color}26"></i>${k.text}</span>`,
   ).join("");
@@ -253,9 +364,10 @@ function wirePanel(map: MlMap, hasMpa: boolean) {
     setVis(map, ids, relief.checked);
     setVis(map, ["contours-line", "contours-label"], contours.checked);
     setVis(map, MPA_LAYERS, mpa.checked);
+    setVis(map, NAV_LAYERS, navaids.checked);
     document.getElementById("mpa-key")!.hidden = !(hasMpa && mpa.checked);
   };
-  for (const el of [relief, contours, mpa]) el.addEventListener("change", apply);
+  for (const el of [relief, contours, mpa, navaids]) el.addEventListener("change", apply);
   apply();
 }
 
@@ -294,8 +406,32 @@ async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
   }
   const line = document.createElement("div");
   line.textContent = `${text} · ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
-  out.replaceChildren(line, ...mpaLines(map, ll));
+  out.replaceChildren(line, ...navaidLines(map, ll), ...mpaLines(map, ll));
   out.hidden = false;
+}
+
+/** One line per hazard or aid near the tap (icons are small: within 14 px), at most four. */
+function navaidLines(map: MlMap, ll: LngLat): HTMLElement[] {
+  const layers = ["navaids-icon", "navaids-area-fill", "navaids-area-line"].filter(
+    (id) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none",
+  );
+  if (!layers.length) return [];
+  const p = map.project(ll);
+  const r = 14;
+  const hits = map.queryRenderedFeatures(
+    [
+      [p.x - r, p.y - r],
+      [p.x + r, p.y + r],
+    ],
+    { layers },
+  );
+  const texts = [...new Set(hits.map((f) => describeNavaid(f.properties as NavaidProps)))].slice(0, 4);
+  return texts.map((t) => {
+    const div = document.createElement("div");
+    div.className = "nav";
+    div.textContent = t;
+    return div;
+  });
 }
 
 /** One line per protected area under the tap: name, what it means, a link to CDFW's rules. */

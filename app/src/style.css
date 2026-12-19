@@ -15,7 +15,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   background: rgba(20,40,70,0.9); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 14px;
   white-space: nowrap; max-width: calc(100vw - 24px); box-sizing: border-box;
 }
-#readout .mpa { white-space: normal; margin-top: 3px; font-size: 13px; }
+#readout .mpa, #readout .nav { white-space: normal; margin-top: 3px; font-size: 13px; }
 #readout .mpa a { color: #9cf; }
 #mpa-key { display: flex; gap: 8px; font-size: 11px; color: #333; margin-left: 20px; }
 #mpa-key i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; margin-right: 3px; vertical-align: -1px; }

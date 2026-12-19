@@ -80,6 +80,16 @@ API: `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/<id>/datu
 ## Land mask ✅ (ADR-011)
 OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpreter`, POST `data=[out:json];way["natural"="coastline"](S,W,N,E);out geom;`), ODbL. For the padded Phase 1 box: 13 ways, 851 nodes; the query took ~1 min on 2026-12-10. Cached in `data/raw/osm/coastline_<region>.json`.
 
+## Hazards and aids to navigation
+### NOAA ENC (S-57) ✅ (checked 2026-12-18; ADR-046)
+- **Catalogue:** `https://charts.noaa.gov/ENCs/ENCProdCat.xml` (~10 MB XML, regenerated daily): per cell `name`, `cscale`, `status` (Active / Cancelled), `edtn`, `updn`, `zipfile_location` (`https://www.charts.noaa.gov/ENCs/<cell>.zip`), coverage panels (`cov/panel`, type E, lon/lat vertices). 7,114 active cells on 2026-12-18 (NOAA's re-scheming into gridded cells, names like `US4CA1AJ`, `US5OAKAF`; the third character is the usage band: 1 overview … 5 harbour, 6 berthing).
+- **Zip layout:** `ENC_ROOT/<cell>/<cell>.000` plus update files `.001`, `.002` … (GDAL applies them with `OGR_S57_OPTIONS=UPDATES=APPLY`, also through `/vsizip/`), `CATALOG.031`, `README.TXT`, `USERAGREEMENT.TXT`.
+- **Licence / terms (user agreement):** download, use and redistribute without restriction or payment; redistributed or derived data are not official NOAA ENCs and don't meet carriage rules; the maker of a product incorporating them assumes liability and should refer users to NOAA's site and agreement (`https://charts.noaa.gov/ENCs/ENC_Agreement.shtml`). "NOAA ENC" is a registered trademark. NOAA warns much charted depth comes from surveys before 1940.
+- **Updates:** weekly for Notices to Mariners ("best efforts").
+- **Datum:** horizontal WGS 84; soundings and `VALSOU` in metres below chart datum (MLLW), positive down; drying heights negative.
+- **`duxbury-pigeonpt`** (bands 3–5, 27 cells, 5 MB; bands 1–2 not needed): band 5 covers Half Moon Bay (`US5OAKAF`, `AG`, `BF`, `BG`), the Golden Gate approaches (`US5OAKED` … `FG`) and SE Farallon (`US5CA11M`); band 4 (`US4CA1AH` … `US4CA2CJ`) most of the coast; band 3 (`US3CA1GE` 94 % of the region, `FE`, `FF`, `GF`) the rest. In all cells: 1,226 rocks, 351 obstructions, 104 wrecks, 155 kelp areas, 328 lights, 171 buoys, 248 beacons, 1,478 seabed-type points, 13,812 soundings; after keeping one band per spot and cutting to the region: 399 rocks, 48 obstructions, 18 wrecks, 27 kelp, 29 buoys, 7 beacons, 11 lights without a buoy or beacon.
+- **Quirks:** lighthouse names sit on the landmark (`LNDMRK`) under the light, not on `LIGHTS`. Rocks often have no `VALSOU` (`QUASOU` 2, depth unknown). Many inshore objects' `SORIND` is a paper chart ("graph, Chart 18682"), `SORDAT` 2002–2013. List attributes (`COLOUR`, `QUASOU`) come back from GDAL as lists of strings.
+
 ## Protected areas
 ### CDFW California Marine Protected Areas [ds582] ✅ (checked 2026-12-18; ADR-045)
 - **Service:** `https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0` (ArcGIS feature layer, no key; `query?where=1=1&outFields=*&outSR=4326&f=geojson`; maxRecordCount 2000). File geodatabase: `https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/500_599/ds582.zip`. Metadata: `https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/metadata/DS0582.html`.
@@ -102,5 +112,4 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 - **MBARI Monterey Bay / Monterey Canyon multibeam**: high-resolution, licence and datum to check. 🔎
 - **Open-coast tide-station datums** for the per-pixel MLLW offset (ADR-004 update): North Spit 9418767, Arena Cove 9416841, Point Reyes 9415020, Monterey 9413450 and others along the target coast, from the CO-OPS datums API (above). 🔎
 - **OSM land polygons** (osmdata.openstreetmap.de, split, WGS84), ODbL: land mask at scale (ADR-011 update). 🔎
-- **NOAA ENC (S-57)** — nav aids (Phase 4). Public domain. 🔎
 - **NOAA CO-OPS** tide/current predictions (Phase 5). Public domain. 🔎
