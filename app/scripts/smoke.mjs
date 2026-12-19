@@ -68,11 +68,36 @@ await idle();
 const pt = await page.evaluate((t) => window.__fishtopoMap.project(t.split(",").map(Number)), o.tap);
 await page.mouse.click(pt.x, pt.y);
 await page.waitForFunction(() => !document.getElementById("readout").hidden, null, { timeout: 10_000 });
-const readout = await page.textContent("#readout");
+const readout = await page.textContent("#readout-body");
 console.log("readout:", readout);
-if (!/ft \(MLLW\)/.test(readout)) errors.push(`unexpected readout: ${readout}`);
+if (!/\d ft · /.test(readout)) errors.push(`unexpected readout: ${readout}`);
+// The mark sits on the tapped point (compared in lon/lat's screen position: the map may have slid up).
+const off = await page.evaluate((p) => {
+  const r = document.querySelector(".tap-mark").getBoundingClientRect();
+  const q = window.__fishtopoMap.project(p.split(",").map(Number));
+  return Math.hypot(r.x + r.width / 2 - q.x, r.y + r.height / 2 - q.y);
+}, o.tap);
+if (off > 1.5) errors.push(`tap mark is ${off.toFixed(1)} px off the tapped point`);
 
 if (o.screenshot) await page.screenshot({ path: o.screenshot });
+
+await page.click("#readout-close");
+if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("× didn't clear the readout and mark");
+
+// A tap where the readout appears: the map slides so the mark isn't hidden under it.
+await page.mouse.click(+o.width / 2, +o.height - 80);
+await page.waitForFunction(() => !document.getElementById("readout").hidden, null, { timeout: 10_000 });
+await page
+  .waitForFunction(
+    () =>
+      document.querySelector(".tap-mark").getBoundingClientRect().bottom <=
+      document.getElementById("readout").getBoundingClientRect().top,
+    null,
+    { timeout: 5_000 },
+  )
+  .catch(() => errors.push("tap mark stays hidden under the readout"));
+await page.keyboard.press("Escape");
+if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("Escape didn't clear the readout and mark");
 await browser.close();
 if (errors.length) {
   console.error("FAIL\n" + errors.join("\n"));

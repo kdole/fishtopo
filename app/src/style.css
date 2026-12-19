@@ -9,8 +9,21 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
-  background: rgba(20,40,70,0.9); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 14px;
-  white-space: nowrap; max-width: calc(100vw - 24px); box-sizing: border-box;
+  background: rgba(20,40,70,0.9); color: #fff; padding: 6px 4px 6px 12px; border-radius: 14px; font-size: 14px;
+  white-space: nowrap; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+  display: flex; align-items: flex-start;
+}
+#readout[hidden] { display: none; }
+#readout-body { min-width: 0; }
+/* 40 px touch target; the negative margins keep the readout one line high */
+#readout-close {
+  flex: none; width: 40px; height: 40px; margin: -11px 0; padding: 0; border: 0; background: none;
+  color: #fff; font: 22px/40px system-ui, sans-serif; cursor: pointer;
+}
+/* Tapped spot: red crosshair and centre dot on a white edge so it shows on every depth colour */
+.tap-mark {
+  width: 35px; height: 35px; pointer-events: none;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 35 35' fill='none' stroke-linecap='round'%3E%3Cpath d='M17.5 2v10M17.5 23v10M2 17.5h10M23 17.5h10' stroke='%23fff' stroke-width='5'/%3E%3Ccircle cx='17.5' cy='17.5' r='10' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M17.5 2v10M17.5 23v10M2 17.5h10M23 17.5h10' stroke='%23d0121b' stroke-width='2'/%3E%3Ccircle cx='17.5' cy='17.5' r='10' stroke='%23d0121b' stroke-width='2'/%3E%3Ccircle cx='17.5' cy='17.5' r='2.5' fill='%23fff'/%3E%3Ccircle cx='17.5' cy='17.5' r='1.5' fill='%23d0121b'/%3E%3C/svg%3E");
 }
 #readout .mpa, #readout .nav { white-space: normal; margin-top: 3px; font-size: 13px; }
 #readout .mpa a { color: #9cf; }

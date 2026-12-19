@@ -4,6 +4,7 @@ import {
   type LayerSpecification,
   type LngLat,
   Map as MlMap,
+  Marker,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
@@ -95,7 +96,7 @@ async function main() {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
   });
-  map.on("click", (ev: { lngLat: LngLat }) => void showDepth(map, dem, manifest, ev.lngLat));
+  wireReadout(map, dem, manifest);
   // Nav-aid icons are drawn when first needed (buoys and beacons in each colour they come in). The
   // resolver, unlike the styleimagemissing event, lets MapLibre wait for the image before laying out.
   map.setMissingStyleImageResolver((id) => {
@@ -340,11 +341,11 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
 }
 
-/** The app's own "Not for navigation" notice leads the info (ⓘ) popup; the manifest's copy at the end
+/** The app's own "Not for navigation" notice and the depth datum lead the info (ⓘ) popup; the manifest's copy at the end
  * of its attribution is dropped so it isn't said twice. */
 function attributionHtml(sources: string): string[] {
   const rest = sources.replace(/\s*Not for navigation\.?\s*$/i, "").trim();
-  return ['<strong class="nfn">Not for navigation.</strong>', ...(rest ? [rest] : [])];
+  return ['<strong class="nfn">Not for navigation.</strong>', "Depths below mean lower low water (MLLW)", ...(rest ? [rest] : [])];
 }
 
 /** How long the attribution stays expanded at start if the user doesn't move the map. */
@@ -395,9 +396,46 @@ function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
   apply();
 }
 
-/** Tap → depth from the DEM tiles (one zoom: manifest `dem.zoom`). */
-async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
+/** Tap → a crosshair on the exact spot and the readout for it; × or Escape clears both. */
+function wireReadout(map: MlMap, dem: PMTiles, m: Manifest) {
   const out = document.getElementById("readout")!;
+  const body = document.getElementById("readout-body")!;
+  const el = document.createElement("div");
+  el.className = "tap-mark";
+  const mark = new Marker({ element: el }); // centred on the point
+  let tap = 0; // the latest tap; an answer for an older or dismissed one is dropped
+  const dismiss = () => {
+    tap++;
+    mark.remove();
+    out.hidden = true;
+  };
+  map.on("click", async (ev: { lngLat: LngLat }) => {
+    const id = ++tap;
+    const ll = ev.lngLat;
+    mark.setLngLat(ll).addTo(map);
+    out.hidden = true; // never the last spot's depth beside the new mark
+    const depth = await depthText(map, dem, m, ll).catch((e: unknown) => {
+      console.error(e);
+      return "Couldn't load the depth";
+    });
+    if (id !== tap) return;
+    const line = document.createElement("div");
+    line.textContent = `${depth} · ${formatLatLon(ll.lat, ll.lng)}`;
+    body.replaceChildren(line, ...navaidLines(map, ll), ...mpaLines(map, ll));
+    out.hidden = false;
+    // A tap low on the map can land under the readout: slide the map up until the mark clears it.
+    const a = el.getBoundingClientRect();
+    const b = out.getBoundingClientRect();
+    if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
+      map.panBy([0, a.bottom - b.top + 8]);
+    }
+  });
+  document.getElementById("readout-close")!.addEventListener("click", dismiss);
+  document.addEventListener("keydown", (ev) => ev.key === "Escape" && dismiss());
+}
+
+/** Depth at a point from the DEM tiles (one zoom: manifest `dem.zoom`), or why there is none. */
+async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Promise<string> {
   const z = m.dem.zoom;
   const n = 2 ** z;
   const x = ((ll.lng + 180) / 360) * n;
@@ -407,23 +445,16 @@ async function showDepth(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat) {
   const ty = Math.floor(y);
   const resp = await dem.getZxy(z, tx, ty);
   const onLand = map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
-  let text = "No depth data here";
-  if (resp && !onLand) {
-    const bmp = await createImageBitmap(new Blob([resp.data]));
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
-    const ctx = c.getContext("2d")!;
-    ctx.drawImage(bmp, 0, 0);
-    const px = Math.min(bmp.width - 1, Math.floor((x - tx) * bmp.width));
-    const py = Math.min(bmp.height - 1, Math.floor((y - ty) * bmp.height));
-    const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
-    text = formatDepth(decodeTerrarium(r!, g!, b!)) + " (MLLW)";
-  } else if (onLand) {
-    text = "Land";
-  }
-  const line = document.createElement("div");
-  line.textContent = `${text} · ${formatLatLon(ll.lat, ll.lng)}`;
-  out.replaceChildren(line, ...navaidLines(map, ll), ...mpaLines(map, ll));
-  out.hidden = false;
+  if (onLand) return "Land";
+  if (!resp) return "No depth data here";
+  const bmp = await createImageBitmap(new Blob([resp.data]));
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(bmp, 0, 0);
+  const px = Math.min(bmp.width - 1, Math.floor((x - tx) * bmp.width));
+  const py = Math.min(bmp.height - 1, Math.floor((y - ty) * bmp.height));
+  const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+  return formatDepth(decodeTerrarium(r!, g!, b!));
 }
 
 /** One line per hazard or aid near the tap (icons are small: within 14 px), at most four. */
