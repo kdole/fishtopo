@@ -83,6 +83,7 @@ async function main() {
     attributionControl: { compact: true, customAttribution: manifest.attribution },
   });
   (window as unknown as { __fishtopoMap: MlMap }).__fishtopoMap = map; // for scripts/smoke.mjs
+  autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
@@ -340,6 +341,30 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   // Nav aids go above the base map's piers, breakwaters and roads (lights stand on them), below its labels.
   const firstLabel = layers.find((l) => l.type === "symbol")?.id;
   for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
+}
+
+/** How long the attribution stays expanded at start if the user doesn't move the map. */
+const ATTRIBUTION_SHOW_MS = 3000;
+
+/** MapLibre opens the compact attribution at start and folds it only on a drag. Fold it once, on the
+ * user's first pan or zoom of any kind or after `ms`; if they open it themselves first, leave it open. */
+function autoHideAttribution(map: MlMap, ms: number) {
+  const el = map.getContainer().querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
+  if (!el) return;
+  const stop = () => {
+    clearTimeout(timer);
+    map.off("movestart", onMove);
+  };
+  const hide = () => {
+    stop();
+    el.classList.remove("maplibregl-compact-show");
+  };
+  // Any move after load: the initial fit happens before it, and MapLibre 6's wheel zoom fires
+  // movestart without an originalEvent, so that can't tell user moves apart.
+  const onMove = () => hide();
+  const timer = setTimeout(hide, ms);
+  map.once("load", () => map.on("movestart", onMove));
+  el.querySelector("summary")?.addEventListener("click", stop, { once: true });
 }
 
 function setVis(map: MlMap, ids: string[], on: boolean) {
