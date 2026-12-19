@@ -14,12 +14,14 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   display: flex; align-items: flex-start;
 }
 #readout[hidden] { display: none; }
-#readout-body { min-width: 0; }
-/* 40 px touch target; the negative margins keep the readout one line high */
+#readout-body { min-width: 0; line-height: 18px; }
+/* 40 px touch target; the negative margins make it one 18 px text line high, so the × (drawn, not a
+   font glyph, which sits off centre) is level with the depth */
 #readout-close {
   flex: none; width: 40px; height: 40px; margin: -11px 0; padding: 0; border: 0; background: none;
-  color: #fff; font: 22px/40px system-ui, sans-serif; cursor: pointer;
+  display: grid; place-items: center; cursor: pointer;
 }
+#readout-close path { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
 /* Tapped spot: red crosshair and centre dot on a white edge so it shows on every depth colour */
 .tap-mark {
   width: 35px; height: 35px; pointer-events: none;

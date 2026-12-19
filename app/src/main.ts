@@ -341,11 +341,11 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
 }
 
-/** The app's own "Not for navigation" notice and the depth datum lead the info (ⓘ) popup; the manifest's copy at the end
+/** The app's own "Not for navigation" notice leads the info (ⓘ) popup; the manifest's copy at the end
  * of its attribution is dropped so it isn't said twice. */
 function attributionHtml(sources: string): string[] {
   const rest = sources.replace(/\s*Not for navigation\.?\s*$/i, "").trim();
-  return ['<strong class="nfn">Not for navigation.</strong>', "Depths below mean lower low water (MLLW)", ...(rest ? [rest] : [])];
+  return ['<strong class="nfn">Not for navigation.</strong>', ...(rest ? [rest] : [])];
 }
 
 /** How long the attribution stays expanded at start if the user doesn't move the map. */
