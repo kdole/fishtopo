@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 (coordinates in DDM, ADR-047; MPA and ENC layers live)_
+_Last updated: 2026-12-19 (plan extended with Krishna's feature list; main open questions)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,6 +15,9 @@ _Last updated: 2026-12-19 (coordinates in DDM, ADR-047; MPA and ENC layers live)
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-19 — **Measure tool, marks, sun times, windy.com link** (ADR-049), app only. Readout has Save / Edit mark, Measure and Sun, weather buttons; the same tools sit under the location button. Marks in `localStorage`, GPX export and import. Sun times within 1 min of the US Naval Observatory for three dates. New `npm run smoke:tools` passes at 390 × 844 in Chromium and WebKit; `npm run smoke` passes. Windy link: wind map, waves / swell in the bar; Windy has no wave data at some spots, mostly within ~1.5 nm of shore. Pushed 2026-12-19. To check on a real phone: emoji icons, GPX share sheet.
+- 2026-12-19 — Krishna's answers: web + iOS + Android, developer fee OK; extent Cape Mendocino → Point Sur, 100+ nm, SF Bay to Carquinez Strait, no big bathymetry build now; overnight builds on the new laptop (24 GB / 1 TB, expected within days); the app is for others too; BASK very low priority.
+- 2026-12-19 — Krishna: "nice MVP". Feature list captured in PLAN: marks, tracks and measuring (Phase 6), conditions (Phase 5), land map and launch spots (new Phase 7), 100+ nm extent (2d, ADR-020 update), suggested order. First look at sources and licences in data-sources (§Base map, §Launch spots, BlueTopo coverage). Docs only.
 - 2026-12-19 — Tap readout: crosshair marks the tapped spot, × (or Escape) clears it; "(MLLW)" dropped from the readout, not named elsewhere in the app (standard US chart datum, Krishna). Scale bar switches from nautical miles to yards when zoomed in below 0.25 nm. The first view fills the screen with the region instead of fitting the whole bbox (phones started too far out for any relief to load).
 - 2026-12-19 — Tap readout coordinates in degrees and decimal minutes (ADR-047; format options maybe later). Statute-mile scale bar removed: nautical miles only. Attribution folds on the first pan / zoom or after 3 s. "Not for navigation" moved from the panel title to the front of the info (ⓘ) popup. Relief and contour toggles and the depth legend removed from the panel (always on; contour labels give depths).
 - 2026-12-18 — **ENC hazards and aids** (ADR-046, accepted: "buoys and navigation aids look good"): `fishtopo build --steps navaids` picks the region's cells from NOAA's catalogue (27 cells, bands 3–5), keeps the finest band per spot, decodes S-57 into plain text and writes `navaids.pmtiles` (119 kB: 399 rocks, 48 obstructions, 18 wrecks, 27 kelp, 29 buoys, 7 beacons, 11 lighthouses / lights) in ~10 s. App: own chart-like icons, light rings, depth and light labels, panel toggle, tap → description, depth, name, light, source year. Inventory and overlay plots (Pedro Point, Pillar Point) in data-sources. Tests: pipeline 93, app 14; smoke passes (Chromium, WebKit). Published and pushed 2026-12-18. MPA labels moved from z9 to z11 (Krishna: too early for the big MPAs).
@@ -82,6 +85,8 @@ _Last updated: 2026-12-19 (coordinates in DDM, ADR-047; MPA and ENC layers live)
 - 2026-12-17 — Krishna: Pescadero false cliffs (37.2594, −122.4173), "Does the lidar really give us much useful info?". **ADR-041** (accepted: "yes"; after the rebuild "App looks better"): the 2016 El Niño lidar has no seabed; below +2 m it is the sea surface at the flight (flat, 150–250 m wide, up to ~400 m off Pedro Point), and its edge was the cliff. It is now low-confidence below +2 m, inpainted from the BlueTopo around it (land capped at +2 m) and filled; levelling leaves it out. The USACE NCMP lidar is real surf-zone bathymetry and stays. First build flattened rocks and cliff feet next to the sheet (the 2 px fill buffer); fixed (`low_confidence_extent`, test). Rebuilt all three regions (merge of duxbury-pigeonpt 21 min; the builds paused while the Mac slept on battery with the lid closed: `caffeinate -i` doesn't prevent that). `pacifica-hmb` against the pre-fix copy: CSMP / BAG unchanged; 979 px changed > 5 m, nearly all where the sheet lay over CSMP depths off Pedro Point (−3.7 → −11 m, now following CSMP). Figures: `pipeline/data/scratch/pescadero/before_after_tiles.png`, `blk_profiles.png`. Tests 75. Default region is now `duxbury-pigeonpt`.
 
 ## Next
+**2026-12-19:** PLAN §Suggested order, step 1 built; next is the land map comparison (step 3), then step 2 (Capacitor, GPS, tracks). No full bathymetry build for now (Krishna). The list below is from 2026-12-18 and still open.
+
 **Priority (Krishna, 2026-12-18): other data layers** while a faster laptop for rebuilds is on its way.
 1. Krishna's look at both new layers on the phone (MPA colours and labels at z11, nav-aid icons and tap text).
 2. ENC areas: restricted / caution areas (`RESARE`, `CTNARE`), traffic lanes (`TSSLPT`), cables / pipelines; seabed type (`SBDARE`: rock / sand / mud) for fishing (ADR-046 "not yet").
@@ -97,14 +102,20 @@ _Last updated: 2026-12-19 (coordinates in DDM, ADR-047; MPA and ENC layers live)
 Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accepted ("app looks better"), default region `duxbury-pigeonpt`, BlueTopo despike not needed.
 
 ## Open questions
+**Main ones (answers of 2026-12-19 are in ADR-015, ADR-020 and ADR-048):**
+1. Land map: shaded topo, aerial photos, or both? Next step: a side-by-side comparison on a phone (PLAN Phase 7).
+2. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015 update)? Both are possible.
+3. Rivers above the bay (Petaluma, Napa): easy enough to include (datum, data)? Check when the bay is built.
+
+**Details:**
 - ADR-046: S-100 (S-101 ENCs) is NOAA's next format; S-57 still published. Revisit when NOAA announces an S-57 end date.
 - ADR-045: refresh MPAs on a schedule (GitHub Actions: `--steps mpa` + publish when CDFW's edit date changes), or rebuild by hand? Add federal Rockfish Conservation Areas / groundfish depth limits (change by regulation; need an "as of" date)?
 - ~~ADR-039: false cliffs off Pescadero Road~~ cause found and fixed 2026-12-17 (ADR-041). Still open: add the USACE NCMP topobathy lidar directly (Digital Coast) so its surf-zone depths show where El Niño hid them; does the drying strip just below +2 m next to the coast (fill against the land cap) look right in the app?
 - ADR-031: add 8 / 16 m levels and coarser effective cell sizes for chart-derived areas when the offshore strip comes in? Not needed in `pacifica-hmb`.
 - ADR-031: Pillar Point Harbor 1930s fill now on 4 m shows faint bilinear facets at z17. Acceptable, or let low-confidence fills near finer data run on the finer level?
-- Expansion extent (2026-12-15): does "all of the SF Bay" include Suisun Bay (to Pittsburg / Antioch), the Napa / Petaluma rivers and the sloughs? (Offshore limit settled 2026-12-16: 20 nm + Farallones.) The trial box was −122.76 … −121.85, 37.43 … 38.17 (Suisun included).
-- Build machine for Phase 2: external disk on the laptop, or a cloud runner (ADR-020)?
-- Offshore limit elsewhere on the coast: ~20 nm (as `duxbury-pigeonpt`), or to a depth where that's closer?
+- ~~Expansion extent: Suisun, rivers~~ SF Bay up to Carquinez Strait, no Suisun, rivers if easy (Krishna, 2026-12-19; ADR-020 update). The trial box was −122.76 … −121.85, 37.43 … 38.17 (Suisun included).
+- ~~Build machine for Phase 2~~ overnight on the new laptop (Krishna, 2026-12-19; ADR-020 update).
+- ~~Offshore limit elsewhere on the coast~~ 100+ nm (Krishna, 2026-12-19; ADR-020 update)
 - ADR-034: is 200 m the right fade? Longer follows surveys deeper into big fills but needs a bigger block margin (reach ≈ 1.8×).
 - Shading strength: survey-line streaks in open sand are now visible. Acceptable, or soften?
 - z17 relief pushes the full-region offline download to ~520 MB: keep it offline, make it online only, or lower its quality (ADR-015)?

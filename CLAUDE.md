@@ -1,8 +1,8 @@
 # FishTopo
 
 Offline-capable boating/kayak map for the California coast from Cape Mendocino to Point Sur, including SF Bay (ADR-020). Killer feature: high-resolution
-shaded-relief bathymetry for fishing. Later: nav aids (NOAA S-57 ENC), tides/currents,
-waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. Single developer (Krishna), personal use.
+shaded-relief bathymetry for fishing. Also nav aids (NOAA S-57 ENC) and MPAs. Later: waypoints/routes/tracks with GPX import/export,
+measure tool, better land map, launch spots, tides/currents. Served at https://fishtopo.com. Single developer (Krishna); used by others too, so web + iOS + Android (ADR-048).
 
 ## Start / end of every session
 - Read `docs/PROGRESS.md` first. Update it before ending (done / in progress / next / open questions).
@@ -33,7 +33,7 @@ waypoints/routes/tracks with GPX import/export. Served at https://fishtopo.com. 
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
-- App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
+- App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke:tools` (measure, marks, GPX, sun; `--browser webkit`) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
 
 ## Gotchas

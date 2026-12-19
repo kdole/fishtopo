@@ -1,12 +1,14 @@
 # FishTopo — Plan
 
 ## Goal
-A fast, phone-friendly map of the California coast from Cape Mendocino to Point Sur, including SF Bay, ~20 nm offshore (ADR-020), that works offline on the water, showing:
+A fast, phone-friendly map of the California coast from Cape Mendocino to Point Sur, including SF Bay, 100+ nm offshore (ADR-020; today: Duxbury Reef → Pigeon Point, ~20 nm out), that works offline on the water, showing:
 - **high-resolution shaded-relief bathymetry** (the core value): drop-offs, ledges, reefs, holes and channel edges, all depths on MLLW (the chart datum), with the most detail in 0–100 ft
 - depth contours every 10 ft
-- later: nav aids from NOAA ENCs, tide and current predictions, waypoints, routes and tracks (GPX in and out)
+- nav aids and hazards from NOAA ENCs, marine protected areas
+- next: marks, tracks, measuring; a land map good enough to recognise landmarks and find launch beaches
+- later: tides and currents, sun times, weather link, launch spots
 
-Static files only (PMTiles), ~$0/month to run. Personal use.
+Static files only (PMTiles), ~$0/month to run (plus app-store fees). Free, for Krishna and others (ADR-048).
 
 ## Non-goals (for now)
 - Navigation-grade charting. The app is a fishing and planning aid, labelled "Not for navigation".
@@ -30,7 +32,7 @@ How it works: ARCHITECTURE.md.
 - [x] Tests: merge/feathering, fragments, datum, Terrarium, bands (pipeline 9); depth helpers (app 3); headless smoke test
 - [x] Size per km² measured (ADR-008, ADR-015)
 - [ ] Look on a phone (Krishna): ramp, hillshade strength, contour density (pre-rendered vs device settled: ADR-026)
-- [ ] Publish: R2 bucket + `data.fishtopo.com`, Cloudflare Pages, upload step (ADR-014). **Current priority (2026-12-17)**, with `duxbury-pigeonpt` (Duxbury Reef → Pigeon Point) as the first published region.
+- [x] Publish: https://fishtopo.com with `duxbury-pigeonpt` (Duxbury Reef → Pigeon Point) as the first region (ADR-042, ADR-043) — 2026-12-17
 - **Done when:** on a phone at max zoom around Pedro Point and Linda Mar, reefs and ledges read clearly, no seams show between sources, 10 ft contours agree with the relief, and the whole build runs from scratch with one command. (Desktop screenshots: yes for all four; the phone check is still to do.)
 
 ### Phase 2 — Full coverage (Cape Mendocino → Point Sur) and quality
@@ -45,7 +47,7 @@ How it works: ARCHITECTURE.md.
 - [ ] Tiles and work-file deletion per block (ADR-016, ADR-020)
 - [x] 1 m where NOAA has 1 m multibeam, 2 m elsewhere (ADR-024): 1 m output grid, every block merged at 2 m, a 1 m merge blended in near cells the 2 m grid can't take; `pacifica-hmb` gets the z18 overlay (ADR-029, ADR-025)
 - [ ] Land mask from the OSM land-polygons download instead of Overpass (ADR-011)
-- [ ] Builds off the laptop's disk: external disk or a cloud runner; work files deleted per block
+- [ ] Overnight builds on the new laptop (ADR-020 update); work files deleted per block
 - [ ] Offline as area packs (ADR-015)
 
 **2b. Grow in stages** — each stage built, looked at on a phone, sizes measured
@@ -56,12 +58,21 @@ How it works: ARCHITECTURE.md.
 **2c. Quality**
 - [ ] USACE NCMP 2014 topobathy lidar and other inshore sources where nothing better exists (data-sources.md §Candidates)
 - [ ] Mark low-confidence areas (pre-1990 / interpolated / chart-derived) in the app
+- [ ] Known processing problems: Pillar Point Harbor facets, drying strip next to the coast, survey-line streaks in sand, unsurveyed strip against the rocks (PROGRESS.md §Open questions)
+- [ ] Seafloor character (rock / sediment, CSMP) as a "where's the reef" layer
 - [ ] Tuning: ramp, hillshade exaggeration, contour smoothing per zoom
 
+**2d. Out to 100+ nm** (Krishna, 2026-12-19; ADR-020 update)
+- [ ] Extent: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait, rivers if easy. Full builds wait for the new laptop. 2b's stages still apply inshore.
+- [ ] Fix the grid's bbox once, for the largest extent wanted: moving it later rebuilds every block
+- [ ] 16 m level for the deep water (ADR-031 open question): BlueTopo is 16 m over most of it (data-sources.md)
+- [ ] Depth colours, contour interval and shading for the slope, canyons and abyssal plain (the ramp ends at 3,000 ft, ADR-035)
+- [ ] App: one large region, or several regions shown together
+
 ### Phase 3 — On the water (offline)
-- [ ] PWA first: cache app + region PMTiles; GPS position and heading
-- [ ] Offline area packs the user picks (ADR-015, ADR-020)
-- [ ] Capacitor wrapper (iOS/Android); PMTiles stored on-device
+- [ ] GPS position and heading on the map
+- [ ] Capacitor apps for iOS and Android beside the web app (ADR-048); PMTiles stored on-device
+- [ ] Offline areas: draw a box and see its size, or keep what was looked at (ADR-015)
 - [ ] Offline base map (ADR-013)
 
 ### Phase 4 — Nav aids and protected areas (NOAA ENC S-57, CDFW MPAs)
@@ -69,11 +80,31 @@ How it works: ARCHITECTURE.md.
 - [x] ENC cells → GDAL S57 driver → buoys, lights, beacons, rocks, wrecks/obstructions, kelp → vector PMTiles + own symbols (ADR-046) — 2026-12-18
 - [ ] Restricted / caution areas, traffic lanes, cables; seabed type (`SBDARE`) for fishing
 
-### Phase 5 — Tides and currents
-- [ ] NOAA CO-OPS tide and current predictions for nearby stations, pre-fetched for offline; tide-adjusted depth readout as a stretch goal
+### Phase 5 — Conditions: tides, currents, sun, weather
+- [ ] Tides: NOAA CO-OPS predictions for nearby stations, pre-fetched for offline; tide-adjusted depth readout as a stretch goal
+- [ ] Currents: CO-OPS current-station predictions; NOAA's SF Bay model (SFBOFS) as a stretch goal
+- [x] First light, sunrise, sunset, last light for a spot and date: computed on the device (ADR-049) — 2026-12-19
+- [x] Weather and swell: link that opens windy.com at the spot (ADR-049) — 2026-12-19. Built-in NOAA forecasts only if the link isn't enough
 
-### Phase 6 — Waypoints, routes, tracks
-- [ ] Waypoints, track recording, simple routes; local storage; GPX import/export
+### Phase 6 — Marks, routes, tracks, measuring
+- [x] Measure tool: distance (nm, yards when short) and true course along tapped points (ADR-049) — 2026-12-19
+- [x] Marks at the tapped spot: name, type, note; stored on the device; GPX export and import (ADR-049) — 2026-12-19
+- [ ] Mark at the GPS position
+- [ ] Track recording: distance, elapsed and moving time, current / average / maximum speed; saved tracks list
+- [ ] Simple routes
+- [ ] GPX for tracks and routes
+
+### Phase 7 — Land: base map and launch spots
+- [ ] Better land base map, to recognise landmarks from the water and find beaches to launch from. Candidates (data-sources.md §Base map): shaded-relief topo (as Gaia, Savvy Navvy) from USGS 3DEP elevation + OSM; aerial photos (USGS / NAIP). Compare both on a phone along the same stretch of coast
+- [ ] Host it and make it part of the offline packs (replaces ADR-013's plan if it isn't Protomaps)
+- [ ] Launch spots: access points, parking, fees, restrictions; tap → details and directions link. Sources in data-sources.md §Launch spots, only where the licence allows (BASK: ask first; very low priority)
+
+## Suggested order (2026-12-19)
+1. ✅ Measure tool, marks, sun times, windy.com link (2026-12-19)
+2. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
+3. Land base map comparison and launch spots (Phase 7): also needs no bathymetry rebuild
+4. Once the faster laptop is here: better inshore data and processing fixes (2a, 2c), then the larger extent (2b, 2d). Choose the final grid first, so the expensive rebuild happens once
+5. Tides and currents; offline packs once layers and extent have settled
 
 ## Risks
 | Risk | Mitigation |
@@ -85,4 +116,6 @@ How it works: ARCHITECTURE.md.
 | Inshore strip (kayak water) has only chart-derived or lidar data | BlueTopo fills it at 4 m; native lidar/multibeam in Phase 2 |
 | Datum error | Per-pixel MLLW offset over long regions and in bays (ADR-004, ADR-020); datum read from each file's metadata; cross-check where sources overlap (CSMP vs modern BlueTopo: median −8 cm); tests against tide-station datums |
 | Tiles too big for phones | WebP, max zoom per source resolution, size budget (ADR-015) |
+| Marks and tracks exist only on the phone; a browser can delete a site's storage | GPX export from the first version; native storage if Capacitor is chosen |
+| Launch-spot data copied without permission, or out of date | Licence confirmed before publishing; show source and date; ask BASK |
 | Users treat it as a chart | "Not for navigation" in the app, tile metadata, README |

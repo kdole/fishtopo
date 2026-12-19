@@ -110,6 +110,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-13:** With the NOAA 2009 multibeam (ADR-018), Pedro Point relief is 1.84 MB (z17 1.30 MB): the sharper data compresses worse. Scaled naively that's ~400 MB of relief alone, but most of the full region is deeper and has no 1 m survey, so re-measure on an offshore block before deciding.
 **Update 2026-12-13 (encoder effort):** Relief WebP now uses `method` 4 instead of 6 (`tiles.relief_webp_method`): 13× faster to encode (z17: 24 s → 1.8 s), tiles 2.4 % bigger, same quality (PSNR 40.98 vs 40.95 dB on Pedro Point z17). Worth flipping back to 6 for a final publish if size gets tight.
 **Update 2026-12-13 (ADR-020):** The target is now Cape Mendocino → Point Sur (~17,000 km², ~3.6× the SF Bay + coast area this budget was set for). One download for all of it won't fit 500 MB. Offline becomes area packs the user picks (e.g. SF Bay, Pacifica–Half Moon Bay, Monterey Bay), each within the 500 MB budget; the online map covers everything. Pack boundaries follow processing blocks. Phase 3 designs the pack picker.
+**Update 2026-12-19:** Krishna suggests user-made areas instead of fixed packs: draw a box and see the storage it needs, or automatically keep the areas already looked at. Phase 3 chooses (both can coexist).
 
 ## ADR-016 — Render raster tiles per zoom in Python, write PMTiles directly
 **2026-12-10 · Accepted**
@@ -169,6 +170,13 @@ Append new entries; don't rewrite old ones — supersede them.
 - South edge 37.445° → 37.15° N (Pigeon Point is 37.18); bbox S 37.14, E −122.28 (the coast there runs to −122.36). Same polygon recipe, 94 vertices, 4,101 km² of sea. The grid's west edge moved 71 m west (482307.5 → 482236.5), so every block and the NOAA BAG crops were rebuilt; the region was renamed in the same step, which cost nothing more (`duxbury-hmb`'s work and out dirs are left over to compare against, then deleted).
 - Sources: CSMP Offshore of San Gregorio and Offshore of Pigeon Point added; San Gregorio needs its georeferencing corrected (ADR-036). Offshore and inshore of ~10 m: BlueTopo, 1930s surveys only south of Half Moon Bay (data-sources.md).
 - No new tide station: Pillar Point carries on south through the water-distance interpolation (ADR-030).
+
+**Update 2026-12-19 — offshore limit 100+ nm (accepted)** (Krishna: "at least monterey - bodega and out 100+ NM plus sf bay, preferably a lot larger"). Replaces "~20 nm offshore" as the goal.
+- Monterey → Bodega out to 100 nm is ~39,000 km², ~10× today's region. BlueTopo covers practically all of it, ~79 % at 16 m and the rest at 4 m (data-sources.md), so the deep part is cheap if it merges and tiles at 16 m and expensive at today's coarsest 4 m: a 16 m level (ADR-031) comes first.
+- Pick the grid's bbox once for the largest extent wanted: moving its south, north or west edge rebuilds every block.
+- Extent (Krishna, 2026-12-19): Cape Mendocino → Point Sur, 100+ nm out, SF Bay up to Carquinez Strait; the Petaluma and Napa rivers only if they're easy; no Suisun Bay for now.
+- Builds run overnight on Krishna's new laptop (24 GB RAM, 1 TB disk) instead of an external disk or a cloud runner. No full bathymetry build until then.
+- Open: one region or several in the app.
 
 ## ADR-021 — Feather outside the better layer, by the extended difference
 **2026-12-13 · Accepted; correction field superseded by ADR-022** (Krishna: rock ridges near shore in the cove north of Pedro Point show in CSUMB's images but are blank on the map). Supersedes ADR-010's feathering (the merge ramped each layer in from its own edge).
@@ -427,3 +435,19 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Context:** The tap readout showed decimal degrees (37.49381, -122.48480). Charts, marine GPS units and VHF position reports use degrees and decimal minutes.
 **Decision:** Every coordinate the app shows is DDM: `37° 29.628′ N, 122° 29.088′ W`, minutes to 3 decimals (~2 m), hemisphere letters instead of signs, minutes zero-padded. One formatter (`app/src/lib/coords.ts`), so a later setting (decimal degrees, DMS) changes one place. Internal data, config and docs keep decimal degrees.
 **Consequences:** Positions read the same as on the chart plotter and on the radio. Future coordinate displays (waypoints, GPS position, GPX) use the same formatter.
+
+## ADR-048 — Three platforms from one codebase: web, iOS, Android; for others too
+**2026-12-19 · Accepted** (Krishna: "I'm good with the 3-platform plan: web, ios, android. developer fee is OK"; "This is for others as well").
+**Context:** Web apps on iOS can't follow the GPS with the screen locked, which track recording needs. Several people already use the site.
+**Decision:** The web app at fishtopo.com stays. iOS and Android apps wrap the same code with Capacitor, for background GPS and on-device storage. Track recording is built for the native apps first. No accounts: each user's data stays on their device and moves by GPX.
+**Consequences:** Features go into the shared web code and work in a plain browser unless they need native GPS. "Personal use" no longer holds when reading licences: assume public, free use.
+
+## ADR-049 — Marks in the browser's storage, GPX as backup; rhumb-line measuring; sun times computed on the device
+**2026-12-19 · Accepted** (Krishna asked for the features; details my call)
+**Context:** Marks must work offline, without accounts. A browser may delete a site's storage (Safari does after a week without a visit, unless the site is on the home screen).
+**Decision:**
+- Marks: name, type, note and position, as versioned JSON in `localStorage` behind one small module (`app/src/lib/marks.ts`), so native storage can replace it. The app asks the browser for persistent storage and says marks live only on this device. GPX export and import from the first version. Depth isn't stored: the readout looks it up, so it follows better bathymetry.
+- Measuring: rhumb lines (constant true course, the straight line the Mercator map draws), in nm, or yards below 0.25 nm like the scale bar. Courses are true, not magnetic.
+- Sun times: NOAA's solar equations in the app, no service. First and last light = civil twilight (sun 6° below the horizon). Always in Pacific time, the map's time zone.
+- Weather and swell: a link that opens windy.com at the spot, wind on the map and waves / swell in the bar below (Krishna). Nothing is sent to Windy unless the user follows it.
+**Consequences:** A user who clears site data loses marks that weren't exported. Tracks will need a bigger store (IndexedDB or native).

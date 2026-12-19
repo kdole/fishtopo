@@ -14,7 +14,67 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   display: flex; align-items: flex-start;
 }
 #readout[hidden] { display: none; }
-#readout-body { min-width: 0; line-height: 18px; }
+#readout-main { min-width: 0; }
+#readout-body { line-height: 18px; }
+#readout .note { white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
+#readout-actions { display: flex; gap: 6px; margin: 8px 0 2px; }
+#readout-actions button, #measure button {
+  font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,0.16); border: 0; border-radius: 8px;
+  min-height: 36px; padding: 0 10px; cursor: pointer;
+}
+#measure button:disabled { opacity: 0.4; cursor: default; }
+#measure {
+  position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
+  background: rgba(20,40,70,0.9); color: #fff; padding: 6px 6px 6px 12px; border-radius: 14px; font-size: 14px;
+  width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px;
+}
+#measure[hidden], body.sheet-open #measure, body.sheet-open #readout { display: none; }
+.measure-text { margin-right: 6px; }
+.tools button { display: grid; place-items: center; }
+#sheet {
+  position: absolute; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%); box-sizing: border-box;
+  width: min(420px, 100vw); max-height: 60vh; display: flex; flex-direction: column; background: #fff; color: #222;
+  border-radius: 14px 14px 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,0.3); font-size: 15px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#sheet[hidden] { display: none; }
+#sheet header { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0 16px; }
+#sheet h2 { font-size: 16px; margin: 0; }
+#sheet .close { width: 44px; height: 44px; border: 0; background: none; font-size: 24px; color: #555; cursor: pointer; }
+.sheet-body { padding: 0 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.sheet-body .hint { font-size: 13px; color: #666; }
+.sheet-body .message { background: #eaf1fb; border-radius: 8px; padding: 8px 10px; }
+.sheet-body .row { display: flex; gap: 8px; align-items: center; }
+.sheet-body .row button {
+  font: inherit; min-height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid #bbb; border-radius: 8px;
+  background: #fff; color: #222; cursor: pointer;
+}
+.sheet-body .row button:disabled { opacity: 0.45; cursor: default; }
+.sheet-body .row button.primary { background: #14406e; border-color: #14406e; color: #fff; }
+.sheet-body .row button.danger { color: #b3121a; margin-left: auto; }
+/* 16 px text: iOS zooms the page into smaller fields */
+.sheet-body input[type="text"], .sheet-body input[type="date"], .sheet-body textarea {
+  font: inherit; font-size: 16px; box-sizing: border-box; border: 1px solid #bbb; border-radius: 8px; padding: 8px;
+  background: #fff; color: #222;
+}
+.mark-form { display: flex; flex-direction: column; gap: 10px; }
+.mark-form > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #555; }
+.mark-form .types { display: flex; gap: 4px; }
+.mark-form .types label {
+  flex: 1; display: flex; flex-direction: column; align-items: center; font-size: 12px; padding: 6px 0;
+  border: 1.5px solid #ddd; border-radius: 8px; cursor: pointer; position: relative;
+}
+.mark-form .types input { position: absolute; opacity: 0; }
+.mark-form .types span { font-size: 20px; }
+.mark-form .types label:has(:checked) { border-color: #14406e; background: #eaf1fb; }
+.mark-form .types label:has(:focus-visible) { outline: 2px solid #4a90d9; }
+.mark-list { list-style: none; margin: 0; padding: 0; }
+.mark-list button {
+  font: inherit; width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left;
+  border: 0; border-bottom: 1px solid #eee; background: none; color: #222; cursor: pointer; overflow-wrap: anywhere;
+}
+.sun-times { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 0; }
+.sun-times dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 /* 40 px touch target; the negative margins make it one 18 px text line high, so the × (drawn, not a
    font glyph, which sits off centre) is level with the depth */
 #readout-close {

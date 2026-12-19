@@ -3,7 +3,7 @@ import {
   GeolocateControl,
   type IControl,
   type LayerSpecification,
-  type LngLat,
+  LngLat,
   Map as MlMap,
   Marker,
   NavigationControl,
@@ -15,10 +15,16 @@ import { PMTiles, Protocol } from "pmtiles";
 import { formatLatLon } from "./lib/coords";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
+import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
+import { button, h } from "./ui/dom";
+import { markIcon, type Marks, wireMarks } from "./ui/marks";
+import { type Measure, wireMeasure } from "./ui/measure";
+import { closeSheet, sheetOpen } from "./ui/sheet";
+import { openSun } from "./ui/sun";
 import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
@@ -98,13 +104,32 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
+    tools.marks = wireMarks(map, readout.show, readout.goTo);
+    const measure = (tools.measure = wireMeasure(map));
+    const { openList } = tools.marks;
+    map.addControl(
+      toolbar([
+        ["Measure", ICON_MEASURE, () => (measure.active() ? measure.stop() : readout.measure())],
+        ["Marks", ICON_MARKS, openList],
+        [
+          "Sun and weather",
+          ICON_SUN,
+          () => {
+            const { lat, lng } = readout.spot() ?? map.getCenter();
+            openSun(lat, lng);
+          },
+        ],
+      ]),
+      "top-right",
+    );
   });
-  wireReadout(map, dem, manifest);
+  const tools: Tools = {};
+  const readout = wireReadout(map, dem, manifest, tools);
   // Nav-aid icons are drawn when first needed (buoys and beacons in each colour they come in). The
   // resolver, unlike the styleimagemissing event, lets MapLibre wait for the image before laying out.
   map.setMissingStyleImageResolver((id) => {
     const ratio = Math.max(2, Math.ceil(window.devicePixelRatio));
-    const img = iconImage(id, ratio);
+    const img = iconImage(id, ratio) ?? markIcon(id, ratio);
     if (img && !map.hasImage(id)) map.addImage(id, img, { pixelRatio: ratio });
   });
 }
@@ -428,22 +453,59 @@ function scaleControl(): IControl {
   };
 }
 
-/** Tap → a crosshair on the exact spot and the readout for it; × or Escape clears both. */
-function wireReadout(map: MlMap, dem: PMTiles, m: Manifest) {
+const svg = (paths: string) =>
+  `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#333" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ICON_MEASURE = svg('<path d="M2.5 13.5l11-11 4 4-11 11zM6 10l1.5 1.5M8.5 7.5l2 2M11 5l1.5 1.5"/>');
+const ICON_MARKS = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10z"/><circle cx="10" cy="8" r="1.8"/>');
+const ICON_SUN = svg(
+  '<circle cx="10" cy="10" r="3.5"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/>',
+);
+
+/** Buttons under the zoom and location controls: [name, icon, action]. */
+function toolbar(items: [string, string, () => void][]): IControl {
+  const el = h("div", { className: "maplibregl-ctrl maplibregl-ctrl-group tools" });
+  for (const [name, icon, action] of items) {
+    const b = button("", action);
+    b.innerHTML = icon;
+    b.title = b.ariaLabel = name;
+    el.append(b);
+  }
+  return { onAdd: () => el, onRemove: () => el.remove() };
+}
+
+/** Set once the map has loaded; taps before that only read the depth. */
+interface Tools {
+  marks?: Marks;
+  measure?: Measure;
+}
+
+/** Tap → a crosshair on the exact spot (or on the mark tapped) and the readout for it, with what can be
+ * done there; × or Escape clears both. While measuring, taps add points instead. */
+function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   const out = document.getElementById("readout")!;
   const body = document.getElementById("readout-body")!;
+  const actions = document.getElementById("readout-actions")!;
   const el = document.createElement("div");
   el.className = "tap-mark";
   const mark = new Marker({ element: el }); // centred on the point
   let tap = 0; // the latest tap; an answer for an older or dismissed one is dropped
+  let spot: LngLat | null = null;
   const dismiss = () => {
     tap++;
+    spot = null;
     mark.remove();
     out.hidden = true;
   };
-  map.on("click", async (ev: { lngLat: LngLat }) => {
+  const measure = (from?: LngLat) => {
+    dismiss();
+    closeSheet();
+    tools.measure?.start(from);
+  };
+  const show = async (at: LngLat) => {
     const id = ++tap;
-    const ll = ev.lngLat;
+    const saved = tools.marks?.at(map.project(at)) ?? null;
+    const ll = saved ? new LngLat(saved.lon, saved.lat) : at;
+    spot = ll;
     mark.setLngLat(ll).addTo(map);
     out.hidden = true; // never the last spot's depth beside the new mark
     const depth = await depthText(map, dem, m, ll).catch((e: unknown) => {
@@ -451,9 +513,16 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest) {
       return "Couldn't load the depth";
     });
     if (id !== tap) return;
-    const line = document.createElement("div");
-    line.textContent = `${depth} · ${formatLatLon(ll.lat, ll.lng)}`;
-    body.replaceChildren(line, ...navaidLines(map, ll), ...mpaLines(map, ll));
+    const line = h("div", {}, `${depth} · ${formatLatLon(ll.lat, ll.lng)}`);
+    const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
+    const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
+    body.replaceChildren(line, ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll));
+    const { marks } = tools;
+    actions.replaceChildren(
+      ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
+      ...(tools.measure ? [button("Measure", () => measure(ll))] : []),
+      button("Sun, weather", () => openSun(ll.lat, ll.lng)),
+    );
     out.hidden = false;
     // A tap low on the map can land under the readout: slide the map up until the mark clears it.
     const a = el.getBoundingClientRect();
@@ -461,9 +530,42 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest) {
     if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
       map.panBy([0, a.bottom - b.top + 8]);
     }
+  };
+  map.on("click", (ev: { lngLat: LngLat }) => {
+    if (tools.measure?.active()) tools.measure.add(ev.lngLat);
+    else {
+      closeSheet();
+      void show(ev.lngLat);
+    }
   });
   document.getElementById("readout-close")!.addEventListener("click", dismiss);
-  document.addEventListener("keydown", (ev) => ev.key === "Escape" && dismiss());
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (sheetOpen()) closeSheet();
+    else if (tools.measure?.active()) tools.measure.stop();
+    else dismiss();
+  });
+  return {
+    show: (ll: LngLat) => void show(ll),
+    /** Move to a spot, then show it once its tiles are drawn (the readout looks at them). */
+    goTo(ll: LngLat) {
+      tools.measure?.stop();
+      dismiss();
+      const id = tap;
+      spot = ll;
+      mark.setLngLat(ll).addTo(map);
+      map.jumpTo({ center: ll, zoom: Math.max(map.getZoom(), 13) });
+      const ready = () => {
+        clearTimeout(timer);
+        map.off("idle", ready);
+        if (id === tap) void show(ll);
+      };
+      const timer = setTimeout(ready, 4000); // slow connection: the depth is worth more than the wait
+      map.on("idle", ready);
+    },
+    measure,
+    spot: () => spot,
+  };
 }
 
 /** Depth at a point from the DEM tiles (one zoom: manifest `dem.zoom`), or why there is none. */
