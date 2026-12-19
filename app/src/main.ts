@@ -1,12 +1,12 @@
 import {
   addProtocol,
   GeolocateControl,
+  type IControl,
   type LayerSpecification,
   type LngLat,
   Map as MlMap,
   Marker,
   NavigationControl,
-  ScaleControl,
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
@@ -16,6 +16,7 @@ import { formatLatLon } from "./lib/coords";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
+import { scaleBar } from "./lib/scale";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import "./style.css";
 
@@ -86,7 +87,7 @@ async function main() {
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-  map.addControl(new ScaleControl({ unit: "nautical" }), "bottom-left");
+  map.addControl(scaleControl(), "bottom-left");
   map.addControl(
     new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
     "top-right",
@@ -394,6 +395,35 @@ function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
   };
   for (const el of [mpa, navaids]) el.addEventListener("change", apply);
   apply();
+}
+
+/** Scale bar in nautical miles, yards when zoomed in (MapLibre's own ScaleControl has no yards). */
+function scaleControl(): IControl {
+  const maxPx = 100;
+  const el = document.createElement("div");
+  el.className = "maplibregl-ctrl maplibregl-ctrl-scale";
+  let map: MlMap | undefined;
+  const update = () => {
+    if (!map) return;
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const left = map.unproject([(w - maxPx) / 2, h / 2]);
+    const bar = scaleBar(left.distanceTo(map.unproject([(w + maxPx) / 2, h / 2])), maxPx);
+    el.style.width = `${bar.px}px`;
+    el.textContent = bar.text;
+  };
+  return {
+    onAdd(m) {
+      map = m;
+      map.on("move", update);
+      update();
+      return el;
+    },
+    onRemove() {
+      map?.off("move", update);
+      map = undefined;
+      el.remove();
+    },
+  };
 }
 
 /** Tap → a crosshair on the exact spot and the readout for it; × or Escape clears both. */
