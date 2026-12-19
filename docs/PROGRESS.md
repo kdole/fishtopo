@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-17 (FishTopo online at https://fishtopo.com: duxbury-pigeonpt published)_
+_Last updated: 2026-12-18 (http → https redirect at the zone, ADR-044)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,7 +15,7 @@ _Last updated: 2026-12-17 (FishTopo online at https://fishtopo.com: duxbury-pige
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
-- 2026-12-17 — **Online.** https://fishtopo.com (Worker `fishtopo`, deployed by GitHub Actions) reads `duxbury-pigeonpt` from https://data.fishtopo.com (build `20261218T061112Z`). Smoke test passes there (Chromium and WebKit); Krishna's phone loads it (a first "Load failed" right after the domain was attached cleared by itself); `index.html` no-cache, `/assets/*` immutable, tiles served from the edge cache. 2026-12-18 Krishna: "map looks pretty good" on the phone. `pacifica-hmb` and `pedro-point` are not published: both lie inside `duxbury-pigeonpt` and stay local test regions (Krishna, 2026-12-18). ADR-042 accepted 2026-12-18.
+- 2026-12-17 — **Online.** https://fishtopo.com (Worker `fishtopo`, deployed by GitHub Actions) reads `duxbury-pigeonpt` from https://data.fishtopo.com (build `20261218T061112Z`). Smoke test passes there (Chromium and WebKit); Krishna's phone loads it (a first "Load failed" right after the domain was attached cleared by itself); `index.html` no-cache, `/assets/*` immutable, tiles served from the edge cache. 2026-12-18 Krishna: "map looks pretty good" on the phone. `pacifica-hmb` and `pedro-point` are not published: both lie inside `duxbury-pigeonpt` and stay local test regions (Krishna, 2026-12-18). ADR-042 accepted 2026-12-18. 2026-12-18: a friend's phone got "Load failed" on `http://fishtopo.com` (CORS allows only the https origin); fixed by Always Use HTTPS (ADR-044).
 - 2026-12-17 — Publishing (Next 1): ADR-042 (immutable `tiles/<region>/<build-id>/` folders, 60 s pointer manifest, only changed files uploaded, verify by range requests through the public URL), `fishtopo publish` + tests, app production build; app on a Worker deployed by GitHub Actions (ADR-043). Bucket, CORS and `data.fishtopo.com` created; waiting on the R2 token, cache rule and the `production` environment's secrets (checklist below) before the first upload.
 - 2026-12-11 — Krishna's phone look: "great start"; less fine detail than Navionics (which covers nothing we don't). Cause was our rendering, not the data (comparison against the raw CSMP hillshade). Fixed → ADR-017: single NW light, stronger shading, relief to z17. Relief 0.15 → 1.04 MB for the region, which puts the full-region estimate just over budget (ADR-015 update). Tests: pipeline 10, app 3; smoke passes at z16 and z17.
 - Waiting for Krishna's second phone look at the sharper relief.
@@ -126,6 +126,7 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - [x] GitHub PAT `fishtopo-push`: Workflows: Read and write — 2026-12-17
 - [x] First deploy (push to main) → attach `fishtopo.com` to Worker `fishtopo` — 2026-12-17
 - [x] `wrangler logout` (ADR-043) — 2026-12-18
+- [x] Always Use HTTPS on the zone (ADR-044) — 2026-12-18
 - [x] First publish `duxbury-pigeonpt`; `fishtopo publish --verify-only` passes — 2026-12-17
 - [x] Smoke test against https://fishtopo.com (desktop and 390 × 844) — 2026-12-17
 

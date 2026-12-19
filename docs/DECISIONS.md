@@ -395,3 +395,8 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - R2 CORS origins: `https://fishtopo.com` and localhost only.
 **Consequences:** Pushing app changes to main deploys them; tests gate it. Pushing `.github/workflows/` changes needs a GitHub token with the Workflows permission. The site has no preview URL: try changes locally (`npm run dev`, or the production data via `?data=https://data.fishtopo.com/tiles/`). Moving to `cf` later changes one workflow step and the config file, with the same token.
 
+## ADR-044 — HTTPS enforced at the Cloudflare zone ("Always Use HTTPS")
+**2026-12-18 · Accepted** (Krishna turned it on in the dashboard). Amends ADR-043.
+**Context:** A friend's phone (Chrome on iOS) opened `http://fishtopo.com`. The Worker served the app over http, and its manifest fetch to `https://data.fishtopo.com` failed ("Load failed"), because the R2 CORS policy allows only the `https://fishtopo.com` origin. Browsers that had already visited the https site never hit this.
+**Decision:** Zone setting SSL/TLS → Edge Certificates → **Always Use HTTPS** on: every http request to `fishtopo.com` and its subdomains gets a 301 to https. The CORS policy stays https-only (no `http://fishtopo.com` origin). No Worker code. HSTS stays off for now (hard to undo, especially with subdomains or preload).
+**Consequences:** The app always runs from the origin CORS allows. Checked 2026-12-18: `http://fishtopo.com/` and `http://data.fishtopo.com/…` → 301 to https. Capacitor (Phase 3) still needs its own CORS origins.
