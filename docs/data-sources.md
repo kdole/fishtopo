@@ -117,7 +117,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 - **Microsoft Planetary Computer** copy (`naip` collection, cloud-optimised GeoTIFFs, free token): also has **29 May 2024** for all five files of the test area; roughly 3× faster to read, ~400 MB per 6 × 7 km file. Better for a full build. ⚠️ (20 and 29 May 2024 cover all the land of `duxbury-pigeonpt`, 72 files; ✅ used by step `land-photo`: 1.6 GB kept locally, ~25 min to download and build)
 - Useful zoom: 18 (0.47 m pixels). The gain over the hosted z16 is large: cars, stairs and single rocks show.
 
-**USGS 3DEP elevation** ✅ (checked 2026-12-19): same USGS terms; credit "Data available from U.S. Geological Survey, National Geospatial Program." 1 m lidar, project CA_CaliforniaGaps_B23 (flown 5 Sep – 11 Dec 2023), NAVD88, UTM 10N, cloud-optimised GeoTIFFs of 10 × 10 km on `prd-tnm.s3.amazonaws.com` (a window can be read without the whole file). Covers 99.9 % of the test area's land. 10 m everywhere. 1 m coverage of the rest of the coast not checked. 🔎 Useful zoom: 17.
+**USGS 3DEP elevation** ✅ (checked 2026-12-19): same USGS terms; credit "Data available from U.S. Geological Survey, National Geospatial Program." 1 m lidar, project CA_CaliforniaGaps_B23 (flown 5 Sep – 11 Dec 2023), NAVD88, UTM 10N, cloud-optimised GeoTIFFs of 10 × 10 km on `prd-tnm.s3.amazonaws.com` (a window can be read without the whole file). Covers 99.9 % of the test area's land. 10 m everywhere. We read only the 2 m overviews (topo to z16; z17 from the 1 m data was tried and dropped, ADR-050).
 
 **ESA WorldCover 2021 v200** ✅ (checked 2026-12-19): land cover, 10 m, cloud-optimised GeoTIFFs in 3° tiles on AWS (`esa-worldcover` bucket, no key; `N36W123` covers the test area). Tried for colouring the topo, not used (ADR-050).
 - **Licence:** [CC BY 4.0](https://esa-worldcover.org/en/data-access), "free of charge, without restriction of use". Required credit: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium".
@@ -130,8 +130,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 | Layer | MB per km² at its last zoom | Strip | Area |
 |---|---|---|---|
 | Roads, trails, names, buildings (vector) | – | 65 MB | 4.5 MB |
-| Topo relief to z17 | 0.079 (z17) | 457 MB | 15 MB |
-| Topo relief to z16, z17 only within 1 km of the sea | 0.080 (z17) | 208 MB | 6 MB |
+| Topo relief to z16 (as built; z17 dropped, ADR-050; measured over `duxbury-pigeonpt`) | 0.029 (z16) | ~155 MB | ~4 MB |
 | Land contours, 40 ft | 0.006 (z15) | 54 MB | 2 MB |
 | Photo to z16 | 0.042 (z16) | 339 MB | 8 MB |
 | Photo to z18 | 0.39 (z18) | 3,460 MB | 78 MB |

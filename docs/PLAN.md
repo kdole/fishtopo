@@ -95,14 +95,14 @@ How it works: ARCHITECTURE.md.
 - [ ] GPX for tracks and routes
 
 ### Phase 7 — Land: base map and launch spots
-- [ ] Better land base map, to recognise landmarks from the water and find beaches to launch from. Candidates (data-sources.md §Base map): shaded-relief topo (as Gaia, Savvy Navvy) from USGS 3DEP elevation + OSM; aerial photos (USGS / NAIP). Compare both on a phone along the same stretch of coast. Comparison built 2026-12-19 (`?land`), ADR-050 accepted: tan topo with a photo switch. Left: photos beyond the test area, pipeline steps, publishing, switch on the public site
-- [ ] Host it and make it part of the offline packs (replaces ADR-013's plan if it isn't Protomaps)
+- [x] Better land base map, to recognise landmarks from the water and find beaches to launch from: our shaded topo (z16) with a switch to NAIP photos (z18 near the sea), published 2026-12-20 (ADR-050)
+- [ ] Make it part of the offline packs (replaces ADR-013's plan if it isn't Protomaps)
 - [ ] Launch spots: access points, parking, fees, restrictions; tap → details and directions link. Sources in data-sources.md §Launch spots, only where the licence allows (BASK: ask first; very low priority)
 
 ## Suggested order (2026-12-19)
 1. ✅ Measure tool, marks, sun times, windy.com link (2026-12-19)
 2. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
-3. Land base map comparison and launch spots (Phase 7): also needs no bathymetry rebuild
+3. ✅ Land base map (2026-12-20); launch spots still open (Phase 7)
 4. Once the faster laptop is here: better inshore data and processing fixes (2a, 2c), then the larger extent (2b, 2d). Choose the final grid first, so the expensive rebuild happens once
 5. Tides and currents; offline packs once layers and extent have settled
 

@@ -5,7 +5,7 @@ shaded-relief bathymetry for fishing. Also nav aids (NOAA S-57 ENC) and MPAs. La
 measure tool, better land map, launch spots, tides/currents. Served at https://fishtopo.com. Single developer (Krishna); used by others too, so web + iOS + Android (ADR-048).
 
 ## Start / end of every session
-- Read `docs/PROGRESS.md` first. Update it before ending (done / in progress / next / open questions).
+- Read `docs/PROGRESS.md` first. Update it before ending: keep it a short current-state page (where things stand / recent / next / open questions); move old detail to `docs/archive/`.
 - Any non-trivial choice (library, format, data product, datum, infra) → add an entry to `docs/DECISIONS.md`.
 - If a decision causes problems, say so and propose superseding it; Krishna wants decisions re-opened rather than worked around.
 
@@ -16,7 +16,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 | `docs/ARCHITECTURE.md` | how the system works (as built): pipeline steps, file layouts, app structure |
 | `docs/DECISIONS.md` | why: one ADR per choice; supersede, never rewrite |
 | `docs/data-sources.md` | facts about each source: URLs, resolution, CRS, vertical datum, **licence**, coverage, quirks |
-| `docs/PROGRESS.md` | status log, next steps, **open questions**, setup checklist, credential expiry |
+| `docs/PROGRESS.md` | current state, recent work, next steps, **open questions**, credential expiry (older log: `docs/archive/`) |
 | `pipeline/config.yaml` | region bboxes, source priority, zooms, contour intervals (the docs don't repeat the numbers) |
 
 ## Layout
@@ -34,7 +34,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke:tools` (measure, marks, GPX, sun; `--browser webkit`) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
-- Land map (ADR-050): `uv run fishtopo build --region R --steps land-topo` (or `land-photo`; opt-in, after the bathymetry; topo ~3 min once the lidar is cached, photos ~15 min; 1–2 GB each first time), then publish as usual. The app shows the Plain / Topo / Photo switch when the region's manifest has `land-topo`; `?land=topo|photo|plain` overrides the saved choice. Screenshots: `cd app && node scripts/landmap-shots.mjs OUT_DIR`
+- Land map (ADR-050): `uv run fishtopo build --region R --steps land-topo` (or `land-photo`; opt-in, after the bathymetry; topo ~2 min once the lidar is cached, photos ~10 min; 1–2 GB each first time), then publish as usual. The app shows the Plain / Topo / Photo switch when the region's manifest has `land-topo`; `?land=topo|photo|plain` overrides the saved choice. Screenshots: `cd app && node scripts/landmap-shots.mjs OUT_DIR`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
 
 ## Gotchas
@@ -49,7 +49,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Moving a region's bbox south, north or west shifts its grid (west edge = smallest projected x on the bbox outline) → every block rebuilds and NOAA BAG crops are cut again.
 - NOAA BAG crops in `data/raw/noaa_bag/` are keyed to the region grid's bounds: changing a region's grid (`resolution_m`, `grid_offset_m`, bbox) re-downloads the whole BAGs (minutes).
 - If port 5173 is taken, Vite moves to 5174: pass `--url http://localhost:5174/…` to `npm run smoke`.
-- Local disk is ~90 % full: download only what intersects the bbox; clean `pipeline/data/work/` between builds.
+- Download only what intersects the region; clean `pipeline/data/work/` between builds (disk ~40 % full on 2026-12-20).
 - Cross-origin fetches to `data.fishtopo.com` must send only headers the R2 CORS policy allows (`pipeline/r2-cors.json`): no `cache:` modes on `fetch` (Safari adds `Cache-Control`, the preflight gets 403, "Load failed"). Check app changes with `npm run smoke -- --browser webkit` too.
 - Never print secret values; only check whether they're set.
 
