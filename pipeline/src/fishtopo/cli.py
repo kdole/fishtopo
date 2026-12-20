@@ -294,7 +294,6 @@ EXTRA_LAYERS = {
     "mpa": "mpa.geojson",
     "navaids": "navaids.pmtiles",
     "land-topo": "land-topo.pmtiles",
-    "land-topo-fine": "land-topo-fine.pmtiles",
     "land-contours": "land-contours.pmtiles",
     "land-places": "land-places.geojson",
     "land-photo": "land-photo.pmtiles",

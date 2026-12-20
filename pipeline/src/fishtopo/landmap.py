@@ -2,7 +2,6 @@
 
 Covers the region's land polygon (`land.geojson`, ADR-039) and isn't cut at the coast: the app clips it.
 - `land-topo.pmtiles`: relief, cream → tan with height, from 2 m lidar.
-- `land-topo-fine.pmtiles`: one zoom more, from the 1 m lidar, only inside `fine_bbox`.
 - `land-contours.pmtiles`: height contours in feet. `land-places.geojson`: landmarks and launch features.
 - `land-photo.pmtiles`: photos; `land-photo-fine.pmtiles`: the sharpest zooms, only near the region's sea.
 """
@@ -133,12 +132,11 @@ def _write_dem(dst: Path, a: np.ndarray, tr) -> None:
     tmp.rename(dst)
 
 
-def fetch_dem(lcfg: dict, raw: Path, region: str, area) -> dict[str, Path | None]:
-    """Only what is needed of each cloud-optimised tile: its 2 m overview, and 1 m inside `fine_bbox`."""
+def fetch_dem(lcfg: dict, raw: Path, region: str, area) -> dict[str, Path]:
+    """Only what is needed of each cloud-optimised tile: its 2 m overview (z16 needs no more)."""
     urls = lidar_urls(lcfg, raw, region, area)
-    coarse, fine = raw / "dem2m", raw / "dem1m"
+    coarse = raw / "dem2m"
     coarse.mkdir(parents=True, exist_ok=True)
-    fine.mkdir(exist_ok=True)
 
     def overview(url):
         dst = coarse / url.split("/")[-1]
@@ -157,39 +155,11 @@ def fetch_dem(lcfg: dict, raw: Path, region: str, area) -> dict[str, Path | None
     out = {
         "2m": raw / f"dem2m_{region}.vrt",
         "16m": raw / f"dem16m_{region}.tif",
-        "1m": None,
     }
     _run("gdalbuildvrt", "-q", "-overwrite", "-tr", 2, 2, out["2m"], *files)
     _run("gdalwarp", "-q", "-overwrite", "-multi", "-tr", 16, 16, "-r", "average",
          "-co", "COMPRESS=DEFLATE", out["2m"], out["16m"])  # fmt: skip
 
-    fb = lcfg.get("fine_bbox")
-    if not fb or not area.intersects(box(*fb)):
-        return out
-    bounds = Transformer.from_crs("EPSG:4326", CRS, always_xy=True).transform_bounds(
-        *fb
-    )
-    tag = digest(fb)[:8]
-
-    def window(url):
-        dst = fine / f"{tag}_{url.split('/')[-1]}"
-        if dst.exists():
-            return dst
-        with rasterio.Env(**VSI_ENV), rasterio.open("/vsicurl/" + url) as s:
-            b = s.bounds
-            if not box(*b).intersects(box(*bounds)):
-                return None
-            win = from_bounds(*bounds, s.transform).round_offsets().round_lengths()
-            win = win.intersection(Window(0, 0, s.width, s.height))
-            a = s.read(1, window=win, masked=True).filled(np.nan).astype("float32")
-            _write_dem(dst, a, s.window_transform(win))
-        return dst
-
-    with ThreadPoolExecutor(6) as ex:
-        files = [f for f in ex.map(window, urls) if f]
-    if files:
-        out["1m"] = raw / f"dem1m_{region}.vrt"
-        _run("gdalbuildvrt", "-q", "-overwrite", out["1m"], *files)
     return out
 
 
@@ -205,30 +175,16 @@ def relief(lcfg: dict, dem: dict, azimuth: float, area, out: Path) -> None:
     mid = math.cos(math.radians((area.bounds[1] + area.bounds[3]) / 2))
 
     def draw(z, tr, shp, px):
-        if z > lcfg["max_zoom"]:
-            a = tiles.warp_to(dem["1m"], tr, shp, Resampling.bilinear)
-            if np.isnan(a).any():  # past fine_bbox
-                b = tiles.warp_to(dem["2m"], tr, shp, Resampling.bilinear)
-                a = np.where(np.isnan(a), b, a)
-        else:
-            src = dem["16m"] if z <= 13 else dem["2m"]
-            a = tiles.warp_to(src, tr, shp, Resampling.average)
+        src = dem["16m"] if z <= 13 else dem["2m"]
+        a = tiles.warp_to(src, tr, shp, Resampling.average)
         # Less exaggeration close in, where real slopes fill the screen.
         zf = float(np.interp(z, [11, 14, 17], [2.0, 1.5, 1.2]))
         return shade(np.nan_to_num(a, nan=0.0), px * mid, zf, azimuth)
 
-    def write(name, where, zooms):
-        tiles.write_pyramid(out / name, where.bounds, zooms, 256, draw, "webp", 80,
-                            {"name": "FishTopo land relief", "attribution": lcfg["attribution"]},
-                            method=4, want=touching(where))  # fmt: skip
-
-    write("land-topo.pmtiles", area, range(lcfg["min_zoom"], lcfg["max_zoom"] + 1))
-    fine = out / "land-topo-fine.pmtiles"
-    if dem["1m"]:
-        z = lcfg["max_zoom"] + 1
-        write(fine.name, area.intersection(box(*lcfg["fine_bbox"])), range(z, z + 1))
-    else:
-        fine.unlink(missing_ok=True)
+    tiles.write_pyramid(out / "land-topo.pmtiles", area.bounds, range(lcfg["min_zoom"], lcfg["max_zoom"] + 1),
+                        256, draw, "webp", 80,
+                        {"name": "FishTopo land relief", "attribution": lcfg["attribution"]},
+                        method=4, want=touching(area))  # fmt: skip
 
 
 def contours(lcfg: dict, dem: Path, area, work: Path, dest: Path) -> None:

@@ -138,7 +138,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 | Photo to z16, z17–18 only within 1 km of the sea | 0.46 (z18) | 1,210 MB | 24 MB |
 | USGS topo (hosted JPEG, z16 sampled, lower zooms estimated) | 0.08 (z16) | ~460 MB | ~14 MB |
 
-Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; order of preference in `pipeline/config.yaml` `landmap`); their first overviews (2 m) are a 1.1 GB download. Photos (NAIP 2024): z8–16 138 MB, z17–18 within 1 km of the region's sea 98 MB.
+Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. z17 topo from the 1 m lidar was built for the test area (5 MB for 64 km²) and dropped (ADR-050). 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; order of preference in `pipeline/config.yaml` `landmap`); their first overviews (2 m) are a 1.1 GB download. Photos (NAIP 2024): z8–16 141 MB, z17–18 within 1 km of the region's sea and over the drying strip 127 MB.
 
 ## Launch spots (PLAN Phase 7; looked at 2026-12-19) 🔎
 - **YourCoast** (California Coastal Commission): official JSON API of public coastal access points (1,500+ per its docs), `https://coastal.ca.gov/open-data/api-docs`. `api.coastal.ca.gov` didn't answer on 2026-12-19; fields and "Conditions of Use" not read. ⚠️

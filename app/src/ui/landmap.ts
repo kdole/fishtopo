@@ -165,16 +165,11 @@ export function wireLandMap(
   };
   own("land-topo");
   raster("topo", "land-topo", { minzoom: 8, maxzoom: 16, attribution: TOPO_CREDIT });
-  // One zoom sharper where we have it; a missing tile is clear, so the region's topo shows through.
-  if (has("land-topo-fine")) {
-    own("land-topo-fine");
-    raster("topo", "land-topo-fine", { minzoom: 17, maxzoom: 17 });
-  }
   if (has("land-photo")) {
     own("land-photo");
     raster("photo", "land-photo", { minzoom: 8, maxzoom: 16, attribution: PHOTO_CREDIT });
     if (has("land-photo-fine")) {
-      own("land-photo-fine"); // near the sea only, as land-topo-fine
+      own("land-photo-fine"); // near the sea and over the drying strip only; elsewhere z16 shows through
       raster("photo", "land-photo-fine", { minzoom: 17, maxzoom: 18 });
     }
     // Through the drying strip, over the bathymetry (under its contours, MPAs and our land fill).

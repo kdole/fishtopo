@@ -287,8 +287,7 @@ landmap:                    # land topo (ADR-050): `fishtopo build --steps land-
     - CA_SantaCruzCounty_2020_A20
     - CA_SantaClaraCounty_2020_A20
   min_zoom: 8
-  max_zoom: 16              # 2 m lidar ≈ z16 here
-  fine_bbox: [-122.535, 37.485, -122.455, 37.610]   # one zoom more from 1 m lidar: Pedro Point → Pillar Point (the test area)
+  max_zoom: 16              # 2 m lidar ≈ z16 here; z17 (1 m lidar) tried and dropped: every little rock distracts (ADR-050)
   contours:
     interval_ft: 40         # the app draws every 200 ft heavier and labels it
     min_zoom: 12
