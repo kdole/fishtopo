@@ -16,7 +16,8 @@ type Mode = (typeof MODES)[number][0];
 const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services";
 const HOSTED_MAX_ZOOM = 16; // the caches answer 404 past it
 const TOPO_CREDIT = "Land relief: 3DEP data available from U.S. Geological Survey, National Geospatial Program";
-const PHOTO_CREDIT = "Aerial photos: USDA NAIP; map services and data available from U.S. Geological Survey, National Geospatial Program";
+const PHOTO_CREDIT = "Aerial photos: USDA NAIP, May 2024";
+const HOSTED_PHOTO_CREDIT = "Aerial photos: USDA NAIP; map services and data available from U.S. Geological Survey, National Geospatial Program";
 const KEY = "fishtopo-land";
 const VEC = { source: "openmaptiles" };
 
@@ -51,6 +52,11 @@ async function clipped(url: string, signal: AbortSignal): Promise<ImageBitmap> {
       path.closePath();
     }
     ctx.fill(path, "evenodd");
+    // One tile pixel past the coast: cut exactly there, the soft last pixel lets the plain land fill
+    // underneath show as a pale line.
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.stroke(path);
     ctx.globalCompositeOperation = "source-in";
     ctx.drawImage(img, 0, 0, 256, 256);
   }
@@ -106,8 +112,17 @@ export function wireLandMap(map: MlMap, url: (layer: string) => string, has: (la
     own("land-topo-fine");
     raster("topo", "land-topo-fine", { minzoom: 17, maxzoom: 17 });
   }
-  tiles.set("land-photo", hosted("USGSImageryOnly"));
-  raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM, attribution: PHOTO_CREDIT });
+  if (has("land-photo")) {
+    own("land-photo");
+    raster("photo", "land-photo", { minzoom: 8, maxzoom: 16, attribution: PHOTO_CREDIT });
+    if (has("land-photo-fine")) {
+      own("land-photo-fine"); // near the sea only, as land-topo-fine
+      raster("photo", "land-photo-fine", { minzoom: 17, maxzoom: 18 });
+    }
+  } else {
+    tiles.set("land-photo", hosted("USGSImageryOnly"));
+    raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM, attribution: HOSTED_PHOTO_CREDIT });
+  }
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);
 
   // --- Topo: OSM land cover tints the relief, then contours and water. ---
