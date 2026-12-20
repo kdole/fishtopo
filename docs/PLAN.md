@@ -95,7 +95,7 @@ How it works: ARCHITECTURE.md.
 - [ ] GPX for tracks and routes
 
 ### Phase 7 — Land: base map and launch spots
-- [ ] Better land base map, to recognise landmarks from the water and find beaches to launch from. Candidates (data-sources.md §Base map): shaded-relief topo (as Gaia, Savvy Navvy) from USGS 3DEP elevation + OSM; aerial photos (USGS / NAIP). Compare both on a phone along the same stretch of coast
+- [ ] Better land base map, to recognise landmarks from the water and find beaches to launch from. Candidates (data-sources.md §Base map): shaded-relief topo (as Gaia, Savvy Navvy) from USGS 3DEP elevation + OSM; aerial photos (USGS / NAIP). Compare both on a phone along the same stretch of coast. Comparison built 2026-12-19 (`?land`), ADR-050 accepted: tan topo with a photo switch. Left: photos beyond the test area, pipeline steps, publishing, switch on the public site
 - [ ] Host it and make it part of the offline packs (replaces ADR-013's plan if it isn't Protomaps)
 - [ ] Launch spots: access points, parking, fees, restrictions; tap → details and directions link. Sources in data-sources.md §Launch spots, only where the licence allows (BASK: ask first; very low priority)
 

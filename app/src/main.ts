@@ -104,6 +104,10 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
+    // Land map comparison (PLAN Phase 7): only with ?land in the URL, its code loaded only then.
+    if (new URLSearchParams(location.search).has("land")) {
+      void import("./ui/landmap").then((m) => m.wireLandMap(map, url("land"), new URL("../landmap/", base).href));
+    }
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;

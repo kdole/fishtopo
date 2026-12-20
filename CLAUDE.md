@@ -34,6 +34,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke:tools` (measure, marks, GPX, sun; `--browser webkit`) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
+- Land map (ADR-050, test tiles): open `?land=topo` (or `photo`, `plain`; `&own=0` = USGS's hosted tiles only); test tiles: `cd pipeline && uv run python notebooks/land_map.py fetch topo photo contours places`; screenshots: `cd app && node scripts/landmap-shots.mjs OUT_DIR`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
 
 ## Gotchas

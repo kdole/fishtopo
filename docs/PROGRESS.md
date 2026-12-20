@@ -15,6 +15,7 @@ _Last updated: 2026-12-19 (plan extended with Krishna's feature list; main open 
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-19 — **Land map comparison** (PLAN Phase 7; **ADR-050 accepted**: shaded topo by default, switch to photos). `?land` in the URL adds a Plain / Topo / Photo switch (USGS topo was compared too, then removed); without it nothing changes (checked: no extra requests). USGS's hosted tiles everywhere, our own sharper test tiles from Pedro Point to Pillar Point (`pipeline/notebooks/land_map.py` → `data/out/landmap/`, 46 MB; not published). Licences, dates and measured sizes in data-sources §Base map. Screenshots: `pipeline/data/scratch/landmap/own/sheet-*.png` (`app/scripts/landmap-shots.mjs`), coast options `coast.png`, hosted vs own photo `photo-hosted-vs-own.png`. App tests 41; `smoke` (Chromium, WebKit) and `smoke:tools` pass. Krishna found the topo too tan next to the photo → tried greens by land cover (`pipeline/data/scratch/landmap/variants-*.png`), then preferred the tan after all. Tan topo, contours and landmarks now cover the whole published region (z16 from 2 m lidar, 44 MB; contours 18 MB; z17 only in the test area); screenshots `pipeline/data/scratch/landmap/region/sheet.png`. Krishna: go ahead with tan for now. Not published; the public site is unchanged.
 - 2026-12-19 — **Measure tool, marks, sun times, windy.com link** (ADR-049), app only. Readout has Save / Edit mark, Measure and Sun, weather buttons; the same tools sit under the location button. Marks in `localStorage`, GPX export and import. Sun times within 1 min of the US Naval Observatory for three dates. New `npm run smoke:tools` passes at 390 × 844 in Chromium and WebKit; `npm run smoke` passes. Windy link: wind map, waves / swell in the bar; Windy has no wave data at some spots, mostly within ~1.5 nm of shore. Pushed 2026-12-19. To check on a real phone: emoji icons, GPX share sheet.
 - 2026-12-19 — Krishna's answers: web + iOS + Android, developer fee OK; extent Cape Mendocino → Point Sur, 100+ nm, SF Bay to Carquinez Strait, no big bathymetry build now; overnight builds on the new laptop (24 GB / 1 TB, expected within days); the app is for others too; BASK very low priority.
 - 2026-12-19 — Krishna: "nice MVP". Feature list captured in PLAN: marks, tracks and measuring (Phase 6), conditions (Phase 5), land map and launch spots (new Phase 7), 100+ nm extent (2d, ADR-020 update), suggested order. First look at sources and licences in data-sources (§Base map, §Launch spots, BlueTopo coverage). Docs only.
@@ -103,7 +104,7 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 
 ## Open questions
 **Main ones (answers of 2026-12-19 are in ADR-015, ADR-020 and ADR-048):**
-1. Land map: shaded topo, aerial photos, or both? Next step: a side-by-side comparison on a phone (PLAN Phase 7).
+1. Land map (ADR-050): should photos show through the drying strip?
 2. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015 update)? Both are possible.
 3. Rivers above the bay (Petaluma, Napa): easy enough to include (datum, data)? Check when the bay is built.
 

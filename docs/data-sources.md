@@ -104,10 +104,41 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 ## Base map
 **OpenFreeMap** (ADR-013) — style `https://tiles.openfreemap.org/styles/positron`, OSM data (ODbL), no key. ✅ in the app (one style request timed out on 2026-12-10, fine on retry). Phase 3: Protomaps basemap extract. ⚠️
 
-**Candidates for a better land map** (PLAN Phase 7; looked at 2026-12-19, nothing downloaded):
-- **USGS The National Map** cached tiles, no key: `https://basemap.nationalmap.gov/arcgis/rest/services/{USGSImageryOnly,USGSTopo,USGSShadedReliefOnly}/MapServer`. The service describes the imagery as visible to 1:9,028 (~z16), 6 in to 1 m source, credit "USDA, USGS The National Map"; the topo description says public-domain data. Quickest to try. Terms for bulk copying into offline packs not read. ⚠️
-- **NAIP aerial photos** (USDA), 60 cm in California (2016–2022 listed): self-hosted tiles, so they'd work offline. Widely described as public domain with credit requested; USDA's own current terms not read, and CDFW's copies are listed as CC BY. Size of a coastal strip unmeasured. ⚠️
-- **USGS 3DEP elevation** (1 m / 10 m) → own land hillshade and contours, drawn like the bathymetry, with OSM trails, roads and names on top. Public domain expected, to confirm. 🔎
+**OpenFreeMap offline and self-hosted** ✅ (read 2026-12-19 at openfreemap.org and /tos): free, commercial use allowed. An app may let users save areas from the public server: each download ≤ 3,000 tiles and ≤ 50 MB, ≤ 4 parallel requests, with a User-Agent naming the app. Weekly planet files are offered as PMTiles (`https://btrfs.openfreemap.com/files.txt` lists them; 88 GB, 2026-12-14), and `pmtiles extract --bbox/--region` cuts an area over range requests: same tile schema as the style we use. Required credit: "© OpenMapTiles Data from OpenStreetMap". Dry-run sizes, all zooms (0–14): `pacifica-hmb` 4.5 MB, a 5 km coastal strip Cape Mendocino → Point Sur 65 MB.
+
+**USGS The National Map, hosted tiles** ✅ (checked 2026-12-19): no key, CORS `*`, `https://basemap.nationalmap.gov/arcgis/rest/services/{USGSImageryOnly,USGSTopo,USGSShadedReliefOnly}/MapServer/tile/{z}/{y}/{x}`.
+- **Licence:** public domain, "There are no restrictions" ([USGS FAQ](https://www.usgs.gov/faqs/what-are-terms-uselicensing-map-services-and-data-national-map)), so offline copies and tiles we host are fine. Credit is requested, not required: "Map services and data available from U.S. Geological Survey, National Geospatial Program."
+- **Sharpest zoom 16** (1.9 m pixels here); z17+ answers 404. The services list zooms to 23, but the tiles don't exist.
+- **Dates:** imagery refreshed June 2024, topo September 2026, shaded relief September 2025. The imagery service doesn't give the photo date of a tile.
+
+**NAIP aerial photos** (USDA) ✅ (checked 2026-12-19): 0.6 m, natural colour + infrared; California about every two years (2020, 2022, 2024 here).
+- **Licence:** [USDA's data.gov entry](https://catalog.data.gov/dataset/national-agriculture-imagery-program-naip-imagery) (Farm Production and Conservation Business Center, updated July 2025) gives the US public domain label, as does USGS's; credit USDA. Wikipedia mentions a possible move to licensed commercial imagery after 2019: nothing found at the source; read the metadata of the year actually used before a full build. ⚠️
+- **USGSNAIPPlus** image server (`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer`, `exportImage`): the test area is 18–19 May 2022. Slow (~20 s per 2048 px block) and fails under more than ~3 requests at once.
+- **Microsoft Planetary Computer** copy (`naip` collection, cloud-optimised GeoTIFFs, free token): also has **29 May 2024** for all five files of the test area; roughly 3× faster to read, ~400 MB per 6 × 7 km file. Better for a full build. ⚠️ (not used yet)
+- Useful zoom: 18 (0.47 m pixels). The gain over the hosted z16 is large: cars, stairs and single rocks show.
+
+**USGS 3DEP elevation** ✅ (checked 2026-12-19): same USGS terms; credit "Data available from U.S. Geological Survey, National Geospatial Program." 1 m lidar, project CA_CaliforniaGaps_B23 (flown 5 Sep – 11 Dec 2023), NAVD88, UTM 10N, cloud-optimised GeoTIFFs of 10 × 10 km on `prd-tnm.s3.amazonaws.com` (a window can be read without the whole file). Covers 99.9 % of the test area's land. 10 m everywhere. 1 m coverage of the rest of the coast not checked. 🔎 Useful zoom: 17.
+
+**ESA WorldCover 2021 v200** ✅ (checked 2026-12-19): land cover, 10 m, cloud-optimised GeoTIFFs in 3° tiles on AWS (`esa-worldcover` bucket, no key; `N36W123` covers the test area). Tried for colouring the topo, not used (ADR-050).
+- **Licence:** [CC BY 4.0](https://esa-worldcover.org/en/data-access), "free of charge, without restriction of use". Required credit: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium".
+- Test area's land: 70 % trees, 14 % grass, 12 % built, 2 % crops, 1 % shrubs. Much coastal scrub is labelled trees, so it can't separate woods from scrub. OSM has only scattered woods here.
+
+**OSM landmarks via Overpass** ✅ (ODbL, as the base map): peaks with heights, towers, tanks, lighthouses, beach names, parking, boat ramps. The OpenFreeMap tiles have no towers or beaches.
+
+**Measured sizes** (2026-12-19, our own WebP test tiles, Pedro Point → Pillar Point, 64 km² of land; "strip" = land within 5 km of the sea, Cape Mendocino → Point Sur incl. SF Bay, 5,344 km², of which 1,215 km² within 1 km; "area" = `pacifica-hmb`, 132 km² of such land, 26 km² within 1 km). Strip figures are corrected with a sample of 240 hosted tiles along it (photo × 1.10, topo × 0.77); expect ± 30 %.
+
+| Layer | MB per km² at its last zoom | Strip | Area |
+|---|---|---|---|
+| Roads, trails, names, buildings (vector) | – | 65 MB | 4.5 MB |
+| Topo relief to z17 | 0.079 (z17) | 457 MB | 15 MB |
+| Topo relief to z16, z17 only within 1 km of the sea | 0.080 (z17) | 208 MB | 6 MB |
+| Land contours, 40 ft | 0.006 (z15) | 54 MB | 2 MB |
+| Photo to z16 | 0.042 (z16) | 339 MB | 8 MB |
+| Photo to z18 | 0.39 (z18) | 3,460 MB | 78 MB |
+| Photo to z16, z17–18 only within 1 km of the sea | 0.46 (z18) | 1,210 MB | 24 MB |
+| USGS topo (hosted JPEG, z16 sampled, lower zooms estimated) | 0.08 (z16) | ~460 MB | ~14 MB |
+
+Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; list in `notebooks/land_map.py`); their first overviews (2 m) are a 1.1 GB download.
 
 ## Launch spots (PLAN Phase 7; looked at 2026-12-19) 🔎
 - **YourCoast** (California Coastal Commission): official JSON API of public coastal access points (1,500+ per its docs), `https://coastal.ca.gov/open-data/api-docs`. `api.coastal.ca.gov` didn't answer on 2026-12-19; fields and "Conditions of Use" not read. ⚠️

@@ -92,3 +92,9 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 #mpa-key { display: flex; gap: 8px; font-size: 11px; color: #333; margin-left: 20px; }
 #mpa-key i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; margin-right: 3px; vertical-align: -1px; }
 #mpa-key[hidden] { display: none; }
+#land-switch { display: flex; margin-top: 4px; border: 1px solid #14406e; border-radius: 8px; overflow: hidden; }
+#land-switch button {
+  flex: 1; font: inherit; min-height: 40px; padding: 0 8px; border: 0; background: #fff; color: #14406e; cursor: pointer;
+}
+#land-switch button + button { border-left: 1px solid #14406e; }
+#land-switch button[aria-pressed="true"] { background: #14406e; color: #fff; }
