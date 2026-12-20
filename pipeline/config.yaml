@@ -289,6 +289,12 @@ landmap:                    # land topo (ADR-050): `fishtopo build --steps land-
   min_zoom: 8
   max_zoom: 16              # 2 m lidar ≈ z16 here
   fine_bbox: [-122.535, 37.485, -122.455, 37.610]   # one zoom more from 1 m lidar: Pedro Point → Pillar Point (the test area)
+  beach:                    # sand colour baked into the topo: OSM beach/sand, plus ground the lidar shows low and flat
+    min_zoom: 12            #   within coast_m of the coast and near_sand_m of OSM sand (OSM sand often stops short of the water)
+    coast_m: 60
+    near_sand_m: 80
+    max_height_m: 6         # 3DEP heights (NAVD88, ≈ MLLW + 0.05 m here), fading out over the last metre
+    max_slope_deg: 12       # fading out over the last 4°
   contours:
     interval_ft: 40         # the app draws every 200 ft heavier and labels it
     min_zoom: 12

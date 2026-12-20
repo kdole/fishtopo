@@ -2,6 +2,7 @@
  * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import { PMTiles } from "pmtiles";
+import { decodeElevations, dryingAlpha } from "../lib/drying";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 import { reliefTileSize } from "../lib/zoom";
 import { button, h } from "./dom";
@@ -19,6 +20,8 @@ const TOPO_CREDIT = "Land relief: 3DEP data available from U.S. Geological Surve
 const PHOTO_CREDIT = "Aerial photos: USDA NAIP, May 2024";
 const HOSTED_PHOTO_CREDIT = "Aerial photos: USDA NAIP; map services and data available from U.S. Geological Survey, National Geospatial Program";
 const KEY = "fishtopo-land";
+const DRYING_OPACITY = 0.5; // photo over the drying strip: the red still says it covers at high tide
+const DRYING_MIN_ZOOM = 13; // tile zoom; narrower than a pixel or two before
 const VEC = { source: "openmaptiles" };
 
 function savedMode(): Mode {
@@ -63,6 +66,52 @@ async function clipped(url: string, signal: AbortSignal): Promise<ImageBitmap> {
   return canvas.transferToImageBitmap();
 }
 
+/** Elevations of the depth tiles (one zoom, `dem.zoom`) covering tile z/x/y, as one grid, with where the
+ * tile sits in it; null when there are none. Past the depth zoom, the ancestor tile. */
+let dem: { pm: PMTiles; zoom: number } | undefined;
+async function elevations(z: number, x: number, y: number, signal: AbortSignal) {
+  const { pm, zoom } = dem!;
+  const k = 2 ** Math.max(0, zoom - z); // depth tiles across (when the tile is coarser)
+  const up = 2 ** Math.max(0, z - zoom); // tiles per depth tile (when finer)
+  const [dx, dy] = [Math.floor((x * k) / up), Math.floor((y * k) / up)];
+  const parts = await Promise.all(
+    Array.from({ length: k * k }, (_, i) => pm.getZxy(zoom, dx + (i % k), dy + Math.floor(i / k), signal)),
+  );
+  if (!parts.some(Boolean)) return null;
+  let n = 0;
+  const bmps = await Promise.all(parts.map((t) => (t ? createImageBitmap(new Blob([t.data])) : null)));
+  for (const b of bmps) if (b) n = b.width;
+  const c = new OffscreenCanvas(n * k, n * k);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  bmps.forEach((b, i) => b && ctx.drawImage(b, (i % k) * n, Math.floor(i / k) * n));
+  const elev = decodeElevations(ctx.getImageData(0, 0, n * k, n * k).data);
+  // The tile's corner and pixel step in grid pixels.
+  const step = (n * k) / up / 256;
+  return { elev, w: n * k, x0: (x % up) * 256 * step, y0: (y % up) * 256 * step, step };
+}
+
+/** The photo where the ground dries at low water (above MLLW), clear elsewhere; drawn half strength over
+ * the bathymetry's red. On land the regular photo covers it. */
+async function drying(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap> {
+  const canvas = new OffscreenCanvas(256, 256);
+  const ctx = canvas.getContext("2d")!; // even for a clear tile: transferring needs a context
+  const [g, blob] = await Promise.all([
+    elevations(z, x, y, signal),
+    tiles.get(z > 16 ? "land-photo-fine" : "land-photo")!(z, x, y, signal),
+  ]);
+  if (g && blob) {
+    const a = dryingAlpha(g.elev, g.w, g.w, g.x0, g.y0, g.step, 256);
+    if (a.some((v) => v)) {
+      const rgba = new Uint8ClampedArray(256 * 256 * 4);
+      for (let i = 0; i < a.length; i++) rgba[4 * i + 3] = a[i]!;
+      ctx.putImageData(new ImageData(rgba, 256, 256), 0, 0);
+      ctx.globalCompositeOperation = "source-in";
+      ctx.drawImage(await createImageBitmap(blob), 0, 0, 256, 256);
+    }
+  }
+  return canvas.transferToImageBitmap();
+}
+
 function hosted(service: string) {
   return async (z: number, x: number, y: number, signal: AbortSignal) => {
     const r = await fetch(`${USGS}/${service}/MapServer/tile/${z}/${y}/${x}`, { signal });
@@ -74,14 +123,23 @@ function hosted(service: string) {
 
 /** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `has`:
  * whether the region has it. Without topo, or on a browser that can't cut tiles off the main canvas, the land stays plain. */
-export function wireLandMap(map: MlMap, url: (layer: string) => string, has: (layer: string) => boolean) {
+export function wireLandMap(
+  map: MlMap,
+  url: (layer: string) => string,
+  has: (layer: string) => boolean,
+  demZoom?: number,
+) {
   if (!has("land-topo") || typeof OffscreenCanvas === "undefined") return;
   rings = fetch(url("land"))
     .then((r) => r.json())
     .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
       worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
     );
-  addProtocol("land", async (req, abort) => ({ data: await clipped(req.url, abort.signal) }));
+  addProtocol("land", async (req, abort) => {
+    const [name, z, x, y] = req.url.replace("land://", "").split("/");
+    if (name === "land-drying") return { data: await drying(Number(z), Number(x), Number(y), abort.signal) };
+    return { data: await clipped(req.url, abort.signal) };
+  });
 
   const base = map.getStyle().layers;
   const firstLabel = base.find((l) => l.type === "symbol")?.id;
@@ -119,16 +177,22 @@ export function wireLandMap(map: MlMap, url: (layer: string) => string, has: (la
       own("land-photo-fine"); // near the sea only, as land-topo-fine
       raster("photo", "land-photo-fine", { minzoom: 17, maxzoom: 18 });
     }
+    // Through the drying strip, over the bathymetry (under its contours, MPAs and our land fill).
+    if (demZoom !== undefined && has("bathy-dem")) {
+      dem = { pm: new PMTiles(url("bathy-dem")), zoom: demZoom };
+      const maxzoom = has("land-photo-fine") ? 18 : 16;
+      map.addSource("land-drying", { type: "raster", tiles: ["land://land-drying/{z}/{x}/{y}"], tileSize, minzoom: DRYING_MIN_ZOOM, maxzoom });
+      add(["photo"], { id: "land-drying", type: "raster", source: "land-drying", paint: { "raster-opacity": DRYING_OPACITY, "raster-fade-duration": 0 } }, "fishtopo-outside");
+    }
   } else {
     tiles.set("land-photo", hosted("USGSImageryOnly"));
     raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM, attribution: HOSTED_PHOTO_CREDIT });
   }
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);
 
-  // --- Topo: OSM land cover tints the relief, then contours and water. ---
+  // --- Topo: OSM woods tint the relief (sand is in the tiles, cut at the coast), then contours and water. ---
   const cls = ["get", "class"];
   vec(["topo"], { id: "land-wood", type: "fill", ...VEC, "source-layer": "landcover", filter: ["==", cls, "wood"], paint: { "fill-color": "#7fa45c", "fill-opacity": 0.3 } });
-  vec(["topo"], { id: "land-sand", type: "fill", ...VEC, "source-layer": "landcover", filter: ["==", cls, "sand"], paint: { "fill-color": "#f7dd83", "fill-opacity": 0.75 } });
   vec(["topo"], { id: "land-lake", type: "fill", ...VEC, "source-layer": "water", filter: ["!=", cls, "ocean"], paint: { "fill-color": "#9cc3dd" } });
   vec(["topo"], { id: "land-stream", type: "line", ...VEC, "source-layer": "waterway", minzoom: 12, paint: { "line-color": "#7fb0d0", "line-width": 1 } });
   if (has("land-contours")) {

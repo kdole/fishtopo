@@ -105,7 +105,7 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
-    wireLandMap(map, url, (k) => k in manifest.layers);
+    wireLandMap(map, url, (k) => k in manifest.layers, manifest.dem?.zoom);
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;

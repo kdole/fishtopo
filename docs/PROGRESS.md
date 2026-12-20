@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 (plan extended with Krishna's feature list; main open questions)_
+_Last updated: 2026-12-20 (drying strip on photos, beach sand on topo: local only)_
 
 ## Done
 - 2026-12-10 — Project set up, modelled on tunatemp: CLAUDE.md ("where things live" table, so each fact has one home), README, .gitignore, docs/. `git init` (no commits yet).
@@ -15,6 +15,7 @@ _Last updated: 2026-12-19 (plan extended with Krishna's feature list; main open 
 - 2026-12-10 — `brew install gdal` broke Homebrew `node` (gotcha in CLAUDE.md); fixed with `brew upgrade node` (24.5 → 26.15). tunatemp's `npm test`/build should be re-run once on Node 26.
 
 ## In progress
+- 2026-12-20 — **Drying strip and beach sand** (Krishna: "try the drying strip … try the cream strip as well"; ADR-050 update), built locally, **not published or pushed**. Photo: the photo shows at 50 % through the red where the ground is above MLLW; the photo tiles now reach over the drying strip too (`land-photo` 141 MB, `land-photo-fine` 127 MB: +32 MB). Topo: beach sand baked into the tiles fills the cream strip and no longer spills past the coast; vector sand layer removed. Screenshots `pipeline/data/scratch/landmap/strip/photo-sheet.png`, `topo-sheet.png`. App tests 45, pipeline land tests 7; smoke and smoke:tools pass in Chromium and WebKit; Photo loads in 0.3–1.6 s in both. Found on the way (not fixed, older): a small gap in the bathymetry relief beside the rocks at the south end of Montara State Beach (the relief is transparent where our land outline isn't land), so the plain base shows there. Old topo tiles kept in `pipeline/data/scratch/landmap/strip/topo-backup/`.
 - 2026-12-20 — **Our photos published** (Krishna's OK): build `20261220T212034Z`, app pushed (`7ed3cf3`) and deployed. Live smoke passes in Chromium and WebKit; live Photo view loads only our tiles, none from USGS.
 - 2026-12-19 — Our photos built: NAIP May 2024 for `duxbury-pigeonpt` (`land-photo` 138 MB, `land-photo-fine` 98 MB). Screenshots `pipeline/data/scratch/landmap/photo/sheet.png`.
 - 2026-12-19 — Pale line along the coast at high zoom (Krishna): the plain land fill showed past the land tiles' soft edge; the tiles now reach one pixel further. Live since 2026-12-20. The app also reads our own photos when a region has them (`land-photo`).

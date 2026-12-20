@@ -1,7 +1,8 @@
 """The land map (ADR-050): shaded topo from 3DEP lidar and OSM, and NAIP aerial photos. Opt-in steps `land-topo`, `land-photo`.
 
 Covers the region's land polygon (`land.geojson`, ADR-039) and isn't cut at the coast: the app clips it.
-- `land-topo.pmtiles`: relief, cream → tan with height, from 2 m lidar.
+- `land-topo.pmtiles`: relief, cream → tan with height, from 2 m lidar; beaches sand-coloured (OSM sand,
+  plus low flat ground between it and the water, which OSM often leaves out).
 - `land-topo-fine.pmtiles`: one zoom more, from the 1 m lidar, only inside `fine_bbox`.
 - `land-contours.pmtiles`: height contours in feet. `land-places.geojson`: landmarks and launch features.
 - `land-photo.pmtiles`: photos; `land-photo-fine.pmtiles`: the sharpest zooms, only near the region's sea.
@@ -26,8 +27,9 @@ from rasterio.features import geometry_mask
 from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window, from_bounds
 from scipy.ndimage import gaussian_filter
-from shapely.geometry import box, shape
-from shapely.ops import transform, unary_union
+from shapely import clip_by_rect
+from shapely.geometry import LineString, Polygon, box, shape
+from shapely.ops import polygonize, transform, unary_union
 from shapely.prepared import prep
 
 from . import render, tiles
@@ -49,6 +51,8 @@ TINT = np.array(
     ],
     float,
 )
+SAND = np.array([247, 221, 131], float)  # the app's old sand fill (#f7dd83 at 75 %)
+SAND_ALPHA = 0.75
 VSI_ENV = {
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "GDAL_HTTP_MAX_RETRY": "6",
@@ -201,8 +205,49 @@ def shade(dem: np.ndarray, cell: float, zfactor: float, azimuth: float) -> np.nd
     return np.clip(rgb * (0.45 + 0.55 * f), 0, 255).astype("uint8")
 
 
-def relief(lcfg: dict, dem: dict, azimuth: float, area, out: Path) -> None:
+def beach_mask(dem: np.ndarray, px: float, sand, zone, tr, shp, b: dict) -> np.ndarray:
+    """0–1 sand cover of a block (EPSG:3857 grid): OSM sand, plus ground in `zone` (by the water and near
+    OSM sand) that is low and flat enough to be beach. Rasterized at 2× and averaged: soft edges."""
+    x0, y1 = tr * (0, 0)
+    x1, y0 = tr * (shp[1], shp[0])
+    rect = (x0, y0, x1, y1)
+    tr2, shp2 = tr * tr.scale(0.5), (shp[0] * 2, shp[1] * 2)
+
+    def cover(g):
+        g = clip_by_rect(g, *rect)
+        if g.is_empty:
+            return np.zeros(shp, "float32")
+        m = ~geometry_mask([g], shp2, tr2)
+        return m.reshape(shp[0], 2, shp[1], 2).mean((1, 3), dtype="float32")
+
+    out = cover(sand)
+    near = cover(zone)
+    if near.any():
+        gy, gx = np.gradient(dem, px)
+        slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+        low = np.clip((b["max_height_m"] - dem) / 1.0, 0, 1) * np.clip(
+            (b["max_slope_deg"] - slope) / 4, 0, 1
+        )
+        out = np.maximum(out, near * gaussian_filter(low, 1.0))
+    return out
+
+
+def beach_zones(lcfg: dict, area, sand_ll):
+    """(sand, zone) in EPSG:3857: OSM sand on our land, and the strip within `coast_m` of the coast and
+    `near_sand_m` of that sand, where low flat ground counts as beach too."""
+    b = lcfg["beach"]
+    to_utm = Transformer.from_crs("EPSG:4326", CRS, always_xy=True).transform
+    to_m = Transformer.from_crs(CRS, "EPSG:3857", always_xy=True).transform
+    land = transform(to_utm, area)
+    sand = transform(to_utm, sand_ll).intersection(land)
+    strip = land.difference(land.buffer(-b["coast_m"]))
+    zone = strip.intersection(sand.buffer(b["near_sand_m"]))
+    return transform(to_m, sand), transform(to_m, zone)
+
+
+def relief(lcfg: dict, dem: dict, azimuth: float, area, out: Path, beach=None) -> None:
     mid = math.cos(math.radians((area.bounds[1] + area.bounds[3]) / 2))
+    bcfg = lcfg.get("beach")
 
     def draw(z, tr, shp, px):
         if z > lcfg["max_zoom"]:
@@ -215,12 +260,18 @@ def relief(lcfg: dict, dem: dict, azimuth: float, area, out: Path) -> None:
             a = tiles.warp_to(src, tr, shp, Resampling.average)
         # Less exaggeration close in, where real slopes fill the screen.
         zf = float(np.interp(z, [11, 14, 17], [2.0, 1.5, 1.2]))
-        return shade(np.nan_to_num(a, nan=0.0), px * mid, zf, azimuth)
+        a = np.nan_to_num(a, nan=0.0)
+        rgb = shade(a, px * mid, zf, azimuth)
+        if beach is not None and z >= bcfg["min_zoom"]:
+            m = beach_mask(a, px * mid, *beach, tr, shp, bcfg)[..., None] * SAND_ALPHA
+            if m.any():
+                rgb = (rgb * (1 - m) + SAND * m).astype("uint8")
+        return rgb
 
     def write(name, where, zooms):
         tiles.write_pyramid(out / name, where.bounds, zooms, 256, draw, "webp", 80,
                             {"name": "FishTopo land relief", "attribution": lcfg["attribution"]},
-                            method=4, want=touching(where))  # fmt: skip
+                            method=4, want=touching(where), margin_px=16)  # fmt: skip
 
     write("land-topo.pmtiles", area, range(lcfg["min_zoom"], lcfg["max_zoom"] + 1))
     fine = out / "land-topo-fine.pmtiles"
@@ -291,6 +342,60 @@ def fetch_places(url: str, raw: Path, region: str, area) -> Path:
     raise RuntimeError(f"Overpass: {r.status_code}")
 
 
+def fetch_sand(url: str, raw: Path, region: str, area) -> Path:
+    """OSM beaches and sand as polygons (Overpass `out geom`), cached per region and bbox."""
+    key = digest(list(area.bounds))[:12]
+    f = raw / f"sand_{region}_{key}.json"
+    if f.exists():
+        return f
+    w, s, e, n = area.bounds
+    q = f"""[out:json][timeout:180][bbox:{s},{w},{n},{e}];
+      (way[natural~"^(beach|sand)$"]; relation[natural~"^(beach|sand)$"];); out geom;"""
+    for k in range(5):
+        r = httpx.post(
+            url, data={"data": q}, timeout=240, headers={"User-Agent": USER_AGENT}
+        )
+        if r.status_code == 200:
+            f.write_text(json.dumps(r.json()))
+            return f
+        time.sleep(10 * (k + 1))
+    raise RuntimeError(f"Overpass: {r.status_code}")
+
+
+def sand_polygons(elements: list[dict]):
+    """Union of the closed ways and multipolygon relations (outer minus inner rings), lon/lat."""
+
+    def line(geom):
+        return [(p["lon"], p["lat"]) for p in geom]
+
+    polys = []
+    for e in elements:
+        if (
+            e["type"] == "way"
+            and len(e.get("geometry", [])) >= 4
+            and e["geometry"][0] == e["geometry"][-1]
+        ):
+            polys.append(Polygon(line(e["geometry"])).buffer(0))
+        elif e["type"] == "relation":
+            rings = {"outer": [], "inner": []}
+            for m in e.get("members", []):
+                if m["type"] == "way" and m.get("geometry") and m.get("role") in rings:
+                    rings[m["role"]].append(LineString(line(m["geometry"])))
+            outer = (
+                unary_union(list(polygonize(unary_union(rings["outer"]))))
+                if rings["outer"]
+                else None
+            )
+            if outer is not None and not outer.is_empty:
+                inner = (
+                    list(polygonize(unary_union(rings["inner"])))
+                    if rings["inner"]
+                    else []
+                )
+                polys.append(outer.difference(unary_union(inner)) if inner else outer)
+    return unary_union(polys) if polys else Polygon()
+
+
 def place(tags: dict) -> dict | None:
     """An OSM element's properties for the app; None for parking the public can't use."""
     mm = tags.get("man_made")
@@ -349,12 +454,25 @@ def build_topo(cfg: dict, region: str, d: dict[str, Path]) -> None:
     src = fetch_places(cfg["land"]["overpass_url"], raw, region, area)
     fc = places(json.loads(src.read_text())["elements"])
     (out / "land-places.geojson").write_text(json.dumps(fc, separators=(",", ":")))
+    beach = None
+    if "beach" in lcfg:
+        sand = sand_polygons(
+            json.loads(
+                fetch_sand(cfg["land"]["overpass_url"], raw, region, area).read_text()
+            )["elements"]
+        )
+        beach = beach_zones(lcfg, area, sand)
+        log.info(
+            "land topo: OSM sand %.2f km², beach zone %.2f km²",
+            beach[0].area / 1e6,
+            beach[1].area / 1e6,
+        )
     dem = fetch_dem(lcfg, raw, region, area)
     with ThreadPoolExecutor(1) as ex:  # the contours are mostly GDAL's own processes
         job = ex.submit(
             contours, lcfg, dem["2m"], area, d["work"], out / "land-contours.pmtiles"
         )
-        relief(lcfg, dem, cfg["derive"]["hillshade"]["azimuth"], area, out)
+        relief(lcfg, dem, cfg["derive"]["hillshade"]["azimuth"], area, out, beach)
         job.result()
     log.info("land topo: %d places → %s", len(fc["features"]), out)
 
@@ -479,6 +597,33 @@ def near_sea(sea_area, land, km: float):
     return transform(back, a.difference(b).simplify(20).buffer(1000 * km)).intersection(land)  # fmt: skip
 
 
+def drying_tiles(out: Path, dry_above_m: float, sub: int = 4):
+    """Boxes (lon/lat) of the parts (1/`sub` of a tile each way) of the depth tiles (`bathy-dem.pmtiles`,
+    one zoom) with ground between MLLW and `dry_above_m`: the drying strip, where the app shows the photo
+    through the bathymetry. Land is capped at `dry_above_m` in those tiles, so it doesn't count."""
+    import io
+
+    from PIL import Image
+    from pmtiles.reader import MmapSource, all_tiles
+
+    boxes = []
+    with open(out / "bathy-dem.pmtiles", "rb") as f:
+        for (z, x, y), data in all_tiles(MmapSource(f)):
+            a = np.asarray(Image.open(io.BytesIO(data)).convert("RGBA")).astype("int32")
+            e = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+            dry = (e > 0) & (e < dry_above_m - 0.05) & (a[..., 3] > 0)
+            n = dry.shape[0] // sub
+            for j, i in zip(
+                *np.nonzero(dry.reshape(sub, n, sub, n).any((1, 3))), strict=True
+            ):
+                boxes.append(
+                    tile_box(
+                        z + int(math.log2(sub)), x * sub + int(i), y * sub + int(j)
+                    )
+                )
+    return unary_union(boxes)
+
+
 def photos(pcfg: dict, src: dict, area, near, out: Path) -> None:
     def draw(z, tr, shp, px):
         path = src["8m"] if z <= 13 else src["1.2m"] if z <= 16 else src["0.6m"]
@@ -511,6 +656,13 @@ def build_photo(cfg: dict, region: str, sea_area, d: dict[str, Path]) -> None:
     raw.mkdir(parents=True, exist_ok=True)
     area = land_area(out)
     near = near_sea(sea_area, area, pcfg["fine_within_km"])
+    # Also over the drying strip, which reaches past the tiles that touch land (Pillar Point's reef).
+    dry = drying_tiles(out, cfg["land"]["dry_above_m"])
+    area, near = area.union(dry), near.union(dry)
+    log.info(
+        "land photos: with the drying strip, %d parts",
+        len(getattr(near, "geoms", [near])),
+    )
     # A fine tile on the edge of `near` reaches up to ~350 m past it.
     src = fetch_photos(pcfg, raw, region, area, near.buffer(0.005))
     photos(pcfg, src, area, near, out)
