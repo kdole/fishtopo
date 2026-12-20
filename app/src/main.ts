@@ -21,6 +21,7 @@ import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { button, h } from "./ui/dom";
+import { wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
 import { closeSheet, sheetOpen } from "./ui/sheet";
@@ -104,10 +105,7 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
-    // Land map comparison (PLAN Phase 7): only with ?land in the URL, its code loaded only then.
-    if (new URLSearchParams(location.search).has("land")) {
-      void import("./ui/landmap").then((m) => m.wireLandMap(map, url("land"), new URL("../landmap/", base).href));
-    }
+    wireLandMap(map, url, (k) => k in manifest.layers);
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;

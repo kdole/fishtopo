@@ -278,6 +278,33 @@ navaids:                    # NOAA ENC hazards and aids to navigation (ADR-046):
   max_zoom: 14
   attribution: "Hazards and aids: NOAA ENC data (charts.noaa.gov), not an official ENC."
 
+landmap:                    # land topo (ADR-050): `fishtopo build --steps land-topo`; opt-in (a few GB of lidar), after the bathymetry
+  tnm_url: https://tnmaccess.nationalmap.gov/api/v1/products   # lists the 3DEP 1 m lidar tiles
+  dem_projects:             # where 3DEP projects overlap, the first listed wins; unlisted ones come last
+    - CA_CaliforniaGaps_B23
+    - CA_SanFrancisco_B23
+    - CA_AlamedaCounty_2021_B21
+    - CA_SantaCruzCounty_2020_A20
+    - CA_SantaClaraCounty_2020_A20
+  min_zoom: 8
+  max_zoom: 16              # 2 m lidar ≈ z16 here
+  fine_bbox: [-122.535, 37.485, -122.455, 37.610]   # one zoom more from 1 m lidar: Pedro Point → Pillar Point (the test area)
+  contours:
+    interval_ft: 40         # the app draws every 200 ft heavier and labels it
+    min_zoom: 12
+    max_zoom: 15
+  photo:                    # `--steps land-photo`: NAIP 0.6 m, read from Microsoft's copy (several GB)
+    stac_url: https://planetarycomputer.microsoft.com/api/stac/v1
+    token_url: https://planetarycomputer.microsoft.com/api/sas/v1/token/naip   # free, no account
+    year: 2024              # flown 20 and 29 May 2024 here
+    min_zoom: 8
+    max_zoom: 16
+    fine_max_zoom: 18       # max_zoom + 1 … this, only on land this close to the region's sea:
+    fine_within_km: 1.0
+    quality: 75             # WebP
+    attribution: "Aerial photos: USDA NAIP, May 2024."
+  attribution: "Land relief: 3DEP data available from U.S. Geological Survey, National Geospatial Program."
+
 derive:
   hillshade:                # single light from the NE (ADR-017, ADR-023); multidirectional: true for the old look
     multidirectional: false

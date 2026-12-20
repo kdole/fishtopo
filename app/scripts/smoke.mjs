@@ -100,6 +100,24 @@ await page
   .catch(() => errors.push("tap mark stays hidden under the readout"));
 await page.keyboard.press("Escape");
 if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("Escape didn't clear the readout and mark");
+
+// Land map (ADR-050): topo first, each option switches and draws, and the choice survives a reload.
+const landLayers = () =>
+  page.evaluate(() => {
+    const m = window.__fishtopoMap;
+    return ["land-topo", "land-photo"].filter((id) => m.getLayer(id) && m.getLayoutProperty(id, "visibility") !== "none").join();
+  });
+if (await page.$("#land-switch")) {
+  if ((await landLayers()) !== "land-topo") errors.push(`land map starts as "${await landLayers()}", not topo`);
+  for (const [name, want] of [["Photo", "land-photo"], ["Topo", "land-topo"], ["Plain", ""]]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await idle();
+    if ((await landLayers()) !== want) errors.push(`land map: ${name} shows "${await landLayers()}"`);
+  }
+  await page.reload();
+  await page.waitForSelector("#land-switch", { timeout: 30_000 });
+  if ((await landLayers()) !== "") errors.push("land map: the choice didn't survive a reload");
+} else errors.push("no land map switch");
 await browser.close();
 if (errors.length) {
   console.error("FAIL\n" + errors.join("\n"));

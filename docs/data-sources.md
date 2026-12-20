@@ -114,7 +114,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 **NAIP aerial photos** (USDA) ✅ (checked 2026-12-19): 0.6 m, natural colour + infrared; California about every two years (2020, 2022, 2024 here).
 - **Licence:** [USDA's data.gov entry](https://catalog.data.gov/dataset/national-agriculture-imagery-program-naip-imagery) (Farm Production and Conservation Business Center, updated July 2025) gives the US public domain label, as does USGS's; credit USDA. Wikipedia mentions a possible move to licensed commercial imagery after 2019: nothing found at the source; read the metadata of the year actually used before a full build. ⚠️
 - **USGSNAIPPlus** image server (`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer`, `exportImage`): the test area is 18–19 May 2022. Slow (~20 s per 2048 px block) and fails under more than ~3 requests at once.
-- **Microsoft Planetary Computer** copy (`naip` collection, cloud-optimised GeoTIFFs, free token): also has **29 May 2024** for all five files of the test area; roughly 3× faster to read, ~400 MB per 6 × 7 km file. Better for a full build. ⚠️ (not used yet)
+- **Microsoft Planetary Computer** copy (`naip` collection, cloud-optimised GeoTIFFs, free token): also has **29 May 2024** for all five files of the test area; roughly 3× faster to read, ~400 MB per 6 × 7 km file. Better for a full build. ⚠️ (20 and 29 May 2024 cover all the land of `duxbury-pigeonpt`, 72 files; not used yet)
 - Useful zoom: 18 (0.47 m pixels). The gain over the hosted z16 is large: cars, stairs and single rocks show.
 
 **USGS 3DEP elevation** ✅ (checked 2026-12-19): same USGS terms; credit "Data available from U.S. Geological Survey, National Geospatial Program." 1 m lidar, project CA_CaliforniaGaps_B23 (flown 5 Sep – 11 Dec 2023), NAVD88, UTM 10N, cloud-optimised GeoTIFFs of 10 × 10 km on `prd-tnm.s3.amazonaws.com` (a window can be read without the whole file). Covers 99.9 % of the test area's land. 10 m everywhere. 1 m coverage of the rest of the coast not checked. 🔎 Useful zoom: 17.
@@ -138,7 +138,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 | Photo to z16, z17–18 only within 1 km of the sea | 0.46 (z18) | 1,210 MB | 24 MB |
 | USGS topo (hosted JPEG, z16 sampled, lower zooms estimated) | 0.08 (z16) | ~460 MB | ~14 MB |
 
-Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; list in `notebooks/land_map.py`); their first overviews (2 m) are a 1.1 GB download.
+Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; order of preference in `pipeline/config.yaml` `landmap`); their first overviews (2 m) are a 1.1 GB download.
 
 ## Launch spots (PLAN Phase 7; looked at 2026-12-19) 🔎
 - **YourCoast** (California Coastal Commission): official JSON API of public coastal access points (1,500+ per its docs), `https://coastal.ca.gov/open-data/api-docs`. `api.coastal.ca.gov` didn't answer on 2026-12-19; fields and "Conditions of Use" not read. ⚠️

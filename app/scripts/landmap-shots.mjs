@@ -1,6 +1,6 @@
-// Screenshots of the land map comparison (`?land`, PLAN Phase 7) against a running dev server: every option
+// Screenshots of the land map (ADR-050) against a running dev server: every option
 // at the same spots and zooms, at phone size.
-//   node scripts/landmap-shots.mjs OUT_DIR [--url http://localhost:5173/] [--own 0] [--only montara-close] [--modes topo,photo] [--browser webkit]
+//   node scripts/landmap-shots.mjs OUT_DIR [--url http://localhost:5173/] [--only montara-close] [--modes topo,photo] [--browser webkit]
 import { mkdirSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -9,7 +9,6 @@ const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     url: { type: "string", default: "http://localhost:5173/" },
-    own: { type: "string", default: "1" },
     only: { type: "string" },
     modes: { type: "string", default: "plain,topo,photo" },
     browser: { type: "string", default: "chromium" },
@@ -34,7 +33,7 @@ const errors = [];
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-await page.goto(`${o.url}?land=plain&own=${o.own}`);
+await page.goto(`${o.url}?land=plain`);
 await page.waitForSelector("#land-switch", { timeout: 60_000 });
 for (const [name, [center, zoom]] of Object.entries(VIEWS)) {
   if (o.only && !o.only.split(",").includes(name)) continue;

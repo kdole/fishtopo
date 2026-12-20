@@ -1,7 +1,5 @@
-/** Land map comparison (PLAN Phase 7): base map, shaded topo or aerial photo on land, switchable
- * on the map. Loaded only when the URL has `?land` (`?land=topo|photo|plain`), so the public site is
- * unchanged. Our own sharper test tiles (pipeline/notebooks/land_map.py) are drawn over USGS's hosted
- * ones where they exist; `&own=0` leaves them out. */
+/** The land map (ADR-050): shaded topo (our tiles), aerial photo or the plain base map on land, with a
+ * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import { PMTiles } from "pmtiles";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
@@ -17,12 +15,21 @@ type Mode = (typeof MODES)[number][0];
 
 const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services";
 const HOSTED_MAX_ZOOM = 16; // the caches answer 404 past it
-const HOSTED: Record<Exclude<Mode, "plain">, { service: string; credit: string }> = {
-  topo: { service: "USGSShadedReliefOnly", credit: "Land relief: 3DEP data available from U.S. Geological Survey, National Geospatial Program" },
-  photo: { service: "USGSImageryOnly", credit: "Aerial photos: USDA NAIP; map services and data available from U.S. Geological Survey, National Geospatial Program" },
-};
+const TOPO_CREDIT = "Land relief: 3DEP data available from U.S. Geological Survey, National Geospatial Program";
+const PHOTO_CREDIT = "Aerial photos: USDA NAIP; map services and data available from U.S. Geological Survey, National Geospatial Program";
+const KEY = "fishtopo-land";
 const VEC = { source: "openmaptiles" };
-const PARAMS = new URLSearchParams(location.search);
+
+function savedMode(): Mode {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(KEY);
+  } catch {
+    // storage blocked: the default
+  }
+  const want = new URLSearchParams(location.search).get("land") || saved;
+  return MODES.find(([m]) => m === want)?.[0] ?? "topo";
+}
 
 /** Raster sources `land://<name>/{z}/{x}/{y}`: the tile with everything seaward of our coastline cut away,
  * so the photo or relief meets the bathymetry exactly where the plain land fill does. */
@@ -59,9 +66,11 @@ function hosted(service: string) {
   };
 }
 
-/** Adds every option's layers (hidden) and the switch in the panel. `land`: URL of the region's land polygon. */
-export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) {
-  rings = fetch(landUrl)
+/** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `has`:
+ * whether the region has it. Without topo, or on a browser that can't cut tiles off the main canvas, the land stays plain. */
+export function wireLandMap(map: MlMap, url: (layer: string) => string, has: (layer: string) => boolean) {
+  if (!has("land-topo") || typeof OffscreenCanvas === "undefined") return;
+  rings = fetch(url("land"))
     .then((r) => r.json())
     .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
       worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
@@ -79,33 +88,26 @@ export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) 
     for (const m of modes) layers[m].push(l.id);
   };
 
-  // `&own=0`: hosted tiles only. A missing file gets the dev server's index.html, not a 404.
-  const own =
-    PARAMS.get("own") !== "0" &&
-    (await fetch(dataUrl + "places.geojson").then((r) => r.ok && !!r.headers.get("content-type")?.includes("json"), () => false));
-
-  for (const mode of ["topo", "photo"] as const) {
-    const { service, credit } = HOSTED[mode];
-    tiles.set(mode, hosted(service));
-    map.addSource(`land-${mode}`, { type: "raster", tiles: [`land://${mode}/{z}/{x}/{y}`], tileSize, maxzoom: HOSTED_MAX_ZOOM, attribution: credit });
-    add([mode], { id: `land-${mode}`, type: "raster", source: `land-${mode}`, paint: { "raster-fade-duration": 0 } }, aboveLand);
-    if (!own) continue;
-    // topo-fine: zoom 17 from the 1 m lidar, test area only; drawn over the region's topo.
-    for (const file of mode === "topo" ? ["topo", "topo-fine"] : [mode]) {
-      const pm = new PMTiles(`${dataUrl}${file}.pmtiles`);
-      const head = await pm.getHeader().catch(() => null); // not built: the hosted tiles alone
-      if (!head) continue;
-      tiles.set(`own-${file}`, async (z, x, y, signal) => {
-        const t = await pm.getZxy(z, x, y, signal);
-        return t ? new Blob([t.data]) : null;
-      });
-      map.addSource(`land-own-${file}`, {
-        type: "raster", tiles: [`land://own-${file}/{z}/{x}/{y}`], tileSize, minzoom: head.minZoom, maxzoom: head.maxZoom,
-        bounds: [head.minLon, head.minLat, head.maxLon, head.maxLat],
-      });
-      add([mode], { id: `land-own-${file}`, type: "raster", source: `land-own-${file}`, paint: { "raster-fade-duration": 0 } }, aboveLand);
-    }
+  const raster = (mode: Mode, id: string, spec: object) => {
+    map.addSource(id, { type: "raster", tiles: [`land://${id}/{z}/{x}/{y}`], tileSize, ...spec });
+    add([mode], { id, type: "raster", source: id, paint: { "raster-fade-duration": 0 } }, aboveLand);
+  };
+  const own = (layer: string) => {
+    const pm = new PMTiles(url(layer));
+    tiles.set(layer, async (z, x, y, signal) => {
+      const t = await pm.getZxy(z, x, y, signal);
+      return t ? new Blob([t.data]) : null;
+    });
+  };
+  own("land-topo");
+  raster("topo", "land-topo", { minzoom: 8, maxzoom: 16, attribution: TOPO_CREDIT });
+  // One zoom sharper where we have it; a missing tile is clear, so the region's topo shows through.
+  if (has("land-topo-fine")) {
+    own("land-topo-fine");
+    raster("topo", "land-topo-fine", { minzoom: 17, maxzoom: 17 });
   }
+  tiles.set("land-photo", hosted("USGSImageryOnly"));
+  raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM, attribution: PHOTO_CREDIT });
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);
 
   // --- Topo: OSM land cover tints the relief, then contours and water. ---
@@ -114,8 +116,8 @@ export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) 
   vec(["topo"], { id: "land-sand", type: "fill", ...VEC, "source-layer": "landcover", filter: ["==", cls, "sand"], paint: { "fill-color": "#f7dd83", "fill-opacity": 0.75 } });
   vec(["topo"], { id: "land-lake", type: "fill", ...VEC, "source-layer": "water", filter: ["!=", cls, "ocean"], paint: { "fill-color": "#9cc3dd" } });
   vec(["topo"], { id: "land-stream", type: "line", ...VEC, "source-layer": "waterway", minzoom: 12, paint: { "line-color": "#7fb0d0", "line-width": 1 } });
-  if (own) {
-    map.addSource("land-contours", { type: "vector", url: `pmtiles://${dataUrl}topo-contours.pmtiles` });
+  if (has("land-contours")) {
+    map.addSource("land-contours", { type: "vector", url: `pmtiles://${url("land-contours")}` });
     const index = ["==", ["%", ["get", "ft"], 200], 0];
     vec(["topo"], {
       id: "land-contour", type: "line", source: "land-contours", "source-layer": "contours", minzoom: 12,
@@ -152,8 +154,8 @@ export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) 
   }
 
   // --- Landmarks and launch features (OSM): the same on topo and photo. ---
-  if (own) {
-    map.addSource("land-places", { type: "geojson", data: dataUrl + "places.geojson" });
+  if (has("land-places")) {
+    map.addSource("land-places", { type: "geojson", data: url("land-places") });
     const kind = ["get", "kind"];
     // Text glyphs the label font has, so the test needs no icon set.
     const glyph = ["match", kind, "peak", "▲", "tower", "┻", "tank", "●", "lighthouse", "★", "ramp", "RAMP", "parking", "P", "•"];
@@ -190,7 +192,7 @@ export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) 
   const original = new Map(labels.map((l) => [l.id, LABEL_PAINT.map((k) => map.getPaintProperty(l.id, k))]));
   const isWaterName = (id: string) => id.startsWith("water");
 
-  const buttons = new Map(MODES.map(([m, text]) => [m, button(text, () => show(m))]));
+  const buttons = new Map(MODES.map(([m, text]) => [m, button(text, () => choose(m))]));
   const show = (mode: Mode) => {
     for (const [m, b] of buttons) b.setAttribute("aria-pressed", String(m === mode));
     const on = new Set(layers[mode]);
@@ -214,11 +216,15 @@ export async function wireLandMap(map: MlMap, landUrl: string, dataUrl: string) 
       map.setPaintProperty("land-places", "text-halo-color", photo ? "rgba(0,0,0,0.85)" : "rgba(255,252,240,0.95)");
       map.setPaintProperty("land-places", "text-halo-width", 1.6);
     }
-    const u = new URL(location.href);
-    u.searchParams.set("land", mode);
-    history.replaceState(null, "", u);
+  };
+  const choose = (mode: Mode) => {
+    show(mode);
+    try {
+      localStorage.setItem(KEY, mode);
+    } catch {
+      // storage blocked: the choice lasts until the page closes
+    }
   };
   document.getElementById("panel")!.append(h("div", { id: "land-switch", role: "group", ariaLabel: "Land map" }, ...buttons.values()));
-  const first = MODES.find(([m]) => m === PARAMS.get("land"))?.[0] ?? "plain";
-  show(first);
+  show(savedMode());
 }

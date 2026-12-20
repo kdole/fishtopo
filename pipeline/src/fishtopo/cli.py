@@ -1,4 +1,4 @@
-"""`fishtopo build --region <name> [--steps merge relief dem contours mpa navaids] [--workers N] [--force]`."""
+"""`fishtopo build --region <name> [--steps merge relief dem contours mpa navaids land-topo land-photo] [--workers N] [--force]`."""
 
 from __future__ import annotations
 
@@ -13,12 +13,24 @@ from rasterio.windows import Window
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-from . import build, coast, contours, mpa, navaids, publish, render, stack, tiles
+from . import (
+    build,
+    coast,
+    contours,
+    landmap,
+    mpa,
+    navaids,
+    publish,
+    render,
+    stack,
+    tiles,
+)
 from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 RASTER_STEPS = ("merge", "relief", "dem", "contours")
 LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-046)
 STEPS = (*RASTER_STEPS, *LAYER_STEPS)
+OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation."
 log = logging.getLogger("fishtopo")
 
@@ -40,6 +52,12 @@ def cmd_build(args):
             reg.area_lonlat(),
             d["out"] / "navaids.pmtiles",
         )
+    if set(steps) & set(OPT_IN_STEPS) and set(steps) & set(RASTER_STEPS):
+        raise SystemExit("build the bathymetry first, then the land steps alone")
+    if "land-topo" in steps:
+        landmap.build_topo(cfg, reg.name, d)
+    if "land-photo" in steps:
+        landmap.build_photo(cfg, reg.name, reg.area_lonlat(), d)
     if not set(steps) & set(RASTER_STEPS):
         update_manifest(cfg, d["out"])
         log.info("done in %.1f s → %s", time.time() - t0, d["out"])
@@ -275,6 +293,12 @@ def cmd_build(args):
 EXTRA_LAYERS = {
     "mpa": "mpa.geojson",
     "navaids": "navaids.pmtiles",
+    "land-topo": "land-topo.pmtiles",
+    "land-topo-fine": "land-topo-fine.pmtiles",
+    "land-contours": "land-contours.pmtiles",
+    "land-places": "land-places.geojson",
+    "land-photo": "land-photo.pmtiles",
+    "land-photo-fine": "land-photo-fine.pmtiles",
 }  # manifest key → file
 
 
@@ -285,9 +309,12 @@ def extra_layers(out) -> dict[str, str]:
 
 def attribution(cfg: dict, out) -> str:
     """The manifest's attribution line: each extra layer's source, then the bathymetry's (which ends
-    with "Not for navigation.")."""
+    with "Not for navigation."). The land map's credit is with its sources in the app."""
     return " ".join(
-        [*(cfg[k]["attribution"] for k in extra_layers(out)), BATHY_ATTRIBUTION]
+        [
+            *(cfg[k]["attribution"] for k in extra_layers(out) if k in LAYER_STEPS),
+            BATHY_ATTRIBUTION,
+        ]
     )
 
 
@@ -319,7 +346,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="build a region's tilesets")
     b.add_argument("--region", required=True)
-    b.add_argument("--steps", nargs="+", choices=STEPS)
+    b.add_argument("--steps", nargs="+", choices=(*STEPS, *OPT_IN_STEPS))
     b.add_argument(
         "--workers",
         type=int,
