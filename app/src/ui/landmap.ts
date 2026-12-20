@@ -190,9 +190,10 @@ export function wireLandMap(
   }
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);
 
-  // --- Topo: OSM woods tint the relief (sand is in the tiles, cut at the coast), then contours and water. ---
+  // --- Topo: OSM land cover tints the relief, then contours and water. ---
   const cls = ["get", "class"];
   vec(["topo"], { id: "land-wood", type: "fill", ...VEC, "source-layer": "landcover", filter: ["==", cls, "wood"], paint: { "fill-color": "#7fa45c", "fill-opacity": 0.3 } });
+  vec(["topo"], { id: "land-sand", type: "fill", ...VEC, "source-layer": "landcover", filter: ["==", cls, "sand"], paint: { "fill-color": "#f7dd83", "fill-opacity": 0.75 } });
   vec(["topo"], { id: "land-lake", type: "fill", ...VEC, "source-layer": "water", filter: ["!=", cls, "ocean"], paint: { "fill-color": "#9cc3dd" } });
   vec(["topo"], { id: "land-stream", type: "line", ...VEC, "source-layer": "waterway", minzoom: 12, paint: { "line-color": "#7fb0d0", "line-width": 1 } });
   if (has("land-contours")) {
