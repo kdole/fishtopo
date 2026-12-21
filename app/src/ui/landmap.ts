@@ -2,8 +2,6 @@
  * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import type { PMTiles } from "pmtiles";
-import { decodeElevations, dryingAlpha } from "../lib/drying";
-import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 import { reliefTileSize } from "../lib/zoom";
 import { button, h } from "./dom";
 
@@ -37,40 +35,61 @@ export function landMode(): Mode {
 }
 
 /** Raster sources `land://<name>/{z}/{x}/{y}`: the tile with everything seaward of our coastline cut away,
- * so the photo or relief meets the bathymetry exactly where the plain land fill does. */
-const tiles = new Map<string, (z: number, x: number, y: number, signal: AbortSignal) => Promise<Blob | null>>();
-let rings: Promise<WorldRing[]>;
+ * so the photo or relief meets the bathymetry exactly where the plain land fill does. The cutting runs in
+ * a worker (landworker.ts); here only the tile bytes are fetched. */
+type Fetch = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ArrayBuffer | null>;
+const tiles = new Map<string, Fetch>();
 
-async function clipped(url: string, signal: AbortSignal): Promise<ImageBitmap> {
-  const [name, z, x, y] = url.replace("land://", "").split("/");
-  const [tz, tx, ty] = [Number(z), Number(x), Number(y)];
-  const paths = tilePaths(await rings, tz, tx, ty, 256);
-  const canvas = new OffscreenCanvas(256, 256);
-  const ctx = canvas.getContext("2d")!;
-  const blob = paths.length ? await tiles.get(name!)!(tz, tx, ty, signal) : null;
-  if (blob) {
-    const img = await createImageBitmap(blob);
-    const path = new Path2D();
-    for (const p of paths) {
-      for (let i = 0; i < p.length; i += 2) i ? path.lineTo(p[i]!, p[i + 1]!) : path.moveTo(p[i]!, p[i + 1]!);
-      path.closePath();
-    }
-    ctx.fill(path, "evenodd");
-    // One tile pixel past the coast: cut exactly there, the soft last pixel lets the plain land fill
-    // underneath show as a pale line.
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    ctx.stroke(path);
-    ctx.globalCompositeOperation = "source-in";
-    ctx.drawImage(img, 0, 0, 256, 256);
-  }
-  return canvas.transferToImageBitmap();
+/** The worker that cuts land tiles, started with the coastline's URL; null without workers or OffscreenCanvas. */
+export interface LandCutter {
+  worker: Worker;
+  pending: Map<number, { res: (b: ImageBitmap) => void; rej: (e: Error) => void; bytes?: () => Promise<ArrayBuffer | null> }>;
+  next: number;
 }
 
-/** Elevations of the depth tiles (one zoom, `dem.zoom`) covering tile z/x/y, as one grid, with where the
- * tile sits in it; null when there are none. Past the depth zoom, the ancestor tile. */
+/** Starts the worker and its coastline download. Asked for early: no land tile shows before it's here. */
+export function loadCoast(landUrl: string): LandCutter | null {
+  if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return null;
+  const worker = new Worker(new URL("./landworker.ts", import.meta.url), { type: "module" });
+  const cut: LandCutter = { worker, pending: new Map(), next: 1 };
+  worker.onmessage = async ({ data: m }) => {
+    const p = cut.pending.get(m.id);
+    if (m.want) {
+      // The tile has land: its bytes (null once the map stopped wanting it).
+      let bytes: ArrayBuffer | null = null;
+      try {
+        bytes = p?.bytes ? await p.bytes() : null;
+      } catch (e) {
+        p?.rej(e as Error);
+        cut.pending.delete(m.id);
+      }
+      worker.postMessage({ id: m.id, bytes });
+      return;
+    }
+    cut.pending.delete(m.id);
+    if (!p) return m.bmp?.close();
+    if (m.error) p.rej(new Error(m.error));
+    else p.res(m.bmp);
+  };
+  worker.postMessage({ type: "coast", url: new URL(landUrl, location.href).href });
+  return cut;
+}
+
+function ask(cut: LandCutter, msg: object, signal: AbortSignal, bytes?: () => Promise<ArrayBuffer | null>) {
+  return new Promise<ImageBitmap>((res, rej) => {
+    const id = cut.next++;
+    cut.pending.set(id, { res, rej, bytes });
+    signal.addEventListener("abort", () => {
+      cut.pending.delete(id);
+      rej(new DOMException("aborted", "AbortError"));
+    });
+    cut.worker.postMessage({ ...msg, id });
+  });
+}
+
+/** The depth tiles (one zoom, `dem.zoom`) covering tile z/x/y; past the depth zoom, the ancestor tile. */
 let dem: { pm: PMTiles; zoom: number } | undefined;
-async function elevations(z: number, x: number, y: number, signal: AbortSignal) {
+async function demParts(z: number, x: number, y: number, signal: AbortSignal) {
   const { pm, zoom } = dem!;
   const k = 2 ** Math.max(0, zoom - z); // depth tiles across (when the tile is coarser)
   const up = 2 ** Math.max(0, z - zoom); // tiles per depth tile (when finer)
@@ -78,39 +97,7 @@ async function elevations(z: number, x: number, y: number, signal: AbortSignal) 
   const parts = await Promise.all(
     Array.from({ length: k * k }, (_, i) => pm.getZxy(zoom, dx + (i % k), dy + Math.floor(i / k), signal)),
   );
-  if (!parts.some(Boolean)) return null;
-  let n = 0;
-  const bmps = await Promise.all(parts.map((t) => (t ? createImageBitmap(new Blob([t.data])) : null)));
-  for (const b of bmps) if (b) n = b.width;
-  const c = new OffscreenCanvas(n * k, n * k);
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  bmps.forEach((b, i) => b && ctx.drawImage(b, (i % k) * n, Math.floor(i / k) * n));
-  const elev = decodeElevations(ctx.getImageData(0, 0, n * k, n * k).data);
-  // The tile's corner and pixel step in grid pixels.
-  const step = (n * k) / up / 256;
-  return { elev, w: n * k, x0: (x % up) * 256 * step, y0: (y % up) * 256 * step, step };
-}
-
-/** The photo where the ground dries at low water (above MLLW), clear elsewhere; drawn half strength over
- * the bathymetry's red. On land the regular photo covers it. */
-async function drying(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap> {
-  const canvas = new OffscreenCanvas(256, 256);
-  const ctx = canvas.getContext("2d")!; // even for a clear tile: transferring needs a context
-  const [g, blob] = await Promise.all([
-    elevations(z, x, y, signal),
-    tiles.get(z > 16 ? "land-photo-fine" : "land-photo")!(z, x, y, signal),
-  ]);
-  if (g && blob) {
-    const a = dryingAlpha(g.elev, g.w, g.w, g.x0, g.y0, g.step, 256);
-    if (a.some((v) => v)) {
-      const rgba = new Uint8ClampedArray(256 * 256 * 4);
-      for (let i = 0; i < a.length; i++) rgba[4 * i + 3] = a[i]!;
-      ctx.putImageData(new ImageData(rgba, 256, 256), 0, 0);
-      ctx.globalCompositeOperation = "source-in";
-      ctx.drawImage(await createImageBitmap(blob), 0, 0, 256, 256);
-    }
-  }
-  return canvas.transferToImageBitmap();
+  return { parts: parts.map((t) => t?.data ?? null), k, up, x, y };
 }
 
 function hosted(service: string) {
@@ -118,19 +105,8 @@ function hosted(service: string) {
     const r = await fetch(`${USGS}/${service}/MapServer/tile/${z}/${y}/${x}`, { signal });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`${service} tile ${z}/${x}/${y}: HTTP ${r.status}`);
-    return r.blob();
+    return r.arrayBuffer();
   };
-}
-
-/** Our coastline, for cutting land tiles. Asked for early: no land tile shows before it's here. */
-export function loadCoast(landUrl: string): Promise<WorldRing[]> {
-  const p = fetch(landUrl)
-    .then((r) => r.json())
-    .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
-      worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
-    );
-  p.catch(() => {}); // reported by the tiles that wait for it
-  return p;
 }
 
 /** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `open`: its tiles; `has`:
@@ -140,15 +116,18 @@ export function wireLandMap(
   url: (layer: string) => string,
   open: (layer: string) => PMTiles,
   has: (layer: string) => boolean,
-  coast: Promise<WorldRing[]>,
+  cut: LandCutter | null | undefined,
   demZoom?: number,
 ) {
-  if (!has("land-topo") || typeof OffscreenCanvas === "undefined") return;
-  rings = coast;
+  if (!has("land-topo") || !cut) return;
   addProtocol("land", async (req, abort) => {
-    const [name, z, x, y] = req.url.replace("land://", "").split("/");
-    if (name === "land-drying") return { data: await drying(Number(z), Number(x), Number(y), abort.signal) };
-    return { data: await clipped(req.url, abort.signal) };
+    const [name, z, x, y] = req.url.replace("land://", "").split("/").map((v, i) => (i ? Number(v) : v)) as [string, number, number, number];
+    const signal = abort.signal;
+    if (name === "land-drying") {
+      const [d, photo] = await Promise.all([demParts(z, x, y, signal), tiles.get(z > 16 ? "land-photo-fine" : "land-photo")!(z, x, y, signal)]);
+      return { data: await ask(cut, { type: "dry", dem: d, photo }, signal) };
+    }
+    return { data: await ask(cut, { type: "clip", z, x, y }, signal, () => tiles.get(name)!(z, x, y, signal)) };
   });
 
   const base = map.getStyle().layers;
@@ -170,7 +149,7 @@ export function wireLandMap(
     const pm = open(layer);
     tiles.set(layer, async (z, x, y, signal) => {
       const t = await pm.getZxy(z, x, y, signal);
-      return t ? new Blob([t.data]) : null;
+      return t?.data ?? null;
     });
   };
   own("land-topo");

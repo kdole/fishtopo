@@ -16,6 +16,7 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 - **Tests:** pipeline 143, app 52. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
 
 ## Recent (2026-12-19 → 20)
+- 2026-12-21: dragging no longer stalls while land tiles fill in (cut in a worker), county lines gone (ADR-066).
 - Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
 - Found on the way: part of Pillar Point Harbor was ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed; live since 2026-12-21.
 - Land map built, published and tuned (ADR-050 and its updates). Tried and dropped: greens by land cover, USGS's own topo, beach sand baked into the topo (not worth the code), z17 topo (every little rock distracts).

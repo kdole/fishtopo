@@ -1,0 +1,122 @@
+/// <reference lib="webworker" />
+/** Off the main thread (dragging stalled while tiles came in): cuts land tiles to our coastline and draws
+ * the drying strip. The page fetches the tile bytes; this answers with finished images.
+ *
+ * Messages in: `{type: "coast", url}` once; `{type: "clip", id, z, x, y}` (then, if the tile has land,
+ * we ask for its bytes with `{id, want: true}` and get `{id, bytes}` back); `{type: "dry", id, z, x, y, dem, photo}`.
+ * Out: `{id, bmp}` or `{id, error}`. */
+import { decodeElevations, dryingAlpha } from "../lib/drying";
+import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
+
+declare const self: DedicatedWorkerGlobalScope;
+
+/** Depth tiles around a land tile: `parts` row-major, `k` across, and where the tile sits. */
+export interface DemParts {
+  parts: (ArrayBuffer | null)[];
+  k: number;
+  up: number;
+  x: number;
+  y: number;
+}
+
+let rings: Promise<WorldRing[]> = Promise.reject(new Error("no coastline"));
+rings.catch(() => {});
+const waiting = new Map<number, (b: ArrayBuffer | null) => void>();
+
+const empty = () => {
+  const c = new OffscreenCanvas(256, 256);
+  c.getContext("2d"); // transferring needs a context
+  return c.transferToImageBitmap();
+};
+
+async function clip(id: number, z: number, x: number, y: number): Promise<ImageBitmap> {
+  const paths = tilePaths(await rings, z, x, y, 256);
+  if (!paths.length) return empty();
+  const bytes = await new Promise<ArrayBuffer | null>((res) => {
+    waiting.set(id, res);
+    self.postMessage({ id, want: true });
+  });
+  if (!bytes) return empty();
+  const img = await createImageBitmap(new Blob([bytes]));
+  const canvas = new OffscreenCanvas(256, 256);
+  const ctx = canvas.getContext("2d")!;
+  const path = new Path2D();
+  for (const p of paths) {
+    for (let i = 0; i < p.length; i += 2) i ? path.lineTo(p[i]!, p[i + 1]!) : path.moveTo(p[i]!, p[i + 1]!);
+    path.closePath();
+  }
+  ctx.fill(path, "evenodd");
+  // One tile pixel past the coast: cut exactly there, the soft last pixel lets the plain land fill
+  // underneath show as a pale line.
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.stroke(path);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.drawImage(img, 0, 0, 256, 256);
+  img.close();
+  return canvas.transferToImageBitmap();
+}
+
+/** The depth tiles as one elevation grid, with where the land tile sits in it. */
+async function elevations({ parts, k, up, x, y }: DemParts) {
+  const bmps = await Promise.all(parts.map((t) => (t ? createImageBitmap(new Blob([t])) : null)));
+  let n = 0;
+  for (const b of bmps) if (b) n = b.width;
+  if (!n) return null;
+  const c = new OffscreenCanvas(n * k, n * k);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  bmps.forEach((b, i) => {
+    if (!b) return;
+    ctx.drawImage(b, (i % k) * n, Math.floor(i / k) * n);
+    b.close();
+  });
+  const elev = decodeElevations(ctx.getImageData(0, 0, n * k, n * k).data);
+  const step = (n * k) / up / 256; // the tile's pixel step in grid pixels
+  return { elev, w: n * k, x0: (x % up) * 256 * step, y0: (y % up) * 256 * step, step };
+}
+
+/** The photo where the ground dries at low water (above MLLW), clear elsewhere. */
+async function dry(dem: DemParts, photo: ArrayBuffer | null): Promise<ImageBitmap> {
+  const canvas = new OffscreenCanvas(256, 256);
+  const ctx = canvas.getContext("2d")!;
+  const g = photo ? await elevations(dem) : null;
+  if (g && photo) {
+    const a = dryingAlpha(g.elev, g.w, g.w, g.x0, g.y0, g.step, 256);
+    if (a.some((v) => v)) {
+      const rgba = new Uint8ClampedArray(256 * 256 * 4);
+      for (let i = 0; i < a.length; i++) rgba[4 * i + 3] = a[i]!;
+      ctx.putImageData(new ImageData(rgba, 256, 256), 0, 0);
+      ctx.globalCompositeOperation = "source-in";
+      const img = await createImageBitmap(new Blob([photo]));
+      ctx.drawImage(img, 0, 0, 256, 256);
+      img.close();
+    }
+  }
+  return canvas.transferToImageBitmap();
+}
+
+self.onmessage = async ({ data: m }) => {
+  if (m.type === "coast") {
+    rings = fetch(m.url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`coastline: HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
+        worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
+      );
+    rings.catch(() => {}); // reported by the tiles that wait for it
+    return;
+  }
+  if ("bytes" in m) {
+    waiting.get(m.id)?.(m.bytes);
+    waiting.delete(m.id);
+    return;
+  }
+  try {
+    const bmp = m.type === "clip" ? await clip(m.id, m.z, m.x, m.y) : await dry(m.dem, m.photo);
+    self.postMessage({ id: m.id, bmp }, [bmp]);
+  } catch (e) {
+    self.postMessage({ id: m.id, error: String(e) });
+  }
+};

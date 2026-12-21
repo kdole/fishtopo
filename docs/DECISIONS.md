@@ -645,3 +645,12 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Our layers are added on `style.load`, not `load`; 64 image requests at once.
 **Consequences:** 63 requests → 24. On the Mac with live data, finished in 0.7–1.2 s; the old app took 1.5–4.6 s side by side. One WebKit run took 8 s to finish, with the depths drawn at 2.2 s; 6 later runs didn't repeat it. `scripts/cold.mjs` measures a first visit. As the region grows, the first view's tiles may outgrow the heads: check them after each stage. The coastline (1.4–1.6 MB) is the biggest download left: as vector tiles it would nearly vanish.
 **Update 2026-12-21:** The occasional WebKit smoke crash right after a deploy (`null is not an object (evaluating 'n[0]')`, no depth layers) was the app starting before its stylesheet had arrived: the map had no height, and the scale bar's `unproject` threw. It was there before this ADR and could hit any first visit on a slow connection. `main()` now waits for the stylesheets, and `index.html` sizes the map itself in case one fails. Tested by delaying or failing each file in turn. Still open: with the base map's style unavailable (OpenFreeMap down), none of our layers show.
+
+## ADR-066 — Land tiles cut in a worker; no county lines
+**2026-12-21 · Accepted** (Krishna: dragging into new areas stalled while the tiles filled in; county lines ran out over the water).
+**Context:** MapLibre runs custom protocols on the page's main thread. Cutting each topo or photo tile to our coastline (`tilePaths` over the whole coast) and building the drying strip (decoding depth tiles, `dryingAlpha`) ran there too: dragging 12 screens on Photo at 4× CPU slowdown spent ~650 ms in that code, which stalls a drag on a phone.
+**Decision:**
+- `app/src/ui/landworker.ts`, one module worker, loads the coastline and does all of that cutting and drawing; the page only fetches tile bytes (PMTiles and the hosted photos stay on the page) and gets finished images back. For a tile with land the worker asks the page for its bytes, so all-sea tiles still fetch nothing.
+- The base map's `boundary_3` layer (state and county lines) is removed: the map is all California, and OSM's county lines run 3 nm out to sea.
+**Consequences:** The same drags spend no time in our land code on the main thread. Needs module workers with OffscreenCanvas (Safari 16.4+, as before for OffscreenCanvas); without them the land stays plain.
+

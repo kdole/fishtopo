@@ -176,6 +176,8 @@ async function main() {
 
 function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   const bg = (map.getPaintProperty("background", "background-color") as string) ?? "rgb(242,243,240)";
+  // State and county lines: only California here, and OSM runs county lines 3 nm out over the water.
+  if (map.getLayer("boundary_3")) map.removeLayer("boundary_3");
   // Insert right above the base map's water, below its land use, roads and labels.
   const layers = map.getStyle().layers;
   const waterIdx = layers.findIndex((l) => l.id === "water");
