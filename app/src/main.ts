@@ -69,7 +69,23 @@ const HEAD: Record<string, number> = { "bathy-relief": 512 * 1024, "land-topo": 
 const protocol = new Protocol();
 addProtocol("pmtiles", protocol.tile);
 
+/** Resolves once the page's stylesheets are in (or failed). Safari may run this script first, and a map
+ * without its size throws on the first scale bar: no depth layers at all. */
+function stylesLoaded(): Promise<unknown> {
+  const pending = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => !l.sheet);
+  return Promise.all(
+    pending.map(
+      (l) =>
+        new Promise((done) => {
+          l.addEventListener("load", done);
+          l.addEventListener("error", done);
+        }),
+    ),
+  );
+}
+
 async function main() {
+  const styles = stylesLoaded(); // listen before anything else is waited for
   const base = dataBase();
   // A plain GET: cache modes like "no-cache" make Safari add a Cache-Control request header, which
   // needs a CORS preflight that R2 refuses ("Load failed"). The published manifest's own max-age=60
@@ -100,6 +116,7 @@ async function main() {
   const dem = open("bathy-dem"); // one zoom, read directly for tap-for-depth (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
+  await styles;
   const container = document.getElementById("map")!;
   const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
   const map = new MlMap({

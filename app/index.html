@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>FishTopo</title>
+    <!-- The map has its size even if the stylesheet fails: MapLibre throws on an empty one. -->
+    <style>
+      #map { position: fixed; inset: 0; height: 100%; }
+    </style>
   </head>
   <body>
     <div id="map"></div>

@@ -32,7 +32,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
    - Queued to run on their own, one after the other (Krishna, 2026-12-21: keep building until the full planned area is done): south → north (`data/scratch/config-north.yaml`) → full area (`config-deep.yaml`), by `data/scratch/run_stage.sh`. Each finished stage is kept as `data/out/norcal-<stage>`. ADR-063's code is applied from `data/scratch/deep.patch` between south and north.
    - South stage **live** since 2026-12-21 (build `20261221T191314Z`, commit `2b24d69`; `data/out/norcal-south`). Stripes on the Monterey Canyon walls are in USGS's 5 m survey, not ours.
    - Carmel → Point Sur inshore is interpolated soundings in the south and north stages; CSUMB's 2005–06 grids and CC-07 / 08 (ADR-064) go in with the full-area build (`data/scratch/bigsur.patch`, applied by `run_stage.sh`).
-   - Lag on Krishna's phone was the busy Mac's dev server; fishtopo.com is fine. First visit on an iPhone 13 took ~7 s: fixed in ADR-065, **not deployed yet**.
+   - Lag on Krishna's phone was the busy Mac's dev server; fishtopo.com is fine. First visit on an iPhone 13 took ~7 s: fixed in ADR-065 and live (commit after `2b24d69`): ~1 s on the Mac. To hear: how long on that iPhone now. The start-up crash behind the post-deploy smoke failures is fixed too (ADR-065 update).
    - Before publishing the north: are the Yelloweye Rockfish Conservation Areas off Point Delgada in force (ADR-062)?
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
