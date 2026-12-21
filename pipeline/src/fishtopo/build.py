@@ -23,7 +23,7 @@ from rasterio.windows import Window
 from shapely import ops
 from shapely.geometry import mapping
 
-from . import datum, merge
+from . import chart_rocks, datum, merge
 from .config import (
     Block,
     Region,
@@ -34,7 +34,7 @@ from .config import (
     levels,
     need_level,
 )
-from .sources import bluetopo, csmp, land, noaa_bag
+from .sources import bluetopo, csmp, land, noaa_bag, usace
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +57,8 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
             got[name] = bluetopo.fetch(s, raw, area, checksums)
         elif name == "noaa_bag":
             got[name] = noaa_bag.fetch(s, raw, reg)
+        elif name.startswith("usace"):
+            got[name] = usace.fetch(s, raw, reg.area_lonlat())
         else:
             raise ValueError(f"unknown source {name}")
     got["coastline"] = land.fetch(cfg["land"], raw, reg.name, reg.bbox)
@@ -408,6 +410,24 @@ def bluetopo_surface(
         sv,
         float(s.get("low_confidence_seam_m", 0.0)) / tres,
     )
+    if "low_confidence_shallow_m" in s and low_t.any():
+        # Shoals: in shallow water the narrowest smoothing, fading to the above with depth (ADR-052).
+        d0, d1 = s["low_confidence_shallow_m"]
+        lo_px = float(s["low_confidence_sigma_m"]) / tres
+        near = smooth_masked(np.where(low_t, zt + shift, np.nan), lo_px)
+        if "low_confidence_shoal_m" in s:
+            # Shoal-biased: a peak the smoothing lowers by more than this keeps most of its height.
+            s_px, (h0, h1) = (
+                float(s["low_confidence_shoal_sigma_m"]) / tres,
+                s["low_confidence_shoal_m"],
+            )
+            sharp = smooth_masked(np.where(low_t, zt + shift, np.nan), s_px)
+            t = np.clip((sharp - near - h0) / (h1 - h0), 0.0, 1.0)
+            near = near + t * t * (3.0 - 2.0 * t) * (sharp - near)
+        # the shallower of the two: the wide smoothing can sink a shoal below d1
+        w = np.clip((-np.fmax(trend_t, near) - d0) / (d1 - d0), 0.0, 1.0)
+        w = w * w * (3.0 - 2.0 * w)
+        trend_t = np.where(low_t, w * trend_t + (1 - w) * near, np.nan)
     trend_t = merge.extend(trend_t, int(np.ceil(3 * reg.res / tres)) + 2)
     trend = _resample(trend_t, tg, reg, Resampling.bilinear)
     trend = np.where(low_ext, merge.extend(trend, 3), np.nan)
@@ -437,6 +457,8 @@ def fill_low_confidence(
     tension: float = 0.0,
     cap: float | None = None,
     fade_px: float = 50.0,
+    land_fade_px: float | None = None,
+    prior: np.ndarray | None = None,
 ) -> np.ndarray:
     """Fill the gaps left where only low-confidence data exists (ADR-022, ADR-034): the smoothed trend
     plus a correction c = (merged surface − trend), known around each gap, that fades to 0 within
@@ -446,7 +468,11 @@ def fill_low_confidence(
     values and slopes to it. So every pixel depends only on data within ~1.8 × fade_px (plus the
     band), never on the whole gap: blocks give the same fill as a whole-region build, and big gaps
     need no big solve. Beyond fade_px the fill is the trend itself. Known values above `cap` (land:
-    cliffs, dunes) enter as `cap`: their slope would otherwise carry on into the water (ADR-031)."""
+    cliffs, dunes) enter as `cap`: their slope would otherwise carry on into the water (ADR-031).
+    `land_fade_px`: ground that dries (known values ≥ 0, MLLW) pulls the fill only within this distance, sharing the
+    space between it and a survey by distance; else a jetty raises a shoal around it (ADR-052).
+    `prior`: a coarser level's finished result; it replaces the trend as the base, so the fill is
+    that result plus what the finer data differs from it, and meets it without a step (ADR-052)."""
     from scipy.ndimage import distance_transform_edt, gaussian_filter
 
     from . import fill
@@ -455,22 +481,47 @@ def fill_low_confidence(
     if not gap.any():
         return z
     t_ext = merge.extend(trend, 3)
-    known = ~np.isnan(z) & ~np.isnan(t_ext)
+    near = ~np.isnan(t_ext)
+    base = trend
+    if prior is not None:
+        base = np.where(np.isnan(prior), trend, prior)
+        t_ext = np.where(near, np.where(np.isnan(prior), t_ext, prior), np.nan)
+        if cap is not None:  # land in both: no difference
+            t_ext = np.where(np.isnan(z), t_ext, np.minimum(t_ext, cap))
+    known = ~np.isnan(z) & near
     out = z.copy()
     if not known.any():
-        out[gap] = trend[gap]
+        out[gap] = base[gap]
         return out
     zk = z if cap is None else np.minimum(z, cap)
     c = np.where(known, zk - t_ext, 0.0)
 
     # far field: extended known differences × taper (exactly local)
-    sigma = max(fade_px / 5.0, 1.0)
-    num = gaussian_filter(c, sigma, mode="constant", truncate=4.0)
-    den = gaussian_filter(known.astype("float64"), sigma, mode="constant", truncate=4.0)
+    def extended(src, sigma):
+        num = gaussian_filter(np.where(src, c, 0.0), sigma, mode="constant", truncate=4)
+        den = gaussian_filter(src.astype("float64"), sigma, mode="constant", truncate=4)
+        return np.where(den > 1e-9, num / np.maximum(den, 1e-12), 0.0)
+
+    def taper(d, reach):
+        t = np.clip(d / reach, 0.0, 1.0)
+        return 1.0 - t * t * (3.0 - 2.0 * t)
+
     d = distance_transform_edt(~known)
-    t = np.clip(d / fade_px, 0.0, 1.0)
-    taper = 1.0 - t * t * (3.0 - 2.0 * t)
-    far = np.where(den > 1e-9, num / np.maximum(den, 1e-12), 0.0) * taper
+    land = np.zeros(z.shape, dtype=bool)
+    if cap is not None and land_fade_px is not None:
+        land = known & (z >= min(cap, 0.0))
+    sea = known & ~land
+    far = np.zeros(z.shape)
+    d_sea = np.full(z.shape, np.inf)
+    if sea.any():
+        d_sea = distance_transform_edt(~sea)
+        far = extended(sea, max(fade_px / 5.0, 1.0)) * taper(d_sea, fade_px)
+    if land.any():
+        d_land = distance_transform_edt(~land)
+        w = taper(d_land, land_fade_px)
+        if sea.any():
+            w = w * d_sea / np.maximum(d_sea + d_land, 1e-9)
+        far = (1 - w) * far + w * extended(land, max(land_fade_px / 3.0, 1.0))
 
     # band next to the data: spline from the exact edge (2 px ring of known c) to the far field
     # (2 px ring just past the band)
@@ -479,7 +530,7 @@ def fill_low_confidence(
     vals = np.where(known, c, far)
     cb = fill.spline(vals, known | outer, band, tension)
     corr = np.where(band & np.isfinite(cb), cb, far)
-    out[gap] = trend[gap] + corr[gap]
+    out[gap] = base[gap] + corr[gap]
     return out
 
 
@@ -541,7 +592,7 @@ def normalize(
                 layers[("bluetopo_trend", None, 0, 0)] = empty
                 layers[("bluetopo_class", None, 0, 0)] = empty
             cells[name] = offsets[name] = np.nan
-        elif name.startswith("csmp"):
+        elif name.startswith(("csmp", "usace")):
             layers[(name, None, 0, 0)], cells[name], offsets[name] = _stack_files(
                 paths, reg
             )
@@ -668,6 +719,7 @@ def merge_block(
     off,
     prior: np.ndarray | None = None,
     survey_offsets: dict[str, float] | None = None,
+    rocks: list | None = None,
 ) -> dict[str, np.ndarray]:
     """Normalize → datum → merge → fill on one block's merge grid (`reg`: the block with its margin,
     on one of the region's levels, ADR-031). Returns elevation, class and cell size on that grid, not
@@ -676,7 +728,8 @@ def merge_block(
     `prior`: the coarser levels' result on this grid. Given, the low-confidence fill is solved only
     within reach of the blend (`fine_blend_m`) of data that needs this level; farther fill pixels
     take `prior` and serve as the solve's outer boundary (they'd get weight 0 in `blend_fine`).
-    `survey_offsets`: BlueTopo low-confidence surveys' levelling offsets (ADR-040)."""
+    `survey_offsets`: BlueTopo low-confidence surveys' levelling offsets (ADR-040).
+    `rocks`: charted rocks, raised out of the low-confidence fill (ADR-054)."""
     offsets: dict = {}
     layers, cells = normalize(cfg, reg, fetched, offsets, survey_offsets)
     if isinstance(off, datum.OffsetGrid):  # per pixel (ADR-030)
@@ -696,7 +749,9 @@ def merge_block(
             raise ValueError(f"{p['source']}: unsupported vertical datum {vd}")
         ordered.append(z)
     tension = cfg["fill_tension_per_m2"] * reg.res**2
-    z, layer_idx = merge.feather_merge(ordered, cfg["feather_m"] / reg.res, tension)
+    z, layer_idx = merge.feather_merge(
+        ordered, cfg["feather_m"] / reg.res, tension, cfg.get("fill_land_cap_m")
+    )
     lv = levels(cfg, reg.name)
     need = np.full(reg.shape, np.inf)
     for i, p in enumerate(prio, start=1):
@@ -724,8 +779,14 @@ def merge_block(
             tension,
             cfg.get("fill_land_cap_m"),
             cfg["fill_fade_m"] / reg.res,
+            cfg["fill_land_fade_m"] / reg.res if "fill_land_fade_m" in cfg else None,
+            prior,
         )
-    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 0 none.
+        if rocks:
+            z = chart_rocks.raise_fill(
+                z, filled, rocks, reg.transform, cfg["chart_rocks"]
+            )
+    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
     )
@@ -1042,7 +1103,7 @@ class BlockStats:
 
     water_m2: float = 0.0
     data_m2: float = 0.0
-    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(6))
+    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(7))
     zmin: float = np.inf
     zmax: float = -np.inf
     cut_m2: float = 0.0
@@ -1154,6 +1215,7 @@ def block_key(
     grids: list[Region] | None = None,
     area_work=None,
     survey_offsets: dict[str, float] | None = None,
+    rocks: list | None = None,
 ) -> dict:
     """What one block's merge reads (ADR-028); `cache.digest` of this is its key. `grids`: the grids
     it merges on (ADR-029; default its own grid)."""
@@ -1177,6 +1239,7 @@ def block_key(
         "land": cache.sha256_bytes(to_wkb(clip, hex=False)),
         # BlueTopo low-confidence levelling (ADR-040): solved over the whole region
         "survey_offsets": survey_offsets or {},
+        "chart_rocks": chart_rocks.key(rocks or []),
         # region polygon inside the block (outputs are cut to it, ADR-020); None: a bbox region
         "area": None
         if area_work is None
@@ -1211,7 +1274,9 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     run it."""
     from . import cache
 
-    cfg, reg, b, grids, fetched, land_work, area_work, off, sv_off, bdir, key = job
+    cfg, reg, b, grids, fetched, land_work, area_work, off, sv_off, rocks, bdir, key = (
+        job
+    )
     t0 = time.time()
     kpath = bdir / "keys" / f"{block_name(b)}.json"
     kpath.unlink(
@@ -1225,7 +1290,7 @@ def _block_job(job) -> tuple[Block, BlockStats]:
         reg,
         b,
         grids,
-        lambda g, prior: merge_block(cfg, g, fetched, off, prior, sv_off),
+        lambda g, prior: merge_block(cfg, g, fetched, off, prior, sv_off, rocks),
         land_work,
         area_work,
     )
@@ -1240,7 +1305,7 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     st = BlockStats(
         water_m2=float(fin["water"].sum()) * px,
         data_m2=float(wv.sum()) * px,
-        by_cls=np.bincount(fin["class"][wv], minlength=6)[:6].astype("float64") * px,
+        by_cls=np.bincount(fin["class"][wv], minlength=7)[:7].astype("float64") * px,
         cut_m2=float(fin["cut"].sum()) * px,
         levels=[g.res for g in grids],
         by_level={f"{L:g}": float((lv == L).sum()) * px for L in np.unique(lv)},
@@ -1375,6 +1440,8 @@ def run(
             json.dumps(sv_off, indent=1, sort_keys=True)
         )
 
+    rocks = chart_rocks.load(cfg, raw, reg.area_lonlat(), poly, reg.crs)
+
     tot = BlockStats()
     todo, why, by_res = [], {}, {}
     for b in bl:
@@ -1384,6 +1451,17 @@ def run(
         by_res[label] = by_res.get(label, 0) + 1
         if grids[0] != b.grid:  # the coarse grid sticks out a little: its inputs, too
             inputs = block_inputs(fetched, bounds, grids[0], pads)
+        gt = grids[0].transform
+        near = chart_rocks.reaching(
+            rocks,
+            (
+                gt.c,
+                gt.f - grids[0].height * grids[0].res,
+                gt.c + grids[0].width * grids[0].res,
+                gt.f,
+            ),
+            cfg.get("chart_rocks"),
+        )
         key = block_key(
             cfg,
             reg,
@@ -1396,6 +1474,7 @@ def run(
             grids,
             area_work,
             sv_off,
+            near,
         )
         old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
         have = all(p.exists() for p in _block_files(bdir, b, grids))
@@ -1409,7 +1488,20 @@ def run(
         ):
             why[c] = why.get(c, 0) + 1
         prev = old["stats"]["seconds"] if old else np.inf
-        job = (cfg, reg, b, grids, inputs, land_work, area_work, off, sv_off, bdir, key)
+        job = (
+            cfg,
+            reg,
+            b,
+            grids,
+            inputs,
+            land_work,
+            area_work,
+            off,
+            sv_off,
+            near,
+            bdir,
+            key,
+        )
         todo.append((prev, b, job))
     # Slowest first (by last build's time; never-built blocks first of all): the pool's finish time is
     # set by the last long block to start.
@@ -1478,7 +1570,7 @@ def run(
     log.info(
         "water with data: %.1f%%; by class %s",
         100 * tot.data_m2 / max(tot.water_m2, 1),
-        {i: f"{tot.by_cls[i] / max(tot.data_m2, 1):.1%}" for i in range(1, 6)},
+        {i: f"{tot.by_cls[i] / max(tot.data_m2, 1):.1%}" for i in range(1, 7)},
     )
     log.info("depth range (water): %.1f .. %.1f m MLLW", tot.zmin, tot.zmax)
     if len(lv) > 1:

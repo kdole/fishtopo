@@ -11,7 +11,7 @@ _CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
 
 NODATA_CLASS = 0
 # source_class.tif codes. BlueTopo writes its own 2/3/4 (modern/chart/old, ADR-010).
-SOURCE_CLASS = {"csmp": 1, "noaa_bag": 5}
+SOURCE_CLASS = {"csmp": 1, "noaa_bag": 5, "usace": 6}
 
 
 def source_class(source: str) -> int:
@@ -39,7 +39,10 @@ def extend(z: np.ndarray, max_px: float) -> np.ndarray:
 
 
 def feather_merge(
-    layers: list[np.ndarray], feather_px: float, tension: float | None = None
+    layers: list[np.ndarray],
+    feather_px: float,
+    tension: float | None = None,
+    cap: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Merge layers ordered high → low priority (NaN = no data).
 
@@ -54,6 +57,8 @@ def feather_merge(
     differ in detail. Where the lower layer has no data under the higher one's edge, it is first
     extended there by the same spline, which continues its slope (a smoothed extension would be
     biased on slopes and leave a step). Nothing is feathered into nodata.
+    `cap`: heights above it count as `cap` in the difference (ADR-053): two surveys' cliffs a few
+    metres apart differ by tens of metres, which would be spread into the water beside them.
     Returns (elevation, class); class is the 1-based index into `layers` of the dominant layer, 0 = none.
     """
     out = np.full(layers[0].shape, np.nan, dtype="float64")
@@ -74,7 +79,8 @@ def feather_merge(
             edge = valid & ~np.isnan(below) & near
             far = ~valid & ~np.isnan(out) & (dist > feather_px) & near
             c = np.full(out.shape, np.nan)
-            c[edge] = z[edge] - below[edge]
+            hi = np.inf if cap is None else cap
+            c[edge] = np.minimum(z[edge], hi) - np.minimum(below[edge], hi)
             c[far] = 0.0
             if tension is None:
                 c = fill.harmonic(c, edge | far, band)

@@ -49,7 +49,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Moving a region's bbox south, north or west shifts its grid (west edge = smallest projected x on the bbox outline) → every block rebuilds and NOAA BAG crops are cut again.
 - NOAA BAG crops in `data/raw/noaa_bag/` are keyed to the region grid's bounds: changing a region's grid (`resolution_m`, `grid_offset_m`, bbox) re-downloads the whole BAGs (minutes).
 - If port 5173 is taken, Vite moves to 5174: pass `--url http://localhost:5174/…` to `npm run smoke`.
-- Download only what intersects the region; clean `pipeline/data/work/` between builds (disk ~40 % full on 2026-12-20).
+- Download only what intersects the region. Downloads and `pipeline/data/work/` are kept between builds (ADR-051; 544 GB free on 2026-12-20): delete only a region's leftovers once it's dropped or renamed.
 - Cross-origin fetches to `data.fishtopo.com` must send only headers the R2 CORS policy allows (`pipeline/r2-cors.json`): no `cache:` modes on `fetch` (Safari adds `Cache-Control`, the preflight gets 403, "Load failed"). Check app changes with `npm run smoke -- --browser webkit` too.
 - Never print secret values; only check whether they're set.
 

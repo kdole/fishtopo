@@ -72,7 +72,8 @@ def dry_land(
     cfg: dict,
 ):
     """The region's land polygon (lon/lat) grown by the DEM's dry ground next to it (ADR-039), or the
-    land polygon itself when `land.dry_above_m` isn't set. Only blocks on the coast are read."""
+    land polygon itself when `land.dry_above_m` isn't set. Every block is read: charted islets
+    (ADR-054) can stand in one that OSM's coastline doesn't reach."""
     lcfg = cfg["land"]
     above = lcfg.get("dry_above_m")
     if above is None:
@@ -82,7 +83,6 @@ def dry_land(
     fwd = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
     inv = Transformer.from_crs(reg.crs, "EPSG:4326", always_xy=True)
     land_work = ops.transform(fwd.transform, land_lonlat)
-    coast = land_work.boundary
     area = reg.area_work()
     pieces = []
     for b in blocks:
@@ -93,8 +93,6 @@ def dry_land(
             g.transform.c + g.width * cell,
             g.transform.f,
         )
-        if not core.intersects(coast):
-            continue
         # One pixel more on each side, so the outlines of neighbouring blocks meet inside both.
         t = g.transform * Affine.translation(-1, -1)
         shp = (g.height + 2, g.width + 2)

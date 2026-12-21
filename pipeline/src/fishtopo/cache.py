@@ -23,6 +23,7 @@ MERGE_CODE = (
     "fill.py",
     "datum.py",
     "config.py",
+    "chart_rocks.py",
     "sources/*.py",
 )
 # Libraries whose numerics the merge depends on.
@@ -77,6 +78,8 @@ def merge_config(cfg: dict, reg: Region) -> dict:
         "fill_tension_per_m2": cfg["fill_tension_per_m2"],
         "fill_land_cap_m": cfg.get("fill_land_cap_m"),
         "fill_fade_m": cfg.get("fill_fade_m"),
+        "fill_land_fade_m": cfg.get("fill_land_fade_m"),
+        "chart_rocks": cfg.get("chart_rocks"),
         "min_class_fragment_m2": cfg["min_class_fragment_m2"],
         "datum": cfg["datum"],
         # workers: scheduling; skip_pad_m: which blocks build, not what they hold

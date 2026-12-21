@@ -31,7 +31,7 @@ RASTER_STEPS = ("merge", "relief", "dem", "contours")
 LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-046)
 STEPS = (*RASTER_STEPS, *LAYER_STEPS)
 OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
-BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), NOAA BlueTopo. Not for navigation."
+BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), USACE JALBTCX lidar, NOAA BlueTopo. Not for navigation."
 log = logging.getLogger("fishtopo")
 
 

@@ -44,10 +44,10 @@ How it works: ARCHITECTURE.md.
 - [x] Blocks in a process pool (ADR-027 update)
 - [x] Per-block caching (skip blocks whose inputs and config haven't changed); per-block contours (ADR-028)
 - [x] Region = polygon (or bbox); blocks outside it or all land skipped; outputs, tiles and contours cut to it (ADR-020 update 2026-12-16)
-- [ ] Tiles and work-file deletion per block (ADR-016, ADR-020)
+- [ ] Tile step in parallel, in a process pool like the merge (ADR-051)
 - [x] 1 m where NOAA has 1 m multibeam, 2 m elsewhere (ADR-024): 1 m output grid, every block merged at 2 m, a 1 m merge blended in near cells the 2 m grid can't take; `pacifica-hmb` gets the z18 overlay (ADR-029, ADR-025)
 - [ ] Land mask from the OSM land-polygons download instead of Overpass (ADR-011)
-- [ ] Overnight builds on the new laptop (ADR-020 update); work files deleted per block
+- [ ] Overnight builds on the new laptop (ADR-020 update); re-measure merge workers and choose the block size before the full rebuild (ADR-051)
 - [ ] Offline as area packs (ADR-015)
 
 **2b. Grow in stages** — each stage built, looked at on a phone, sizes measured
@@ -56,7 +56,9 @@ How it works: ARCHITECTURE.md.
 - [ ] North to Cape Mendocino (Point Reyes, Bodega, Point Arena, Mendocino)
 
 **2c. Quality**
-- [ ] USACE NCMP 2014 topobathy lidar and other inshore sources where nothing better exists (data-sources.md §Candidates)
+- [x] USACE NCMP 2010 / 2014 topobathy lidar (ADR-053)
+- [x] Charted rocks and islets in low-confidence water (ADR-054)
+- [ ] Other inshore sources where nothing better exists (data-sources.md §Candidates)
 - [ ] Mark low-confidence areas (pre-1990 / interpolated / chart-derived) in the app
 - [ ] Known processing problems: Pillar Point Harbor facets, drying strip next to the coast, survey-line streaks in sand, unsurveyed strip against the rocks (PROGRESS.md §Open questions)
 - [ ] Seafloor character (rock / sediment, CSMP) as a "where's the reef" layer
@@ -110,7 +112,7 @@ How it works: ARCHITECTURE.md.
 | Risk | Mitigation |
 |---|---|
 | Better data hidden inside an aggregate product (as with NOAA 2009 inside BlueTopo, ADR-018) | Rank surveys, not products; fetch native data and compare detail before choosing (ADR-019); compare against Navionics where it shows detail we lack |
-| Region ~800× Phase 1 (~17,000 km²): memory, disk, build time | Block-wise pipeline, external/cloud build, staged growth (ADR-020) |
+| Region ~800× Phase 1 (~17,000 km²): memory, disk, build time | Block-wise pipeline, staged growth (ADR-020); builds on the 24 GB / 1 TB laptop, downloads and work files kept (ADR-051) |
 | Visible seams between sources (different eras, resolutions) | MLLW first; priority by survey quality, not just source (ADR-010); feathered blend; seam review at max zoom |
 | Old lead-line surveys (1929–34, interpolated) look smooth and wrong under hillshade | Lowest priority; flagged in the source raster; shown as low confidence (Phase 2) |
 | Inshore strip (kayak water) has only chart-derived or lidar data | BlueTopo fills it at 4 m; native lidar/multibeam in Phase 2 |

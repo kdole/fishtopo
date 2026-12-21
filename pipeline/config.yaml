@@ -137,7 +137,7 @@ regions:
     min_zoom: 10
     max_zoom: 16
     relief_max_zoom: 17
-    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, csmp_pigeonpoint, csmp_sangregorio, bluetopo]
+    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, csmp_pigeonpoint, csmp_sangregorio, usace_2010, usace_2014, bluetopo]
 
 # Merge priority, high → low (ADR-018). BlueTopo's modern surveys are one layer; its low-confidence areas are filled after the merge (ADR-022).
 priority:
@@ -148,6 +148,8 @@ priority:
   - {source: csmp_bolinas, erode_edge_m: 4}     # Point Bonita → Duxbury Reef
   - {source: csmp_pigeonpoint, erode_edge_m: 4} # Pescadero → Año Nuevo
   - {source: csmp_sangregorio, erode_edge_m: 4} # Miramontes Point → Pescadero; same CC-09 data as Pigeon Point where they overlap
+  - {source: usace_2010}                        # exposed reef at Pillar Point only (ADR-053)
+  - {source: usace_2014}                        # topobathy lidar: surf zone, rocks, beaches (ADR-053)
   - {source: bluetopo}
 # Normalize → merge runs per block (ADR-020, ADR-027); each block is merged with this overlap, then cut back.
 blocks:
@@ -160,6 +162,17 @@ fine_blend_m: 60            # each level's merge fades into the next coarser one
 fill_tension_per_m2: 0.01   # tension spline for seam bands and low-confidence fills (ADR-022): 0 = biharmonic; ~1/L² stops overshoot beyond ~L m
 fill_fade_m: 200           # low-confidence fills follow the surveys around them within this distance, then the trend (ADR-034); reach ≈ 1.8× this, keep it inside blocks.margin_m
 fill_land_cap_m: 2.0        # low-confidence fills see land above this as this (cliff slopes ran on into the water, ADR-031)
+fill_land_fade_m: 30        # ground above MLLW pulls a low-confidence fill only this far: jetties raised shoals around them (ADR-052)
+chart_rocks:                # NOAA ENC rocks and islets raise low-confidence fills to their charted height (ADR-054)
+  min_band: 4               # coastal charts (band 3, 1:180k) place rocks too roughly
+  uncovers_m: 0.0           # a rock that covers and uncovers, or is awash, with no height given
+  islet_m: 2.5              # charted land that OSM's coastline lacks; above land.dry_above_m, so it shows as land
+  islet_max_m2: 20000       # bigger charted land is the coast itself
+  flank_per_m: 2.0          # the rock's flank is this wide per metre it stands above the fill,
+  flank_m: [12, 40]         #   within these limits
+  survey_fade_m: 10         # no rise at surveyed pixels, full rise this far from them
+  exclude:                  # [lon, lat] of charted rocks known to be misplaced
+    - [-122.518005, 37.601268]   # 37° 36.077′ N 122° 31.081′ W, off Pedro Point (Krishna, 2026-12-20)
 min_class_fragment_m2: 200   # smaller BlueTopo class fragments join the class around them
 
 sources:
@@ -206,6 +219,23 @@ sources:
     upsampled:                      # north of ~37.28 N it's 25 m grids enlarged to 2 m by nearest neighbour: those
       cell_m: 25                    # parts are smoothed one cell wide and stored on the 4 m level (ADR-037)
       out_level: [4.0, 2.0]
+  usace_2010:                       # USACE NCMP 2010: maps what stood dry at low tide, and the sea surface beside it:
+    bucket: https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com    #   only where checked against photos (areas; ADR-053)
+    prefix: dem/USACE_CA_DEM_2010_9438/
+    year: 2010
+    out_level: [2.0, 0.0]           # averaged onto this lattice (1 m grids of sparser soundings)
+    areas:                          # W, S, E, N
+      - [-122.5010, 37.4925, -122.4963, 37.4998]   # Pillar Point reef
+    vertical_datum: NAVD88
+  usace_2014:                       # USACE NCMP 2014 topobathy: measured seabed to about -8 m (ADR-053)
+    bucket: https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com
+    prefix: dem/USACE_California_Topobathy_DEM_2014_5189/
+    year: 2014
+    out_level: [2.0, 0.0]
+    exclude:                        # docks and piers in it aren't seabed
+      - [-122.4856, 37.5010, -122.4782, 37.5033]   # Pillar Point Harbor marina
+      - [-122.4925, 37.5005, -122.4908, 37.5021]   # pier west of it
+    vertical_datum: NAVD88
   bluetopo:
     bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com
     scheme_prefix: BlueTopo/_BlueTopo_Tile_Scheme/
@@ -219,6 +249,9 @@ sources:
     topo_only: [west_coast_2016_el_nino]  # lidar survey ids (prefix) with no seabed: below topo_only_below_m
                                     #   it is the sea surface at the flight, a flat sheet 150–250 m wide (ADR-041)
     topo_only_below_m: 2.0          # NAVD88 (≈ MLLW here, as land.dry_above_m); below it: low-confidence, inpainted
+    low_confidence_shallow_m: [10, 30]  # shallower than the first: narrowest smoothing (shoals); full σ from the second (ADR-052)
+    low_confidence_shoal_m: [0.5, 1.5]  # a peak in shallow water that this smoothing lowers by more than the second
+    low_confidence_shoal_sigma_m: 6     #   is smoothed at this σ instead (ADR-052)
     levelling:                      # one vertical offset per low-confidence survey, solved over the region from
       grid_m: 32                    #   the steps along its boundaries, modern surveys fixed (ADR-040)
       min_area_km2: 1               # smaller surveys keep 0
