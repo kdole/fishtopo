@@ -632,7 +632,11 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
     const rules = mpaRules(p);
     const list = (items: string[]) => h("ul", {}, ...items.map((t) => h("li", {}, t)));
     const intro = rules?.allowed.length ? allowedIntro(p.type) : typeInfo(p.type).meaning;
-    const link = h("a", { href: rulesUrl(p.study_region), target: "_blank", rel: "noopener" }, "CDFW rules");
+    const link = h(
+      "a",
+      { href: p.rules_url ?? rulesUrl(p.study_region), target: "_blank", rel: "noopener" },
+      p.rules_url ? "NOAA rules" : "CDFW rules",
+    );
     return [
       h(
         "div",
@@ -642,7 +646,7 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
         ...(rules?.allowed.length ? [list(rules.allowed)] : []),
         ...(rules?.notes ?? []).map((t) => h("div", { className: "term" }, t)),
         ...(rules?.other.length
-          ? [h("details", {}, h("summary", {}, p.type === "Special Closure" ? "Restrictions" : "Other rules here"), list(rules.other))]
+          ? [h("details", {}, h("summary", {}, ["Special Closure", "GEA"].includes(p.type) ? "Restrictions" : "Other rules here"), list(rules.other))]
           : []),
         h("div", { className: "term" }, ...(rules ? [`Checked ${rules.checked}; seasons and limits still apply. `] : []), link),
       ),

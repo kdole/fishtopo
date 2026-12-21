@@ -112,6 +112,11 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 - **In `duxbury-pigeonpt` (inside the polygon):** Duxbury Reef SMCA; North Farallon Islands SMR and Special Closure; Southeast Farallon Island SMR, SMCA and Special Closure; Egg (Devil's Slide) Rock to Devil's Slide Special Closure; Montara SMR; Pillar Point SMCA; Año Nuevo SMR (its northern part). Point Reyes SMCA, Double Point / Stormy Stack Rock and the SF Bay parks lie outside it.
 - **Rules pages** (per study region; ds582 has no link per area; some areas have their own page): `https://wildlife.ca.gov/Conservation/Marine/MPAs/Network/{North-Coast,North-Central-California,Central-California,South-Coast}`, `https://wildlife.ca.gov/Conservation/Marine/MPAs/San-Francisco-Bay`.
 
+### NOAA Fisheries groundfish closed areas ✅ (checked 2026-12-21; ADR-062)
+- Page: https://www.fisheries.noaa.gov/west-coast/sustainable-fisheries/west-coast-groundfish-closed-areas, with a corner list per kind of area (exclusion areas: `geas-updated-06-23-2026.csv`; the Federal Register wins over it). Rules: 50 CFR 660.70 (corners) and 660.360 (recreational). US government work, public domain.
+- eCFR's API and Cornell's copy refused or blocked automated reads; the Federal Register notice (FR Doc. 2026-12566) has the full text.
+- CDFW's groundfish summary (updated 2026-06-23) names Cordell Bank as the only area closed to groundfish in the management areas from Cape Mendocino south past Point Sur (Southern California's come after): https://wildlife.ca.gov/Fishing/Ocean/Regulations/Groundfish-Summary
+
 ## Base map
 **OpenFreeMap** (ADR-013) — style `https://tiles.openfreemap.org/styles/positron`, OSM data (ODbL), no key. ✅ in the app (one style request timed out on 2026-12-10, fine on retry). Phase 3: Protomaps basemap extract. ⚠️
 

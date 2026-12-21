@@ -94,3 +94,16 @@ def test_shipped_rules():
     # A conservation area with nothing allowed would mean the text didn't parse.
     for n, a in areas.items():
         assert a["allowed"] or a["other"] or a["name"].endswith("Reserve"), n
+
+
+def test_federal_areas_are_cut_and_carry_their_rules():
+    data = json.loads(mpa.FEDERAL.read_text())
+    west, east = (
+        mpa.federal(data, box(-124, 37, -122, 39)),
+        mpa.federal(data, box(-122, 37, -121, 39)),
+    )
+    assert [f["geometry"]["type"] for f in west] == ["Polygon", "Point"]
+    p = west[0]["properties"]
+    assert p["type"] == "GEA" and p["other"] and p["rules_url"].startswith("https://")
+    assert shape(west[0]["geometry"]).contains(shape(west[1]["geometry"]))
+    assert east == []

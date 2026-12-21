@@ -5,12 +5,13 @@
 export interface MpaProps {
   name: string; // full name, e.g. "Montara State Marine Reserve"
   label: string; // short, e.g. "Montara SMR"
-  type: string; // SMR, SMCA, "SMCA (No-Take)", SMP, SMRMA, "Special Closure", FMR, FMCA
+  type: string; // SMR, SMCA, "SMCA (No-Take)", SMP, SMRMA, "Special Closure", FMR, FMCA, GEA
   ccr: string; // e.g. "Section 632 (b) (65)"
-  study_region: string; // NCCSR, CCSR, SCSR, NCSR, SFBSR
+  study_region?: string; // NCCSR, CCSR, SCSR, NCSR, SFBSR; not for federal closures (ADR-062)
   // Missing: federal areas, older builds.
   allowed?: string[]; // what may be taken despite the ban
   other?: string[]; // tribal exemptions, boating, access, closures
+  rules_url?: string; // federal areas: where their rules are
   rules_checked?: string; // YYYY-MM-DD: when the regulation's text was last read
 }
 
@@ -57,7 +58,7 @@ interface TypeInfo {
 
 const NO_TAKE = "#c62828";
 const LIMITED = "#6a3d9a";
-const CLOSURE = "#e65100";
+const CLOSURE = "#e010b0"; // fuchsia, as on some state maps: orange was too close to the reserves' red
 
 export const MPA_TYPES: Record<string, TypeInfo> = {
   SMR: { color: NO_TAKE, meaning: "No take: no fishing or collecting of any kind" },
@@ -67,6 +68,7 @@ export const MPA_TYPES: Record<string, TypeInfo> = {
   FMCA: { color: LIMITED, meaning: "Federal: limited take" },
   SMP: { color: LIMITED, meaning: "No commercial take; some recreational take allowed" },
   SMRMA: { color: LIMITED, meaning: "Limited recreational and commercial take" },
+  GEA: { color: LIMITED, meaning: "Federal closure: no rockfish, lingcod or other groundfish" },
   "Special Closure": {
     color: CLOSURE,
     meaning: "Entry or boating restricted (seabird or marine mammal site)",
@@ -98,7 +100,7 @@ const RULES_PAGE: Record<string, string> = {
 };
 
 /** CDFW page with the regulations for the area's study region (CDFW has no per-area pages). */
-export function rulesUrl(studyRegion: string): string {
+export function rulesUrl(studyRegion = ""): string {
   return RULES_PAGE[studyRegion] ?? RULES_BASE;
 }
 

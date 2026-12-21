@@ -621,7 +621,7 @@ land:
 
 mpa:                        # California marine protected areas (ADR-045): `fishtopo build --steps mpa`, every region
   service_url: https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0
-  attribution: "MPAs: California Department of Fish and Wildlife (CC BY 4.0)."
+  attribution: "MPAs: California Department of Fish and Wildlife (CC BY 4.0). Federal closures: NOAA Fisheries."
 
 navaids:                    # NOAA ENC hazards and aids to navigation (ADR-046): `fishtopo build --steps navaids`, every region
   catalog_url: https://charts.noaa.gov/ENCs/ENCProdCat.xml

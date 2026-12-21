@@ -1,0 +1,34 @@
+{
+ "checked": "2026-12-21",
+ "areas": [
+  {
+   "name": "Cordell Bank Groundfish Exclusion Area",
+   "label": "Cordell Bank GEA",
+   "type": "GEA",
+   "ccr": "50 CFR 660.70(t)(10)",
+   "rules_url": "https://www.fisheries.noaa.gov/s3/2026-06/compliance-guide-cordell-bank.pdf",
+   "other": [
+    "Groundfish (rockfish, lingcod, flatfish, skates, some sharks and others) may not be fished for, kept or landed, by recreational or commercial boats.",
+    "With groundfish aboard you may only pass straight through, without groundfish gear in the water.",
+    "Fishing for other species: only with no groundfish aboard.",
+    "No fishing gear that touches the bottom, for any species (Cordell Bank 50-fathom habitat conservation area, same boundary)."
+   ],
+   "points": [
+    [-123.403667, 37.960333],
+    [-123.420833, 37.961667],
+    [-123.443833, 37.991167],
+    [-123.4645, 38.004],
+    [-123.460833, 38.016333],
+    [-123.479167, 38.046833],
+    [-123.4875, 38.071],
+    [-123.472, 38.075833],
+    [-123.4615, 38.0645],
+    [-123.444667, 38.071167],
+    [-123.402833, 38.0445],
+    [-123.385833, 38.0145],
+    [-123.375333, 37.988667],
+    [-123.386, 37.970667]
+   ]
+  }
+ ]
+}

@@ -6,7 +6,8 @@ cached in `raw/cdfw_mpa/`, keyed by the service's data edit date: a build refetc
 edited the layer. Offline, the newest cached copy is used.
 
 The layer has no take rules: those come from `mpa_rules.json`, the text of CCR Title 14 §632(b) prepared
-by `notebooks/mpa_rules.py` (ADR-055)."""
+by `notebooks/mpa_rules.py` (ADR-055). Federal fishing closures aren't in it either: `federal_areas.json`,
+copied by hand from the regulation (ADR-062)."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import httpx
 from shapely import get_parts, make_valid
-from shapely.geometry import MultiPolygon, mapping, shape
+from shapely.geometry import MultiPolygon, Polygon, mapping, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import polylabel
 
@@ -37,6 +38,7 @@ FIELDS = {
 
 
 RULES = Path(__file__).with_name("mpa_rules.json")
+FEDERAL = Path(__file__).with_name("federal_areas.json")
 
 
 def rules_for(props: dict, rules: dict) -> dict:
@@ -130,18 +132,34 @@ def clip(features: list[dict], area: BaseGeometry, rules: dict) -> list[dict]:
             continue
         geom = polys[0] if len(polys) == 1 else MultiPolygon(polys)
         props = {ours: f["properties"].get(theirs) for theirs, ours in FIELDS.items()}
-        biggest = max(polys, key=lambda p: p.area)
-        at = polylabel(biggest, tolerance=biggest.length * 1e-3)
-        out.append(
-            {
-                "type": "Feature",
-                "properties": props | rules_for(props, rules),
-                "geometry": _rounded(mapping(geom)),
-            }
-        )
-        out.append(
-            {"type": "Feature", "properties": props, "geometry": _rounded(mapping(at))}
-        )
+        out += _with_label(geom, props, rules_for(props, rules))
+    return out
+
+
+def _with_label(geom: BaseGeometry, props: dict, rules: dict) -> list[dict]:
+    biggest = max(get_parts(geom), key=lambda p: p.area)
+    at = polylabel(biggest, tolerance=biggest.length * 1e-3)
+    return [
+        {"type": "Feature", "properties": p, "geometry": _rounded(mapping(g))}
+        for p, g in ((props | rules, geom), (props, at))
+    ]
+
+
+def federal(data: dict, area: BaseGeometry) -> list[dict]:
+    """Federal closures cut to `area`, as `clip` does the state's."""
+    out = []
+    for a in data["areas"]:
+        geom = Polygon(a["points"]).intersection(area)
+        if geom.is_empty:
+            continue
+        props = {k: a[k] for k in ("name", "label", "type", "ccr")}
+        rules = {
+            "allowed": [],
+            "other": a["other"],
+            "rules_checked": data["checked"],
+            "rules_url": a["rules_url"],
+        }
+        out += _with_label(geom, props, rules)
     return out
 
 
@@ -159,7 +177,7 @@ def build(mcfg: dict, raw: Path, area: BaseGeometry, dest: Path) -> int:
     src = fetch(mcfg, raw)
     feats = clip(
         json.loads(src.read_text())["features"], area, json.loads(RULES.read_text())
-    )
+    ) + federal(json.loads(FEDERAL.read_text()), area)
     dest.write_text(
         json.dumps(
             {"type": "FeatureCollection", "features": feats}, separators=(",", ":")

@@ -6,14 +6,14 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 - **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **SF Bay stage** of the larger map (ADR-057…059), Bodega Head → Pigeon Point with SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, 1.9 GB. The old region `duxbury-pigeonpt` (552 MB) is still on R2 for open or cached copies of the old app: delete it later.
 - The published files are `data/out/norcal-sfbay` (config: `data/scratch/config-stage1.yaml`), since `data/out/norcal` is already the next stage.
 - **Bathymetry:** NOAA BAG over CSMP over USACE lidar over USGS bay models over BlueTopo, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
-- **Layers:** MPAs with take rules (ADR-045, ADR-055), ENC hazards and aids (ADR-046).
+- **Layers:** MPAs with take rules (ADR-045, ADR-055), Cordell Bank's federal groundfish closure (ADR-062), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
 - **Land map** (ADR-050): Plain / Topo / Photo switch, topo first, choice remembered on the device.
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - **South stage** (→ Point Sur): in `config.yaml` (outline, eight more CSMP grids, Arena Cove and Monterey tide stations, GMRT multibeam in deep water, ADR-060); building into `norcal`.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 142, app 51. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
+- **Tests:** pipeline 143, app 52. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
 
 ## Recent (2026-12-19 → 20)
 - Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
@@ -56,7 +56,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 - North Farallones: one breaking patch in the 2024 photo (37.7655° N, 123.0985° W) is in no chart rock we use; the map shows ~60 ft.
 - 37° 36.077′ N, 122° 31.081′ W: Krishna says this charted rock is misplaced; it is kept out of the depths, but its symbol still shows. Hide it?
 - ADR-055: MPA changes granted in October 2026 are in rulemaking; recheck §632 when they are adopted.
-- ADR-045: refresh MPAs on a schedule, or by hand? Add federal Rockfish Conservation Areas?
+- ADR-045: refresh MPAs on a schedule, or by hand?
 - ADR-046: revisit when NOAA announces an end date for S-57.
 - ADR-034: is a 200 m fade right?
 - Low-confidence areas (chart / 1930s fills): show them differently (hatching, a note on tap)?

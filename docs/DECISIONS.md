@@ -609,3 +609,12 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Decision:** `publish` cuts files over `publish.max_file_mb` into raw byte pieces (`<name>.partN.pmtiles`); the manifest's `parts` lists them, and `layers` names the first. The app reads across them (`app/src/lib/parts.ts`, a PMTiles `Source`), so everything else still sees one file. Local builds stay whole.
 **Rejected:** splitting by zoom or area (each layer would need its own rules in the app); a paid plan (the same 512 MB limit up to Business).
 **Consequences:** A changed big file re-uploads all its pieces, except leading ones whose bytes didn't change. An app from before this change can't read a build with `parts`.
+
+## ADR-062 — Closures in fuchsia; federal groundfish closures from the regulation
+**2026-12-21 · Accepted** (Krishna: a user found the orange closures hard to tell from the red reserves; "we're missing the federal restriction areas like Cordell Bank").
+**Decision:**
+- Special Closures are fuchsia (`#e010b0`), as on some official state maps, still dashed. Replaces ADR-045's orange.
+- Federal closures that bind recreational boats are in `pipeline/src/fishtopo/federal_areas.json`, copied by hand from the regulation like the take rules (ADR-055), and join the MPA layer as type `GEA` in the "limited take" purple, since other fishing stays legal. The readout links to NOAA.
+- Now one area: the **Cordell Bank Groundfish Exclusion Area** (50 CFR 660.70(t)(10), 91 FR 37341, effective 2026-06-23). It replaced the larger Cordell Bank Groundfish Conservation Area, which older maps still show. Its 14 corners match NOAA's CSV.
+- **Left out:** commercial and trawl-only areas (Non-Trawl RCA, most habitat conservation areas), and seasons and depth limits, which apply to whole coasts and change in season. The other eight exclusion areas are off Southern California.
+**Consequences:** As fresh as the last hand check: recheck with the take rules, at least once a year. Before the north stage, check whether the Yelloweye Rockfish Conservation Areas off Point Delgada are in force.

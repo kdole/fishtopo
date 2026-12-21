@@ -6,6 +6,9 @@ describe("MPA helpers", () => {
     for (const t of ["SMR", "SMCA", "SMCA (No-Take)", "SMP", "SMRMA", "Special Closure", "FMR", "FMCA"])
       expect(MPA_TYPES[t], t).toBeDefined();
   });
+  it("covers federal groundfish closures", () => {
+    expect(typeInfo("GEA").meaning).toMatch(/no rockfish/);
+  });
   it("draws reserves as no-take and falls back for unknown types", () => {
     expect(typeInfo("SMR").color).toBe(typeInfo("SMCA (No-Take)").color);
     expect(typeInfo("SMR").color).not.toBe(typeInfo("SMCA").color);
