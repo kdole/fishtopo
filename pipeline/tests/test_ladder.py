@@ -118,8 +118,8 @@ def test_pair_edge_ends_joins_pieces_traced_on_different_grids():
     edges = [("x", 100.0, 0.0, 100.0, 16.0)]
     pieces = [(10.0, left), (10.0, right), (20.0, other), (10.0, far)]
     out = contours.pair_edge_ends(pieces, edges)
-    assert out[0][1][-1] == out[1][1][0] == [100.0, 50.7]
-    assert out[2][1] == other and out[3][1] == far
+    assert list(out[0][1][-1]) == list(out[1][1][0]) == [100.0, 50.7]
+    assert (out[2][1] == other).all() and (out[3][1] == far).all()
     joined = contours.join_pieces(out)
     assert sorted(len(g.coords) for d, g in joined if d == 10.0) == [2, 3]
 

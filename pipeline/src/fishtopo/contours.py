@@ -41,6 +41,13 @@ def smoothed_feet(z: np.ndarray, sigma_px: float) -> np.ndarray:
     return -zs / 0.3048
 
 
+def shown(depth_ft: float, deep: list) -> bool:
+    """Whether a contour is kept: past each `[from_ft, every_ft]` of `deep`, only multiples of `every_ft`.
+    10 ft lines on a deep slope are closer together than its survey's cells (ADR-063)."""
+    d = round(depth_ft)
+    return all(d <= start or d % every == 0 for start, every in deep)
+
+
 def margin_px(sigma_m: float, res: float) -> int:
     """Margin around a block core for its contours: the smoothing's reach plus 2 px, so every grid
     cell gdal_contour traces inside the core has exactly the whole-region smoothed values."""
@@ -74,6 +81,7 @@ def block_lines(
     tmp: Path,
     land_work=None,
     grid: Region | None = None,
+    deep: list = (),
 ) -> list[tuple[float, list]]:
     """Contour lines of one block's core, in the working CRS: (depth_ft, coordinates) per piece.
     `dem`: a raster on `grid` (default the region grid), or ("stack", work dir): the merge levels
@@ -146,6 +154,8 @@ def block_lines(
     core = box(left, top - g.height * g.res, left + g.width * g.res, top)
     out = []
     for f in feats:
+        if not shown(f["properties"]["depth_ft"], deep):
+            continue
         clipped = shape(f["geometry"]).intersection(core)
         for part in get_parts(clipped):
             if part.geom_type == "LineString" and not part.is_empty:
@@ -176,7 +186,7 @@ def pair_edge_ends(
                     and lo - 1e-6 <= along <= hi + 1e-6
                 ):
                     ends.append((d, e, along, i, k))
-    out = [(d, [list(c) for c in coords]) for d, coords in pieces]
+    out = [(d, np.array(coords, dtype="float64")) for d, coords in pieces]
     by = {}
     for t in ends:
         by.setdefault((t[0], t[1]), []).append(t)
@@ -241,6 +251,7 @@ def _block_job(job) -> tuple[Block, int, float]:
         path.with_name(path.stem + ".tmp"),
         land_work,
         grid,
+        ccfg.get("deep", []),
     )
     cache.write(path, {"key": key, "lines": lines}, indent=None)
     return b, len(lines), time.time() - t0
@@ -285,7 +296,11 @@ def block_key(
             "core": [[s.start, s.stop] for s in b.core],
             "res": res,
             "land": _land_digest(land_work, reg, win),
-            "contours": {k: ccfg[k] for k in ("smooth_sigma_m", "interval_ft")},
+            "contours": {
+                k: ccfg[k]
+                for k in ("smooth_sigma_m", "interval_ft", "deep")
+                if k in ccfg
+            },
             "code": cache.code_version(("contours.py", "config.py", "stack.py")),
         }
     )
@@ -424,36 +439,40 @@ def build(
     pieces = []
     for b in bl:
         pieces += [
-            tuple(p)
-            for p in cache.read(cdir / f"{b.row:03d}_{b.col:03d}.json")["lines"]
+            (d, np.array(c, dtype="float64"))  # lists take 10× the memory
+            for d, c in cache.read(cdir / f"{b.row:03d}_{b.col:03d}.json")["lines"]
         ]
     edges = level_edges(reg, bl, res)
     if edges:
         # pieces from blocks traced on different levels end a little apart at their shared edge
         pieces = pair_edge_ends(pieces, edges)
+    n_pieces = len(pieces)
     joined = join_pieces(pieces)
+    del pieces
     if reg.polygon:
         joined = clip_lines(joined, reg.area_work())
 
     # Annotate major/index and per-feature min zoom (tippecanoe reads "tippecanoe": {"minzoom"}).
     to_wgs = Transformer.from_crs(reg.crs, "EPSG:4326", always_xy=True)
     mz = ccfg["min_zoom"]
-    feats = []
-    for depth, line in joined:
-        d = round(depth)
-        if d <= 0:
-            continue  # MLLW line and above: the land mask/basemap shows the shore
-        kind = (
-            "index"
-            if d % ccfg["index_ft"] == 0
-            else "major"
-            if d % ccfg["major_ft"] == 0
-            else "minor"
-        )
-        xy = np.asarray(line.coords)
-        lon, lat = to_wgs.transform(xy[:, 0], xy[:, 1])
-        feats.append(
-            {
+    wgs = work / "contours.geojsonl"  # one feature a line, so nothing holds them all
+    (work / "contours.geojson").unlink(missing_ok=True)  # its name before
+    n = 0
+    with wgs.open("w") as f:
+        for depth, line in joined:
+            d = round(depth)
+            if d <= 0:
+                continue  # MLLW line and above: the land mask/basemap shows the shore
+            kind = (
+                "index"
+                if d % ccfg["index_ft"] == 0
+                else "major"
+                if d % ccfg["major_ft"] == 0
+                else "minor"
+            )
+            xy = np.asarray(line.coords)
+            lon, lat = to_wgs.transform(xy[:, 0], xy[:, 1])
+            feat = {
                 "type": "Feature",
                 "properties": {"depth_ft": d, "kind": kind},
                 "tippecanoe": {"minzoom": mz[kind]},
@@ -462,20 +481,21 @@ def build(
                     "coordinates": np.round(np.column_stack([lon, lat]), 7).tolist(),
                 },
             }
-        )
-    wgs = work / "contours.geojson"
-    wgs.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
+            f.write(json.dumps(feat, separators=(",", ":")) + "\n")
+            n += 1
     log.info(
         "contours: %d pieces from blocks → %d lines (%d below MLLW)",
-        len(pieces),
+        n_pieces,
         len(joined),
-        len(feats),
+        n,
     )
+    del joined
     out_pmtiles.unlink(missing_ok=True)
     subprocess.run(
         [
             "tippecanoe",
             "-q",
+            "-P",
             "-o",
             str(out_pmtiles),
             "-l",

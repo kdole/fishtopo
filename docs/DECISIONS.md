@@ -617,4 +617,13 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Federal closures that bind recreational boats are in `pipeline/src/fishtopo/federal_areas.json`, copied by hand from the regulation like the take rules (ADR-055), and join the MPA layer as type `GEA` in the "limited take" purple, since other fishing stays legal. The readout links to NOAA.
 - Now one area: the **Cordell Bank Groundfish Exclusion Area** (50 CFR 660.70(t)(10), 91 FR 37341, effective 2026-06-23). It replaced the larger Cordell Bank Groundfish Conservation Area, which older maps still show. Its 14 corners match NOAA's CSV.
 - **Left out:** commercial and trawl-only areas (Non-Trawl RCA, most habitat conservation areas), and seasons and depth limits, which apply to whole coasts and change in season. The other eight exclusion areas are off Southern California.
+- **Stage outlines hold the whole closure** plus 3 nm (Krishna, same day: the live map cuts off its western 11 %): `make_stage_polygon.py` adds it from the south stage on.
 **Consequences:** As fresh as the last hand check: recheck with the take rules, at least once a year. Before the north stage, check whether the Yelloweye Rockfish Conservation Areas off Point Delgada are in force.
+
+## ADR-063 — Deep water: fewer contours, coarser depth tiles
+**2026-12-21 · Accepted** (Claude, for the north and deep stages; Krishna to look at the contour spacing).
+**Context:** The full area is 108,000 km², most of it deep and known only from 16–100 m cells. Contours every 10 ft and depth tiles at z15 (3.8 m pixels) there cost gigabytes and show nothing the surveys measured. In the south stage 77 % of all contour points lie deeper than 600 ft.
+**Decision:**
+- **Contours** (`derive.contours.deep`): every 10 ft to 600 ft, every 50 ft to 3,000 ft, every 200 ft below. 68 % fewer points in the south stage. The join step keeps coordinates as arrays and writes one feature per line, so memory stays bounded; it gives the same lines as before on 3,523 real pieces.
+- **Depth tiles:** z13 (`dem_coarse_zoom`, 15 m pixels) everywhere; z15 only where a tile has data finer than 10 m or water shallower than 200 m (`dem_fine`). The app reads z15 and falls back to z13 (manifest `dem.coarse_zoom`).
+**Consequences:** The app must be deployed before or with a build that has `coarse_zoom`: an older one says "No depth data here" in deep water.

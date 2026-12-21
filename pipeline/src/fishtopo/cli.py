@@ -183,18 +183,37 @@ def cmd_build(args):
             d["work"], dcfg["hillshade"]["land_cap_m"], tcfg["dem_quantum_m"]
         )
 
-        # One zoom, for tap-for-depth only (ADR-026).
+        # For tap-for-depth only (ADR-026): a coarse zoom everywhere, the fine one where it adds
+        # something (ADR-063).
+        fine, coarse = tcfg["dem_zoom"], tcfg["dem_coarse_zoom"]
+        near = {
+            k
+            for src, test in (
+                (bathy.CellSize(d["work"]), bathy.Below(tcfg["dem_fine"]["cell_m"])),
+                (bathy.Depth(d["work"]), bathy.Below(tcfg["dem_fine"]["depth_m"])),
+            )
+            for k, f in tiles.tile_fractions(
+                src,
+                reg.extent,
+                fine,
+                test,
+                32,
+                want=touching_set(fine),
+                workers=workers,
+            ).items()
+            if f > 0
+        }
         out = d["out"] / "bathy-dem.pmtiles"
         st = tiles.write_pyramid(
             out,
             reg.extent,
-            range(tcfg["dem_zoom"], tcfg["dem_zoom"] + 1),
+            (coarse, fine),
             tcfg["tile_size"],
             dem,
             tcfg["dem_format"],
             0,
             {**meta, "layer": "dem", "encoding": "terrarium"},
-            want=inside,
+            want=lambda z, x, y: inside(z, x, y) and (z < fine or (x, y) in near),
             workers=workers,
             max_block_m=block_m,
         )
@@ -251,6 +270,7 @@ def cmd_build(args):
                     "encoding": "terrarium",
                     "format": tcfg["dem_format"],
                     "zoom": tcfg["dem_zoom"],
+                    "coarse_zoom": tcfg["dem_coarse_zoom"],
                 },
                 "attribution": attribution(cfg, d["out"], reg.sources),
             },

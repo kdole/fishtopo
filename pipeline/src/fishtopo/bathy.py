@@ -30,6 +30,24 @@ class CellSize:
 
 
 @dataclass(frozen=True)
+class Depth:
+    """Metres below MLLW on a tile grid (`tiles.tile_fractions` source)."""
+
+    work: Path
+
+    def __call__(self, tr, shp) -> np.ndarray:
+        return -stack.read(self.work, "dem_full", "EPSG:3857", tr, shp)
+
+
+@dataclass(frozen=True)
+class Below:
+    limit: float
+
+    def __call__(self, v: np.ndarray) -> np.ndarray:
+        return v < self.limit
+
+
+@dataclass(frozen=True)
 class FineEnough:
     """Whether data of these cell sizes gets relief at zoom `z`."""
 

@@ -11,7 +11,7 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 - **Land map** (ADR-050): Plain / Topo / Photo switch, topo first, choice remembered on the device.
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
-- **South stage** (→ Point Sur): in `config.yaml` (outline, eight more CSMP grids, Arena Cove and Monterey tide stations, GMRT multibeam in deep water, ADR-060); building into `norcal`.
+- **South stage** (→ Point Sur, and west past all of Cordell Bank, which the live map clips): in `config.yaml` (outline, eight more CSMP grids, Arena Cove and Monterey tide stations, GMRT multibeam in deep water, ADR-060); building into `norcal`.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
 - **Tests:** pipeline 143, app 52. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
 
@@ -29,6 +29,9 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 0. Larger map (ADR-057): finish and publish the south stage, then north to Cape Mendocino, then deep water (depth colours past 3,000 ft: options for Krishna to pick from).
+   - Queued to run on their own, one after the other (Krishna, 2026-12-21: keep building until the full planned area is done): south → north (`data/scratch/config-north.yaml`) → full area (`config-deep.yaml`), by `data/scratch/run_stage.sh`. Each finished stage is kept as `data/out/norcal-<stage>`. ADR-063's code is applied from `data/scratch/deep.patch` between south and north.
+   - South stage built 2026-12-21 (`data/out/norcal-south`, config `data/scratch/config-norcal-south.yaml`), checked in the app; to publish: `data/scratch/pub_south.py`. Stripes on the Monterey Canyon walls are in USGS's 5 m survey (OffshoreMonterey), not ours.
+   - Before publishing the north: are the Yelloweye Rockfish Conservation Areas off Point Delgada in force (ADR-062)?
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.

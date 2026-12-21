@@ -607,11 +607,15 @@ def drying_tiles(out: Path, dry_above_m: float, sub: int = 4):
     import io
 
     from PIL import Image
-    from pmtiles.reader import MmapSource, all_tiles
+    from pmtiles.reader import MmapSource, Reader, all_tiles
 
     boxes = []
     with open(out / "bathy-dem.pmtiles", "rb") as f:
-        for (z, x, y), data in all_tiles(MmapSource(f)):
+        src = MmapSource(f)
+        fine = Reader(src).header()["max_zoom"]  # all shallow water is there (ADR-063)
+        for (z, x, y), data in all_tiles(src):
+            if z < fine:
+                continue
             a = np.asarray(Image.open(io.BytesIO(data)).convert("RGBA")).astype("int32")
             e = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
             dry = (e > 0) & (e < dry_above_m - 0.05) & (a[..., 3] > 0)

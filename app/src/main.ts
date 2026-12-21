@@ -45,7 +45,8 @@ interface Manifest {
   parts?: Record<string, Parts>;
   /** Relief tiles exist everywhere up to full_zoom, then only where the data is fine enough (ADR-031). */
   relief?: { full_zoom: number; max_zoom: number } | null;
-  dem: { encoding: "terrarium"; format: string; zoom: number };
+  /** Depth tiles: `coarse_zoom` everywhere, `zoom` only where it adds something (ADR-063). */
+  dem: { encoding: "terrarium"; format: string; zoom: number; coarse_zoom?: number };
   attribution: string;
 }
 
@@ -575,14 +576,18 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
 
 /** Depth at a point from the DEM tiles (one zoom: manifest `dem.zoom`), or why there is none. */
 async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Promise<string> {
-  const z = m.dem.zoom;
-  const n = 2 ** z;
-  const x = ((ll.lng + 180) / 360) * n;
-  const latR = (ll.lat * Math.PI) / 180;
-  const y = ((1 - Math.asinh(Math.tan(latR)) / Math.PI) / 2) * n;
-  const tx = Math.floor(x);
-  const ty = Math.floor(y);
-  const resp = await dem.getZxy(z, tx, ty);
+  const at = (z: number) => {
+    const n = 2 ** z;
+    const latR = (ll.lat * Math.PI) / 180;
+    return [((ll.lng + 180) / 360) * n, ((1 - Math.asinh(Math.tan(latR)) / Math.PI) / 2) * n] as const;
+  };
+  let [x, y] = at(m.dem.zoom);
+  let resp = await dem.getZxy(m.dem.zoom, Math.floor(x), Math.floor(y));
+  if (!resp && m.dem.coarse_zoom !== undefined) {
+    [x, y] = at(m.dem.coarse_zoom);
+    resp = await dem.getZxy(m.dem.coarse_zoom, Math.floor(x), Math.floor(y));
+  }
+  const [tx, ty] = [Math.floor(x), Math.floor(y)];
   const onLand = map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
   if (onLand) return "Land";
   if (!resp) return "No depth data here";

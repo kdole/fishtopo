@@ -174,3 +174,6 @@ Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 20
 - **Open-coast tide-station datums** for the per-pixel MLLW offset (ADR-004 update): North Spit 9418767, Arena Cove 9416841, Point Reyes 9415020, Monterey 9413450 and others along the target coast, from the CO-OPS datums API (above). 🔎
 - **OSM land polygons** (osmdata.openstreetmap.de, split, WGS84), ODbL: land mask at scale (ADR-011 update). 🔎
 - **NOAA CO-OPS** tide/current predictions (Phase 5). Public domain. 🔎
+
+
+GMRT outage, 2026-12-21 (from ~10:40): GridServer answers full 1° squares as GeoTIFF with HTTP 200 and 0 bytes (small squares work); `format=netcdf` works and converts to the same grid, cell for cell. `data/scratch/gmrt_prefetch.py` fetches that way. `sources/gmrt.py` still asks for GeoTIFF and accepts an empty file: fix it (reject 0 bytes, use NetCDF) the next time everything re-merges anyway, since it's merge code.

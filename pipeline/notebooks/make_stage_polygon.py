@@ -1,5 +1,6 @@
 """Outlines for the region `norcal` (ADR-057): the area to build now (`polygon`: open coast between two
-latitudes out to 20 nm, 3 nm past the Farallones, and SF Bay to the Carquinez Strait) and the one it
+latitudes out to 20 nm, 3 nm past the Farallones and
+Cordell Bank's groundfish closure, and SF Bay to the Carquinez Strait) and the one it
 grows to (`final_polygon`: Cape Mendocino to Point Sur, 105 nm out). Grown 500 m inland, simplified
 150 m (final: 1 km). Prints YAML; writes a preview PNG.
 
@@ -7,6 +8,7 @@ Run: uv run python notebooks/make_stage_polygon.py OUT.png [--south 37.15] [--no
 """
 
 import argparse
+import json
 import sys
 
 import matplotlib
@@ -18,6 +20,7 @@ from pyproj import Transformer
 from shapely import LineString, Point, box, ops
 from shapely.geometry.polygon import orient
 
+from fishtopo import mpa
 from fishtopo.config import dirs, load_config
 from fishtopo.sources import land
 
@@ -61,6 +64,15 @@ faral = shapely.union_all(
     [g for g in parts if Point(to_u(-123.03, 37.72)).distance(g) < 8000]
 )
 
+cordell = ops.transform(  # whole, or anglers see only part of the closure (Krishna, 2026-12-21)
+    to_u,
+    next(
+        shapely.Polygon(a["points"])
+        for a in json.loads(mpa.FEDERAL.read_text())["areas"]
+        if a["label"].startswith("Cordell")
+    ),
+)
+
 
 def outline(s, n, reach_nm, simplify, gates, unsurveyed=()):
     b = band(s, n)
@@ -71,6 +83,8 @@ def outline(s, n, reach_nm, simplify, gates, unsurveyed=()):
     reach = mainland.intersection(b).simplify(200).buffer(reach_nm * NM, 32)
     if reach_nm < 50:
         reach = reach.union(faral.buffer(3 * NM, 64))
+        if n > 37.95:
+            reach = reach.union(cordell.buffer(3 * NM, 64))
     west = reach.convex_hull if reach_nm < 50 else reach
     area = max(shapely.get_parts(ocean.intersection(west)), key=lambda g: g.area)
     grown = area.simplify(30).buffer(500, join_style="mitre").intersection(b)
