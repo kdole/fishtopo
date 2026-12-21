@@ -13,7 +13,7 @@ import warnings
 
 import numpy as np
 from scipy import sparse
-from scipy.ndimage import binary_dilation, label
+from scipy.ndimage import binary_dilation, find_objects, label
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
 _CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
@@ -52,12 +52,11 @@ def _solve(values, known, unknown, ring_px: int, order: int, tension: float = 0.
     lab, n = label(unknown)
     if n == 0:
         return out
-    for k in range(1, n + 1):
-        unk = lab == k
-        ys, xs = np.nonzero(unk)
-        y0, y1 = max(ys.min() - ring_px, 0), min(ys.max() + ring_px + 1, unk.shape[0])
-        x0, x1 = max(xs.min() - ring_px, 0), min(xs.max() + ring_px + 1, unk.shape[1])
-        u = unk[y0:y1, x0:x1]
+    # Only each area's bounding box is looked at: a 1 m block can have thousands of areas.
+    for k, (sy, sx) in enumerate(find_objects(lab), start=1):
+        y0, y1 = max(sy.start - ring_px, 0), min(sy.stop + ring_px, lab.shape[0])
+        x0, x1 = max(sx.start - ring_px, 0), min(sx.stop + ring_px, lab.shape[1])
+        u = lab[y0:y1, x0:x1] == k
         kn = known[y0:y1, x0:x1] & ~u
         ring = kn & binary_dilation(u, _CROSS, iterations=ring_px)
         if not ring.any():

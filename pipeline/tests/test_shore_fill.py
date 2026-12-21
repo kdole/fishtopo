@@ -63,3 +63,22 @@ def test_misaligned_cliffs_do_not_sink_the_water():
     out, _ = merge.feather_merge([new, old], 20.0, 0.01, 2.0)
     assert np.abs(out[:, :38] - 1.0).max() < 2.0
     assert np.isfinite(free).all()
+
+
+def test_a_few_wet_pixels_at_a_jetty_are_no_survey():
+    """Lidar pixels just below 0 m at its foot raised the harbour for 200 m around (ADR-058)."""
+    z = np.full((101, 101), np.nan)
+    z[:, 49:52] = 1.0
+    z[50:52, 52:54] = -0.3
+    trend = np.full(z.shape, -5.0)
+    raised = build.fill_low_confidence(z, trend, 0.01, 2.0, 50.0, land_fade_px=8.0)
+    assert raised[50, 70] > -3  # what it did
+    f = build.fill_low_confidence(
+        z, trend, 0.01, 2.0, 50.0, land_fade_px=8.0, min_sea_px=20
+    )
+    np.testing.assert_allclose(f[:, 66:], -5.0, atol=1e-6)
+    z[20:80, 52:60] = -0.3  # a real patch of survey keeps the long reach
+    f = build.fill_low_confidence(
+        z, trend, 0.01, 2.0, 50.0, land_fade_px=8.0, min_sea_px=20
+    )
+    assert f[50, 75] > -3

@@ -12,13 +12,14 @@ import logging
 from pathlib import Path
 
 import numpy as np
+import rasterio
 from affine import Affine
 from pyproj import Transformer
 from rasterio.features import rasterize
 from shapely import box, get_parts, make_valid, ops, union_all
 from shapely.geometry import Polygon
 
-from . import stack
+from . import pool, stack
 from .config import Block, Region, grid_on
 
 log = logging.getLogger(__name__)
@@ -64,16 +65,67 @@ def dry_polygons(
     return out
 
 
+def block_tops(work: Path, blocks: list[Block]) -> dict[tuple[int, int], float]:
+    """Highest stored elevation (m MLLW) per block (row, col), over all its levels. Reading a level
+    onto another grid interpolates or averages, so it can't come out higher."""
+    out = {}
+    for b in blocks:
+        top = -np.inf
+        for p in (work / "blocks").glob(
+            f"*m/{stack.OUTPUTS['dem_full'][0]}/{b.row:03d}_{b.col:03d}.tif"
+        ):
+            with rasterio.open(p) as d:
+                z = d.read(1)
+            if np.isfinite(z).any():
+                top = max(top, float(np.nanmax(z)))
+        out[(b.row, b.col)] = top
+    return out
+
+
+def _tops_job(job):
+    return block_tops(*job)
+
+
+def _dry_job(job) -> tuple[tuple[int, int], list]:
+    """(row, col) and the dry ground in one block's core (working CRS)."""
+    work, b, cell, above, min_area, land = job
+    g, t, shp = _dry_grid(b, cell)
+    core = box(
+        g.transform.c,
+        g.transform.f - g.height * cell,
+        g.transform.c + g.width * cell,
+        g.transform.f,
+    )
+    z = stack.read(work, "dem_full", g.crs, t, shp)
+    # OSM land counts as dry, so dry ground joins the land it touches.
+    if not land.is_empty:
+        on_land = rasterize(
+            [(land, 1)], out_shape=shp, transform=t, fill=0, dtype="uint8"
+        )
+        z = np.where(on_land == 1, above + 100.0, z)
+    cut = (p.intersection(core) for p in dry_polygons(z, t, above, min_area))
+    return (b.row, b.col), [q for q in cut if not q.is_empty]
+
+
+def _dry_grid(b: Block, cell: float):
+    """The block's core on the tracing grid, and that grid grown one pixel on each side, so the
+    outlines of neighbouring blocks meet inside both: (core grid, transform, shape)."""
+    g = grid_on(b.core_grid, cell, 0.0)
+    return g, g.transform * Affine.translation(-1, -1), (g.height + 2, g.width + 2)
+
+
 def dry_land(
     work: Path,
     reg: Region,
     blocks: list[Block],
     land_lonlat,
     cfg: dict,
+    workers: int = 1,
 ):
     """The region's land polygon (lon/lat) grown by the DEM's dry ground next to it (ADR-039), or the
-    land polygon itself when `land.dry_above_m` isn't set. Every block is read: charted islets
-    (ADR-054) can stand in one that OSM's coastline doesn't reach."""
+    land polygon itself when `land.dry_above_m` isn't set. Charted islets (ADR-054) can stand in a
+    block that OSM's coastline doesn't reach, so every block counts, but only those with something
+    above `dry_above_m` in or right beside them are traced."""
     lcfg = cfg["land"]
     above = lcfg.get("dry_above_m")
     if above is None:
@@ -84,39 +136,36 @@ def dry_land(
     inv = Transformer.from_crs(reg.crs, "EPSG:4326", always_xy=True)
     land_work = ops.transform(fwd.transform, land_lonlat)
     area = reg.area_work()
-    pieces = []
+
+    tops: dict = {}
+    parts = [(work, blocks[i : i + 16]) for i in range(0, len(blocks), 16)]
+    for part in pool.run(_tops_job, parts, workers):
+        tops |= part
+    jobs = []
     for b in blocks:
-        g = grid_on(b.core_grid, cell, 0.0)
-        core = box(
-            g.transform.c,
-            g.transform.f - g.height * cell,
-            g.transform.c + g.width * cell,
-            g.transform.f,
-        )
-        # One pixel more on each side, so the outlines of neighbouring blocks meet inside both.
-        t = g.transform * Affine.translation(-1, -1)
-        shp = (g.height + 2, g.width + 2)
-        z = stack.read(work, "dem_full", g.crs, t, shp)
+        _, t, shp = _dry_grid(b, cell)
         ext = box(t.c, t.f - shp[0] * cell, t.c + shp[1] * cell, t.f)
-        # OSM land counts as dry, so dry ground joins the land it touches.
-        lw = land_work.intersection(ext)
-        if not lw.is_empty:
-            on_land = rasterize(
-                [(lw, 1)], out_shape=shp, transform=t, fill=0, dtype="uint8"
-            )
-            z = np.where(on_land == 1, above + 100.0, z)
-        for p in dry_polygons(z, t, above, min_area):
-            q = p.intersection(core)
-            if not q.is_empty:
-                pieces.append(q)
+        land = land_work.intersection(ext)
+        near = max(
+            tops.get((b.row + i, b.col + j), -np.inf)
+            for i in (-1, 0, 1)
+            for j in (-1, 0, 1)
+        )
+        if near > above or not land.is_empty:
+            jobs.append((work, b, cell, above, min_area, land))
+    got = dict(pool.run(_dry_job, jobs, workers))
+    pieces = [q for k in sorted(got) for q in got[k]]  # same order in every build
     if not pieces:
         return land_lonlat
     dry = union_all(pieces).intersection(area.buffer(cell * 4)).simplify(cell / 2)
     grown = union_all([land_work, dry])
     log.info(
-        "dry land above %.1f m MLLW on the sea side of the coastline: %.1f ha (ADR-039)",
+        "dry land above %.1f m MLLW on the sea side of the coastline: %.1f ha, "
+        "traced in %d of %d blocks (ADR-039)",
         above,
         dry.difference(land_work).area / 1e4,
+        len(jobs),
+        len(blocks),
     )
     return ops.transform(inv.transform, grown)
 

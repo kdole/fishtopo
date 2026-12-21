@@ -121,3 +121,20 @@ def test_tile_fractions_in_blocks_and_only_wanted_tiles():
     calls.clear()
     assert tiles.tile_fractions(counted, bbox, z, lambda v: v > 0.3, 8, set(), 3) == {}
     assert not calls  # nothing wanted: nothing sampled
+
+
+def test_workers_write_the_same_file(tmp_path):
+    bbox = (-122.53, 37.58, -122.49, 37.62)
+    one, two = tmp_path / "one.pmtiles", tmp_path / "two.pmtiles"
+    args = (bbox, range(13, 16), 64, _render, "png", 0, {})
+    a = tiles.write_pyramid(one, *args, block_tiles=2)
+    b = tiles.write_pyramid(two, *args, block_tiles=2, workers=2)
+    assert a == b and a[15][0] > 4
+    assert one.read_bytes() == two.read_bytes()
+
+
+def test_low_zoom_blocks_are_limited_by_their_width():
+    bbox = (-123.0, 37.0, -122.0, 38.0)
+    tile_m = 2 * tiles.HALF / 2**12
+    fits = [b for b in tiles.tile_blocks(bbox, 12, 64, 2)]
+    assert max(b.nx for b in fits) == 2 and tile_m < 10_000

@@ -7,13 +7,16 @@ a finer level replaces what's below it on the pixels it covers completely. Next 
 GDAL's bilinear and average use the stored cells only: upsampled, that carries the edge cells flat
 into the pixel; averaged, it centres the pixel on the covered part. Either way a slope turns into
 a step of a few cm where a finer level ends (dots in the relief). Those pixels keep the level
-below, which holds the merge's value there: a finer level is stored up to where its blend weight
+below (if it has a value: where it hasn't, this is a data edge, and the stored cells are all there
+is), which holds the merge's value there: a finer level is stored up to where its blend weight
 reaches 0, i.e. where it equals the level below (`build.blend_fine`). The coarsest level is taken
 as it is (its edges are data edges: coast, survey limits), as the merge did (`build.onto`). Class
 and cell size from finer levels count wherever they have a cell (mode, min)."""
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +53,56 @@ def exists(work: Path, key: str = "dem_full") -> bool:
     return bool(level_paths(work, key))
 
 
+@lru_cache(maxsize=32)
+def _file_rects(vrt: Path, mtime_ns: int) -> np.ndarray:
+    """(left, top, right, bottom) in the VRT's pixels of each file in it."""
+    rects = [
+        [float(r.get(k)) for k in ("xOff", "yOff", "xSize", "ySize")]
+        for r in ET.parse(vrt).getroot().iter("DstRect")
+    ]
+    r = np.array(rects).reshape(-1, 4)
+    return np.column_stack([r[:, :2], r[:, :2] + r[:, 2:]])
+
+
+CHUNK_PX = 2048  # `_decimated` holds about this many cells squared at a time
+
+
+def _decimated(
+    src, vrt: Path, win: Window, k: int
+) -> tuple[np.ndarray, np.ndarray, Affine]:
+    """The elevation under `win` averaged over k × k cells: the average of the stored cells (NaN:
+    none), the share of cells that are stored, and the grid. The groups of cells start at multiples
+    of k in the level, so they don't depend on the window: neighbouring tile blocks agree. Read in
+    chunks, and only where the level has files."""
+    r0, c0 = int(win.row_off) // k, int(win.col_off) // k
+    r1 = -(-int(win.row_off + win.height) // k)
+    c1 = -(-int(win.col_off + win.width) // k)
+    total = np.zeros((r1 - r0, c1 - c0))
+    count = np.zeros((r1 - r0, c1 - c0))
+    rects = _file_rects(vrt, vrt.stat().st_mtime_ns)
+    n = max(CHUNK_PX // k, 1)
+    for i in range(r0, r1, n):
+        for j in range(c0, c1, n):
+            y0, x0 = i * k, j * k
+            i1, j1 = min(i + n, r1), min(j + n, c1)
+            y1, x1 = min(i1 * k, src.height), min(j1 * k, src.width)
+            hit = (rects[:, 0] < x1) & (rects[:, 2] > x0)
+            if not (hit & (rects[:, 1] < y1) & (rects[:, 3] > y0)).any():
+                continue
+            z = np.full(((i1 - i) * k, (j1 - j) * k), np.nan)
+            z[: y1 - y0, : x1 - x0] = src.read(
+                1, window=Window(x0, y0, x1 - x0, y1 - y0)
+            )
+            ok = np.isfinite(z)
+            shp = (i1 - i, k, j1 - j, k)
+            at = np.s_[i - r0 : i1 - r0, j - c0 : j1 - c0]
+            total[at] = np.where(ok, z, 0.0).reshape(shp).sum(axis=(1, 3))
+            count[at] = ok.reshape(shp).sum(axis=(1, 3))
+    mean = np.where(count > 0, total / np.maximum(count, 1), np.nan)
+    st = src.transform * Affine.translation(c0 * k, r0 * k) * Affine.scale(k)
+    return mean, count / k**2, st
+
+
 def read(
     work: Path, key: str, crs, transform: Affine, shape: tuple[int, int]
 ) -> np.ndarray:
@@ -77,27 +130,26 @@ def read(
                 )
             except WindowError:  # the level has no file here
                 continue
-            # A level much finer than the reader's pixels is read decimated by GDAL (average; the
-            # mask band's average is the share of each cell that's stored), to cells of at most a
-            # quarter pixel: low zooms don't read whole regions of 1 m cells, and the warper's
-            # average (cells whose centres fall in the pixel) stays centred on the pixel.
+            # A level much finer than the reader's pixels is averaged first, to cells of at most a
+            # quarter pixel: the warper's average (cells whose centres fall in the pixel) stays
+            # centred on the pixel, and low zooms don't hold whole regions of 1 m cells.
             k = max(int(px // (4 * L)), 1)
-            shp = (max(round(win.height / k), 1), max(round(win.width / k), 1))
-            rd = Resampling.average if key == "dem_full" else Resampling.nearest
-            if key == "class":
-                rd = Resampling.mode
-            a = src.read(1, window=win, out_shape=shp, resampling=rd, masked=True)
-            m = src.read_masks(
-                1, window=win, out_shape=shp, resampling=Resampling.average
-            )
-            a = a.astype("float64").filled(np.nan)
-            m = m.astype("float64") / 255.0
-            nod = src.nodata
-            if nod is not None and not np.isnan(nod):
-                a[a == nod] = np.nan
-            st = src.window_transform(win) * Affine.scale(
-                win.width / shp[1], win.height / shp[0]
-            )
+            if k > 1 and key == "dem_full":
+                a, m, st = _decimated(src, paths[L], win, k)
+            else:
+                shp = (max(round(win.height / k), 1), max(round(win.width / k), 1))
+                rd = Resampling.mode if key == "class" else Resampling.nearest
+                a = src.read(1, window=win, out_shape=shp, resampling=rd, masked=True)
+                m = src.read_masks(
+                    1, window=win, out_shape=shp, resampling=Resampling.average
+                )
+                a = a.astype("float64").filled(np.nan)
+                nod = src.nodata
+                if nod is not None and not np.isnan(nod):
+                    a[a == nod] = np.nan
+                st = src.window_transform(win) * Affine.scale(
+                    win.width / shp[1], win.height / shp[0]
+                )
             scrs = src.crs
         rs = up if L >= px * (1 - 1e-6) else down
         val = np.full(shape, np.nan)
@@ -107,11 +159,15 @@ def read(
             out = val
             continue
         cov = np.zeros(shape)
-        reproject(np.where(np.isfinite(a), m, 0.0), cov, src_transform=st, src_crs=scrs,
+        if m.dtype == np.uint8:
+            m = m / 255.0
+        m[~np.isfinite(a)] = 0.0
+        del a  # a block of 1 m cells is most of a worker's memory
+        reproject(m, cov, src_transform=st, src_crs=scrs,
                   dst_transform=transform, dst_crs=crs, resampling=rs)  # fmt: skip
         ok = np.isfinite(val)
         if key == "dem_full":
-            ok &= cov >= 1 - 1e-6
+            ok &= (cov >= 1 - 1e-6) | np.isnan(out)
         out[ok] = val[ok]
     if out is None:
         return np.full(shape, np.nan)

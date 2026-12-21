@@ -147,7 +147,9 @@ def test_contours_and_relief_alpha_are_cut_at_the_polygon():
     # alpha: zero outside the polygon, unchanged well inside it, in between along the edge
     reg = region(_cfg(polygon=TRI), "t")
     tr, shape, _, _ = tiles.zoom_grid(reg.bbox, 14, 64)
-    a = tiles.inside_alpha(reg.area_lonlat(), np.full(shape, 255, "uint8"), tr)
+    a = tiles.inside_alpha(
+        tiles.to_mercator(reg.area_lonlat(), True), np.full(shape, 255, "uint8"), tr
+    )
     t = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
 
     def px(lon, lat):

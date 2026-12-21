@@ -7,10 +7,8 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import subprocess
 import time
-from concurrent.futures import ProcessPoolExecutor
 from itertools import pairwise
 from pathlib import Path
 
@@ -20,6 +18,7 @@ from affine import Affine
 from rasterio.windows import Window
 from scipy.ndimage import gaussian_filter
 
+from . import pool
 from .config import Block, Region, blocks
 
 log = logging.getLogger(__name__)
@@ -159,18 +158,18 @@ def block_lines(
 
 
 def pair_edge_ends(
-    pieces: list[tuple[float, list]], edges: list[tuple], tol_m: float
+    pieces: list[tuple[float, list]], edges: list[tuple]
 ) -> list[tuple[float, list]]:
     """Pieces traced on different grids (ADR-031) end a little apart where they were clipped at the
-    same block edge. `edges`: the internal block edges between such blocks, ("x", x, y0, y1) for a
-    vertical one and ("y", y, x0, x1) for a horizontal one. Each piece end on such an edge with no
+    same block edge. `edges`: the internal block edges between such blocks, ("x", x, y0, y1, tol_m) for
+    a vertical one and ("y", y, x0, x1, tol_m) for a horizontal one. Each piece end on such an edge with no
     end of the same depth exactly opposite is moved, with the nearest such end of the same depth
     within `tol_m` along the edge, to their midpoint, so `join_pieces` joins them."""
     ends = []  # (depth, edge index, along, piece index, 0 | -1)
     for i, (d, coords) in enumerate(pieces):
         for k in (0, -1):
             x, y = coords[k][0], coords[k][1]
-            for e, (ax, v, lo, hi) in enumerate(edges):
+            for e, (ax, v, lo, hi, _) in enumerate(edges):
                 along = y if ax == "x" else x
                 if (
                     abs((x if ax == "x" else y) - v) < 1e-6
@@ -194,7 +193,7 @@ def pair_edge_ends(
         )
         taken = set()
         for dist, j, k in pairs:
-            if dist > tol_m or j in taken or k in taken:
+            if dist > edges[e][4] or j in taken or k in taken:
                 continue
             p, q = free[j], free[k]
             if p[3] == q[3]:
@@ -323,7 +322,8 @@ def trace_levels(
 
 
 def level_edges(reg: Region, bl: list[Block], res: dict) -> list[tuple]:
-    """Internal block edges between blocks traced on different levels, for `pair_edge_ends`."""
+    """Internal block edges between blocks traced on different levels, for `pair_edge_ends`; ends may
+    lie up to 4 cells of the coarser one apart."""
     at = {(b.row, b.col): b for b in bl}
     out = []
     for b in bl:
@@ -332,10 +332,12 @@ def level_edges(reg: Region, bl: list[Block], res: dict) -> list[tuple]:
         right, bottom = left + g.width * g.res, top - g.height * g.res
         o = at.get((b.row, b.col + 1))
         if o and res[(b.row, b.col)] != res[(o.row, o.col)]:
-            out.append(("x", right, bottom, top))
+            tol = 4 * max(res[(b.row, b.col)], res[(o.row, o.col)])
+            out.append(("x", right, bottom, top, tol))
         o = at.get((b.row + 1, b.col))
         if o and res[(b.row, b.col)] != res[(o.row, o.col)]:
-            out.append(("y", bottom, left, right))
+            tol = 4 * max(res[(b.row, b.col)], res[(o.row, o.col)])
+            out.append(("y", bottom, left, right, tol))
     return out
 
 
@@ -407,7 +409,6 @@ def build(
         if force or key is None or old is None or old["key"] != key:
             g = None if r == reg.res else grids[r]
             jobs.append((src, g, land_work, reg, b, ccfg, path, key))
-    n = max(1, min(workers or bcfg.get("workers", 1), len(jobs)))
     log.info(
         "contours: %d blocks, %d unchanged, %d to trace",
         len(bl),
@@ -415,21 +416,8 @@ def build(
         len(jobs),
     )
     t0 = time.time()
-    if n == 1:
-        for j in jobs:
-            _block_job(j)
-    else:
-        env = {k: os.environ.get(k) for k in ("OMP_NUM_THREADS",)}
-        os.environ["OMP_NUM_THREADS"] = "1"
-        try:
-            with ProcessPoolExecutor(max_workers=n) as pool:
-                list(pool.map(_block_job, jobs))
-        finally:
-            for k, v in env.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
+    for _ in pool.run(_block_job, jobs, workers or bcfg.get("workers", 1)):
+        pass
     if jobs:
         log.info("contours traced in %.1f s", time.time() - t0)
 
@@ -442,7 +430,7 @@ def build(
     edges = level_edges(reg, bl, res)
     if edges:
         # pieces from blocks traced on different levels end a little apart at their shared edge
-        pieces = pair_edge_ends(pieces, edges, 4 * max(res.values()))
+        pieces = pair_edge_ends(pieces, edges)
     joined = join_pieces(pieces)
     if reg.polygon:
         joined = clip_lines(joined, reg.area_work())

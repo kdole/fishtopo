@@ -146,3 +146,25 @@ def test_block_contours_match_whole_region(tmp_path):
         for line in g_.geoms:
             assert max(r.distance(Point(p)) for p in line.coords) < 2e-3
     assert all(isinstance(g, LineString) for _, g in got)
+
+
+def test_key_ignores_sources_that_do_not_reach_the_block(tmp_path):
+    """A source added for a new stage leaves the blocks already built alone (ADR-057)."""
+    cfg = _cfg()
+    reg = region(cfg, "t")
+    b = blocks(reg, 500, 60)[0]
+    f = tmp_path / "a.tif"
+    f.write_bytes(b"x")
+
+    def key(cfg, inputs):
+        return cache.digest(
+            block_key(
+                cfg, region(cfg, "t"), b, inputs, box(0, 0, 1, 1), 0.01, tmp_path, {}
+            )
+        )
+
+    grown = _cfg()
+    grown["regions"]["t"]["sources"] = ["csmp_a", "other"]
+    k = key(cfg, {"csmp_a": [f]})
+    assert key(grown, {"csmp_a": [f], "other": []}) == k
+    assert key(grown, {"csmp_a": [f], "other": [f]}) != k

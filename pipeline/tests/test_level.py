@@ -215,3 +215,18 @@ def test_rocks_next_to_the_sea_surface_stay():
         ext[:, :5].all() and not ext[:, 5].any()
     )  # 2 px past the old survey, none past the sheet
     assert ext[:, 6:].all()
+
+
+def test_steps_in_parts_are_the_same_steps():
+    """Large regions are read in parts (ADR-057): no run of cells is lost or counted twice."""
+    import numpy as np
+
+    from fishtopo.level import boundary_steps, steps_in_parts
+
+    rng = np.random.default_rng(1)
+    lab = np.kron(rng.integers(0, 4, (9, 11)), np.ones((7, 6), int))
+    z = rng.normal(size=lab.shape)
+    a, b = boundary_steps(z, lab), steps_in_parts(z, lab, size=16)
+    assert a.keys() == b.keys()
+    for k in a:
+        np.testing.assert_allclose(np.sort(a[k]), np.sort(b[k]))

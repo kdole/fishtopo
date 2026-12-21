@@ -4,7 +4,8 @@
 config. `water_distance` (ADR-030): MLLW − NAVD88 at CO-OPS tide stations (fetched from the CO-OPS
 metadata API, cached in raw/coops/), interpolated per pixel by distance through water, so a station
 across a peninsula or a headland doesn't count; written as a coarse grid per region that each
-block samples. Interim until VDatum grids replace it inside the bays (manual download)."""
+block samples. Inside the bays, where `datum.vdatum` names a VDatum package (manual download),
+its grids replace the stations' field, shifted onto NAVD88 by the stations' mean difference (ADR-058)."""
 
 from __future__ import annotations
 
@@ -166,13 +167,51 @@ def water_distance_offset(
 
 
 class OffsetGrid:
-    """MLLW − NAVD88 on a coarse grid of the working CRS (one per region); blocks sample it."""
+    """MLLW − NAVD88 on a coarse grid of the working CRS (one per region); blocks sample it.
+    `inner`: a finer grid that counts instead wherever it reaches (the bays' VDatum)."""
 
-    def __init__(self, values: np.ndarray, transform: Affine, crs: str):
+    def __init__(self, values: np.ndarray, transform: Affine, crs: str, inner=None):
         self.values, self.transform, self.crs = values, transform, crs
+        self.inner = inner
+
+    def cells(self, bounds, pad: int = 2) -> tuple[int, int, int, int]:
+        """Rows r0:r1 and columns c0:c1 under `bounds` (left, bottom, right, top) and `pad` more."""
+        inv = ~self.transform
+        c0, r0 = inv * (bounds[0], bounds[3])
+        c1, r1 = inv * (bounds[2], bounds[1])
+        h, w = self.values.shape
+        return (
+            max(int(np.floor(r0)) - pad, 0),
+            min(int(np.ceil(r1)) + pad, h),
+            max(int(np.floor(c0)) - pad, 0),
+            min(int(np.ceil(c1)) + pad, w),
+        )
+
+    def clip(self, bounds) -> OffsetGrid:
+        """The part a block inside `bounds` reads: gives the same values there."""
+        r0, r1, c0, c1 = self.cells(bounds, 4)
+        inner = None
+        if self.inner is not None:
+            a, b, c, d = self.inner.cells(bounds, 0)
+            inner = self.inner.clip(bounds) if b > a and d > c else None
+        if r1 <= r0 or c1 <= c0:
+            return self
+        return OffsetGrid(
+            self.values[r0:r1, c0:c1],
+            self.transform @ Affine.translation(c0, r0),
+            self.crs,
+            inner,
+        )
 
     def on(self, reg) -> np.ndarray:
         """Bilinear on grid `reg` (edges: nearest value)."""
+        out = self._on(reg)
+        if self.inner is not None:
+            v = self.inner._on(reg, False)
+            out = np.where(np.isnan(v), out, v)
+        return out
+
+    def _on(self, reg, extend: bool = True) -> np.ndarray:
         from rasterio.enums import Resampling
         from rasterio.warp import reproject
 
@@ -188,7 +227,7 @@ class OffsetGrid:
             dst_nodata=np.nan,
             resampling=Resampling.bilinear,
         )
-        if np.isnan(out).any():  # past the grid's edge
+        if extend and np.isnan(out).any():  # past the grid's edge
             from scipy.ndimage import distance_transform_edt
 
             if np.isnan(out).all():
@@ -199,18 +238,125 @@ class OffsetGrid:
 
     def window_id(self, reg) -> list:
         """The cells under grid `reg` (+ 2), rounded to 0.1 mm: a block's cache key (ADR-028)."""
-        inv = ~self.transform
         left, top = reg.transform.c, reg.transform.f
-        c0, r0 = inv * (left, top)
-        c1, r1 = inv * (left + reg.width * reg.res, top - reg.height * reg.res)
-        h, w = self.values.shape
-        r0, c0 = max(int(np.floor(r0)) - 2, 0), max(int(np.floor(c0)) - 2, 0)
-        r1, c1 = min(int(np.ceil(r1)) + 2, h), min(int(np.ceil(c1)) + 2, w)
-        win = np.round(self.values[r0:r1, c0:c1], 4)
-        return [r0, c0, win.round(4).tolist()]
+        bounds = (left, top - reg.height * reg.res, left + reg.width * reg.res, top)
+        r0, r1, c0, c1 = self.cells(bounds)
+        out = [r0, c0, self.values[r0:r1, c0:c1].round(4).tolist()]
+        if self.inner is not None:
+            r0, r1, c0, c1 = self.inner.cells(bounds, 0)
+            if r1 > r0 and c1 > c0:
+                out.append(self.inner.window_id(reg))
+        return out
 
 
-def region_offset(datum_cfg: dict, reg, land_work, extent_lonlat, raw: Path):
+def read_gtx(data: bytes) -> tuple[np.ndarray, float, float, float, float]:
+    """A VDatum grid: (values south → north with NaN for nodata, south latitude, west longitude in
+    −180..180, latitude step, longitude step)."""
+    lat0, lon0, dlat, dlon = np.frombuffer(data, ">f8", 4)
+    rows, cols = np.frombuffer(data, ">i4", 2, offset=32)
+    a = np.frombuffer(data, ">f4", rows * cols, offset=40).reshape(rows, cols)
+    a = np.where(a < -88.0, np.nan, a.astype("float64"))
+    return a, float(lat0), float((lon0 + 180) % 360 - 180), float(dlat), float(dlon)
+
+
+def _main_water(v: np.ndarray) -> np.ndarray:
+    """The biggest connected part of a VDatum grid, without its marsh cells' speckle (they stand up to
+    0.8 m off the channel beside them): the stations' shift is known only for that part."""
+    from scipy.ndimage import distance_transform_edt, label, median_filter
+
+    ok = ~np.isnan(v)
+    lab, n = label(ok, np.ones((3, 3)))
+    if n == 0:
+        return v
+    ok = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
+    _, (iy, ix) = distance_transform_edt(~ok, return_indices=True)
+    return np.where(ok, median_filter(v[iy, ix], 5), np.nan)
+
+
+def vdatum_offset(
+    path: Path, stations: list[dict], base: OffsetGrid, res: float, fade_m: float
+) -> OffsetGrid | None:
+    """`base` with the VDatum package `path` (zip) in it (ADR-058). MLLW − NAVD88 = mllw − tss plus a
+    constant: `tss` is on another geoid than the stations' NAVD88, by the same ~0.8 m all over the
+    bay, so the constant is the mean difference at the stations the package covers. Beyond its cells
+    the nearest one's value fades into `base` over `fade_m`."""
+    import zipfile
+
+    from pyproj import Transformer
+    from scipy.ndimage import distance_transform_edt
+
+    with zipfile.ZipFile(path) as z:
+
+        def grid(kind):
+            name = next(n for n in z.namelist() if n.endswith(f"_{kind}.gtx"))
+            return read_gtx(z.read(name))
+
+        mllw, lat0, lon0, dlat, dlon = grid("mllw")
+        tss, *same = grid("tss")
+    if same != [lat0, lon0, dlat, dlon] or mllw.shape != tss.shape:
+        raise ValueError(f"{path}: mllw and tss are on different grids")
+    v = _main_water(mllw - tss)
+
+    def at(lon, lat):
+        r = np.rint((np.asarray(lat) - lat0) / dlat).astype(int)
+        c = np.rint((np.asarray(lon) - lon0) / dlon).astype(int)
+        ok = (r >= 0) & (r < v.shape[0]) & (c >= 0) & (c < v.shape[1])
+        return np.where(
+            ok, v[np.clip(r, 0, v.shape[0] - 1), np.clip(c, 0, v.shape[1] - 1)], np.nan
+        )
+
+    d = np.array(
+        [x["mllw_minus_navd88_m"] - at(x["lon"], x["lat"]) for x in stations], float
+    )
+    d = d[~np.isnan(d)]
+    if len(d) < 3:
+        raise ValueError(
+            f"{path}: covers only {len(d)} tide station(s): can't place it"
+        )
+    log.info(
+        "datum: VDatum %s, %+.3f m to NAVD88 from %d stations (sd %.3f m; ADR-058)",
+        path.name, d.mean(), len(d), d.std(),
+    )  # fmt: skip
+    rows, cols = np.nonzero(~np.isnan(v))
+    fwd = Transformer.from_crs("EPSG:4326", base.crs, always_xy=True)
+    xs, ys = fwd.transform(lon0 + cols * dlon, lat0 + rows * dlat)
+    # inside `base`: a region that doesn't reach the bay needs none of it
+    h, w = base.values.shape
+    bx0, by1 = base.transform.c, base.transform.f
+    bx1, by0 = bx0 + w * base.transform.a, by1 - h * base.transform.a
+    x0 = np.floor(max(xs.min() - fade_m, bx0) / res) * res
+    x1 = np.ceil(min(xs.max() + fade_m, bx1) / res) * res
+    y0 = np.floor(max(ys.min() - fade_m, by0) / res) * res
+    y1 = np.ceil(min(ys.max() + fade_m, by1) / res) * res
+    if x1 <= x0 or y1 <= y0:
+        return None
+    tr = Affine(res, 0, x0, 0, -res, y1)
+    nx, ny = round((x1 - x0) / res), round((y1 - y0) / res)
+    gx, gy = np.meshgrid(
+        x0 + (np.arange(nx) + 0.5) * res, y1 - (np.arange(ny) + 0.5) * res
+    )
+    lon, lat = Transformer.from_crs(base.crs, "EPSG:4326", always_xy=True).transform(
+        gx, gy
+    )
+    a = at(lon, lat) + d.mean()
+    if np.isnan(a).all():
+        return None
+    dist, (iy, ix) = distance_transform_edt(np.isnan(a), return_indices=True)
+    near = np.clip(1.0 - dist * res / fade_m, 0.0, 1.0)
+    from types import SimpleNamespace
+
+    here = SimpleNamespace(shape=(ny, nx), transform=tr, crs=base.crs)
+    return OffsetGrid(near * a[iy, ix] + (1.0 - near) * base._on(here), tr, base.crs)
+
+
+def region_offset(
+    datum_cfg: dict,
+    reg,
+    land_work,
+    extent_lonlat,
+    raw: Path,
+    grid_m: float | None = None,
+):
     """The region's datum offset: a number (`station_offset`) or an OffsetGrid (`water_distance`,
     over `extent_lonlat`, the area the land polygon covers), plus the stations used (for the log)."""
     if datum_cfg["method"] == "station_offset":
@@ -240,7 +386,7 @@ def region_offset(datum_cfg: dict, reg, land_work, extent_lonlat, raw: Path):
         np.full(20, s), np.linspace(s, n, 20), np.full(20, n), np.linspace(n, s, 20)
     ]
     xs, ys = t.transform(lons, lats)
-    res = float(datum_cfg["grid_m"])
+    res = float(grid_m or datum_cfg["grid_m"])
     x0, y1 = np.floor(min(xs) / res) * res, np.ceil(max(ys) / res) * res
     width, height = (
         int(np.ceil((max(xs) - x0) / res)),
@@ -265,4 +411,12 @@ def region_offset(datum_cfg: dict, reg, land_work, extent_lonlat, raw: Path):
     f = water_distance_offset(
         xy, vals, water, tr, k=int(datum_cfg.get("neighbours", 4))
     )
-    return OffsetGrid(f, tr, reg.crs), st
+    out = OffsetGrid(f, tr, reg.crs)
+    vd = datum_cfg.get("vdatum")
+    if vd:
+        path = raw / vd["package"]
+        if path.exists():
+            out.inner = vdatum_offset(path, every, out, vd["grid_m"], vd["fade_m"])
+        else:
+            log.warning("datum: %s not there (browser download): stations only", path)
+    return out, st

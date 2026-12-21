@@ -11,7 +11,8 @@ _CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
 
 NODATA_CLASS = 0
 # source_class.tif codes. BlueTopo writes its own 2/3/4 (modern/chart/old, ADR-010).
-SOURCE_CLASS = {"csmp": 1, "noaa_bag": 5, "usace": 6}
+SOURCE_CLASS = {"csmp": 1, "noaa_bag": 5, "usace": 6, "usgs_sfbay": 7}
+N_CLASSES = 1 + max(SOURCE_CLASS.values())
 
 
 def source_class(source: str) -> int:

@@ -115,9 +115,9 @@ def test_pair_edge_ends_joins_pieces_traced_on_different_grids():
     right = [[100.0, 51.1], [110.0, 52.0]]
     other = [[100.0, 80.0], [110.0, 80.0]]  # 20 ft: no partner, left alone
     far = [[90.0, 10.0], [100.0, 10.0]]  # 10 ft, 40 m from any end on the other side
-    edges = [("x", 100.0, 0.0, 100.0)]
+    edges = [("x", 100.0, 0.0, 100.0, 16.0)]
     pieces = [(10.0, left), (10.0, right), (20.0, other), (10.0, far)]
-    out = contours.pair_edge_ends(pieces, edges, tol_m=16.0)
+    out = contours.pair_edge_ends(pieces, edges)
     assert out[0][1][-1] == out[1][1][0] == [100.0, 50.7]
     assert out[2][1] == other and out[3][1] == far
     joined = contours.join_pieces(out)

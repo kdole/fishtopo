@@ -18,12 +18,12 @@ def fetch(land_cfg: dict, raw_dir: Path, region_name: str, bbox) -> Path:
         return dest
     w, s, e, n = bbox
     p = land_cfg["pad_deg"]
-    q = f'[out:json][timeout:60];way["natural"="coastline"]({s - p},{w - p},{n + p},{e + p});out geom;'
+    q = f'[out:json][timeout:300];way["natural"="coastline"]({s - p},{w - p},{n + p},{e + p});out geom;'
     r = httpx.post(
         land_cfg["overpass_url"],
         data={"data": q},
         headers={"User-Agent": USER_AGENT},
-        timeout=120,
+        timeout=400,
     )
     r.raise_for_status()
     dest.parent.mkdir(parents=True, exist_ok=True)

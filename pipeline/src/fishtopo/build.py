@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import json
 import logging
-import os
+import re
 import subprocess
 import time
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 import rasterio
+import shapely
 from affine import Affine
 from pyproj import Transformer
+from rasterio.crs import CRS
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.vrt import WarpedVRT
@@ -23,7 +24,7 @@ from rasterio.windows import Window
 from shapely import ops
 from shapely.geometry import mapping
 
-from . import chart_rocks, datum, merge
+from . import chart_rocks, datum, merge, pool
 from .config import (
     Block,
     Region,
@@ -34,7 +35,7 @@ from .config import (
     levels,
     need_level,
 )
-from .sources import bluetopo, csmp, land, noaa_bag, usace
+from .sources import bluetopo, csmp, land, noaa_bag, usace, usgs_sfbay
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,8 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
             got[name] = noaa_bag.fetch(s, raw, reg)
         elif name.startswith("usace"):
             got[name] = usace.fetch(s, raw, reg.area_lonlat())
+        elif name == "usgs_sfbay":
+            got[name] = usgs_sfbay.fetch(s, raw, reg.area_lonlat())
         else:
             raise ValueError(f"unknown source {name}")
     got["coastline"] = land.fetch(cfg["land"], raw, reg.name, reg.bbox)
@@ -201,16 +204,21 @@ def absorb_fragments(cls: np.ndarray, classes, min_px: int, empty="") -> np.ndar
 
 def _bluetopo_on(
     cfg: dict, g: Region, paths: list[Path], inpaint: bool = False
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[int, bluetopo.Contributor]]:
+) -> tuple[
+    np.ndarray, np.ndarray, np.ndarray, dict[int, bluetopo.Contributor], np.ndarray
+]:
     """BlueTopo's elevation (NAVD88), contributor id and class (2 modern, 3 chart, 4 old, NaN none)
-    on grid `g`, with small class fragments joined to the class around them; and the contributors.
+    on grid `g`, with small class fragments joined to the class around them; the contributors; and
+    the index in `paths` of each pixel's tile (-1: none). Where tiles overlap, the finer one counts.
     Topo-only lidar below `topo_only_below_m` (its sea surface, ADR-041) is class 3; with `inpaint`
     its elevation there is replaced by `topo_only_inpaint` of the BlueTopo around it."""
     s = cfg["sources"]["bluetopo"]
     z_all = np.full(g.shape, np.nan)
     cid = np.zeros(g.shape, dtype="int64")
+    tile = np.full(g.shape, -1, dtype="int16")
     info: dict[int, bluetopo.Contributor] = {}
-    for p in paths:
+    for i in sorted(range(len(paths)), key=lambda i: -_lattice(paths[i])[0]):
+        p = paths[i]
         z = _warp(p, 1, g, Resampling.bilinear)
         c = _warp(p, 3, g, Resampling.nearest)
         info.update(
@@ -224,6 +232,7 @@ def _bluetopo_on(
         m = ~np.isnan(z) & ~np.isnan(c)
         z_all[m] = z[m]
         cid[m] = c[m].astype("int64")
+        tile[m] = i
     labels = [k for k in np.unique(cid) if k != 0]
     cid = absorb_fragments(
         cid, labels, int(cfg["min_class_fragment_m2"] / g.res**2), empty=0
@@ -239,7 +248,7 @@ def _bluetopo_on(
         cls[wet] = 3
         if inpaint:
             z_all = topo_only_inpaint(z_all, wet, float(s["topo_only_below_m"]))
-    return z_all, cid, cls, info
+    return z_all, cid, cls, info, tile
 
 
 def topo_only_wet(
@@ -359,35 +368,25 @@ def trend_pad_m(cfg: dict) -> float:
     )
 
 
-def bluetopo_surface(
-    cfg: dict,
-    reg: Region,
-    paths: list[Path],
-    survey_offsets: dict[str, float] | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """BlueTopo split by confidence (ADR-010, ADR-022, ADR-040):
-    - modern surveys as a merge layer, lightly blurred along seams between contributing surveys;
-    - chart-derived and pre-1990 areas (TIN facets, sparse lead-line soundings, sometimes metres off)
-      only as a trend: each survey shifted by its levelling offset (`level.survey_offsets`) and
-      smoothed in proportion to its horizontal uncertainty; `fill_low_confidence` ties it to the
-      data around it after the merge. The trend is computed on BlueTopo's own finest lattice over
-      the grid plus `trend_pad_m`, then resampled onto `reg`.
-    Returns (modern elevation NAVD88, low-confidence trend NAVD88, class per pixel: 2 modern,
-    3 chart, 4 old, NaN none)."""
+def _covers(a: Region, b: Region) -> bool:
+    """Whether grid `a` reaches at least as far as `b` on every side."""
+    tol = 1e-6
+    return (
+        a.transform.c <= b.transform.c + tol
+        and a.transform.f >= b.transform.f - tol
+        and a.transform.c + a.width * a.res >= b.transform.c + b.width * b.res - tol
+        and a.transform.f - a.height * a.res <= b.transform.f - b.height * b.res + tol
+    )
+
+
+def _low_confidence_surface(
+    cfg: dict, tg: Region, paths: list[Path], survey_offsets: dict[str, float]
+) -> np.ndarray:
+    """BlueTopo's low-confidence areas on `tg` (its own lattice), levelled and smoothed (ADR-040,
+    ADR-052); NaN elsewhere."""
     s = cfg["sources"]["bluetopo"]
-    survey_offsets = survey_offsets or {}
-    z_all, cid, cls, info0 = _bluetopo_on(cfg, reg, paths)
-    valid = ~np.isnan(z_all)
-
-    from scipy.ndimage import distance_transform_edt
-
-    low = valid & (cls != 2)
-    low_ext = low_confidence_extent(valid, low, topo_only_wet(cfg, z_all, cid, info0))
-
-    # Trend on BlueTopo's finest lattice around the grid (exact per block: the kernel fits the pad).
-    tres, toff = min(_lattice(p) for p in paths)
-    tg = grid_on(_padded(reg, trend_pad_m(cfg)), tres, toff)
-    zt, cidt, clst, info = _bluetopo_on(cfg, tg, paths, inpaint=True)
+    tres = tg.res
+    zt, cidt, clst, info, _ = _bluetopo_on(cfg, tg, paths, inpaint=True)
     low_t = ~np.isnan(zt) & (clst != 2)
     shift = np.zeros(tg.shape)
     sig = np.full(tg.shape, np.nan)
@@ -428,6 +427,45 @@ def bluetopo_surface(
         w = np.clip((-np.fmax(trend_t, near) - d0) / (d1 - d0), 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w)
         trend_t = np.where(low_t, w * trend_t + (1 - w) * near, np.nan)
+    return trend_t
+
+
+def bluetopo_surface(
+    cfg: dict,
+    reg: Region,
+    paths: list[Path],
+    survey_offsets: dict[str, float] | None = None,
+    trends: dict | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """BlueTopo split by confidence (ADR-010, ADR-022, ADR-040):
+    - modern surveys as a merge layer, lightly blurred along seams between contributing surveys;
+    - chart-derived and pre-1990 areas (TIN facets, sparse lead-line soundings, sometimes metres off)
+      only as a trend: each survey shifted by its levelling offset (`level.survey_offsets`) and
+      smoothed in proportion to its horizontal uncertainty; `fill_low_confidence` ties it to the
+      data around it after the merge. The trend is computed on BlueTopo's own finest lattice over
+      the grid plus `trend_pad_m`, then resampled onto `reg`.
+    Returns (modern elevation NAVD88, low-confidence trend NAVD88, class per pixel: 2 modern,
+    3 chart, 4 old, NaN none; index in `paths` of the pixel's tile, -1 none)."""
+    s = cfg["sources"]["bluetopo"]
+    survey_offsets = survey_offsets or {}
+    z_all, cid, cls, info0, tile = _bluetopo_on(cfg, reg, paths)
+    valid = ~np.isnan(z_all)
+
+    from scipy.ndimage import distance_transform_edt
+
+    low = valid & (cls != 2)
+    low_ext = low_confidence_extent(valid, low, topo_only_wet(cfg, z_all, cid, info0))
+
+    # Trend on BlueTopo's finest lattice around the grid (exact per block: the kernel fits the pad).
+    # A block's levels need the same one, so it's kept (`trends`): the coarsest, first, covers the rest.
+    tres, toff = min(_lattice(p) for p in paths)
+    tg = grid_on(_padded(reg, trend_pad_m(cfg)), tres, toff)
+    kept = None if trends is None else trends.get((tres, toff))
+    if kept is None or not _covers(kept[0], tg):
+        kept = (tg, _low_confidence_surface(cfg, tg, paths, survey_offsets))
+        if trends is not None:
+            trends[(tres, toff)] = kept
+    tg, trend_t = kept
     trend_t = merge.extend(trend_t, int(np.ceil(3 * reg.res / tres)) + 2)
     trend = _resample(trend_t, tg, reg, Resampling.bilinear)
     trend = np.where(low_ext, merge.extend(trend, 3), np.nan)
@@ -443,7 +481,7 @@ def bluetopo_surface(
         ws = np.clip(1 - distance_transform_edt(~seam) / seam_px, 0, 1)
         zs = smooth_masked(z_mod, seam_px / 2)
         z_mod = np.where(modern, (1 - ws) * z_mod + ws * zs, np.nan)
-    return z_mod, trend, cls
+    return z_mod, trend, cls, tile
 
 
 # Width (px) of the spline band next to the data in a low-confidence fill (ADR-034): it matches the
@@ -459,6 +497,7 @@ def fill_low_confidence(
     fade_px: float = 50.0,
     land_fade_px: float | None = None,
     prior: np.ndarray | None = None,
+    min_sea_px: float = 0,
 ) -> np.ndarray:
     """Fill the gaps left where only low-confidence data exists (ADR-022, ADR-034): the smoothed trend
     plus a correction c = (merged surface − trend), known around each gap, that fades to 0 within
@@ -471,9 +510,11 @@ def fill_low_confidence(
     cliffs, dunes) enter as `cap`: their slope would otherwise carry on into the water (ADR-031).
     `land_fade_px`: ground that dries (known values ≥ 0, MLLW) pulls the fill only within this distance, sharing the
     space between it and a survey by distance; else a jetty raises a shoal around it (ADR-052).
+    `min_sea_px`: patches of known seabed smaller than this count as such ground too: a few lidar
+    pixels at a jetty's foot raised the harbour for 200 m around (ADR-058).
     `prior`: a coarser level's finished result; it replaces the trend as the base, so the fill is
     that result plus what the finer data differs from it, and meets it without a step (ADR-052)."""
-    from scipy.ndimage import distance_transform_edt, gaussian_filter
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, label
 
     from . import fill
 
@@ -510,6 +551,12 @@ def fill_low_confidence(
     land = np.zeros(z.shape, dtype=bool)
     if cap is not None and land_fade_px is not None:
         land = known & (z >= min(cap, 0.0))
+        if min_sea_px > 1:
+            lab, n = label(known & ~land, np.ones((3, 3)))
+            if n:
+                small = np.bincount(lab.ravel()) < min_sea_px
+                small[0] = False
+                land |= small[lab]
     sea = known & ~land
     far = np.zeros(z.shape)
     d_sea = np.full(z.shape, np.inf)
@@ -576,32 +623,37 @@ def normalize(
     fetched: dict,
     offsets: dict | None = None,
     survey_offsets: dict[str, float] | None = None,
+    trends: dict | None = None,
 ) -> tuple[dict[tuple, np.ndarray], dict[str, float | np.ndarray]]:
     """One elevation array on the region grid per priority layer (source, class), in the source's own
     vertical datum (`sources.<name>.vertical_datum`); `run` shifts them to MLLW. Also each source's
-    native cell size in m (a number, or per pixel for NOAA's mixed 1 m / 2 m grids); its pixel-edge
+    native cell size in m (a number, or per pixel for sources with several); its pixel-edge
     offsets go into `offsets` the same way."""
     layers: dict[tuple, np.ndarray] = {}
     cells: dict[str, float | np.ndarray] = {}
     offsets = {} if offsets is None else offsets
+    empty = np.full(reg.shape, np.nan)  # one for all: at 1 m an array is 128 MB
     for name, paths in fetched.items():
         if name in reg.sources and not paths:  # no file of this source under the block
-            empty = np.full(reg.shape, np.nan)
             layers[(name, None, 0, 0)] = empty
             if name == "bluetopo":
                 layers[("bluetopo_trend", None, 0, 0)] = empty
                 layers[("bluetopo_class", None, 0, 0)] = empty
-            cells[name] = offsets[name] = np.nan
-        elif name.startswith(("csmp", "usace")):
+            cells[name] = offsets[name] = empty
+        elif name.startswith(("csmp", "usace", "usgs")):
             layers[(name, None, 0, 0)], cells[name], offsets[name] = _stack_files(
                 paths, reg
             )
         elif name == "bluetopo":
-            z, trend, cls = bluetopo_surface(cfg, reg, paths, survey_offsets)
+            z, trend, cls, tile = bluetopo_surface(
+                cfg, reg, paths, survey_offsets, trends
+            )
             layers[(name, None, 0, 0)] = z
             layers[("bluetopo_trend", None, 0, 0)] = trend
             layers[("bluetopo_class", None, 0, 0)] = cls
-            cells[name], offsets[name] = _lattice(paths[0])
+            # per pixel: a block can have both 4 m and 16 m tiles
+            lat = np.array([*(_lattice(p) for p in paths), (np.nan, np.nan)])
+            cells[name], offsets[name] = lat[tile, 0], lat[tile, 1]
         elif name == "noaa_bag":
             layers[(name, None, 0, 0)], cells[name], offsets[name] = noaa_bag_surface(
                 cfg, reg, paths
@@ -622,8 +674,6 @@ def region_blocks(cfg: dict, reg: Region, land_lonlat) -> tuple[list[Block], int
     (outside the polygon, or all land) aren't merged, stored or contoured; readers get NaN there, so
     the pad keeps every block within reach of a low-zoom tile pixel or hillshade kernel of the sea.
     Also returns how many were skipped."""
-    from shapely import box
-
     bc = cfg["blocks"]
     bl = blocks(reg, bc["size_m"], bc["margin_m"])
     t = Transformer.from_crs("EPSG:4326", reg.crs, always_xy=True)
@@ -631,16 +681,17 @@ def region_blocks(cfg: dict, reg: Region, land_lonlat) -> tuple[list[Block], int
     area = reg.area_work()
     pad = float(bc.get("skip_pad_m", bc["margin_m"]))
     keep = []
+    shapely.prepare([area, land_work])
     for b in bl:
         g = b.core_grid
         x0, y1 = g.transform.c, g.transform.f
-        cell = box(
+        cell = (
             x0 - pad, y1 - g.height * g.res - pad, x0 + g.width * g.res + pad, y1 + pad
-        )
-        part = area.intersection(cell)
+        )  # fmt: skip
+        part = clip(area, cell)
         if part.is_empty:
             continue
-        sea = part.difference(land_work.intersection(cell))
+        sea = part.difference(clip(land_work, cell))
         if sea.area > reg.res**2:
             keep.append(b)
     return keep, len(bl) - len(keep)
@@ -720,6 +771,7 @@ def merge_block(
     prior: np.ndarray | None = None,
     survey_offsets: dict[str, float] | None = None,
     rocks: list | None = None,
+    trends: dict | None = None,
 ) -> dict[str, np.ndarray]:
     """Normalize → datum → merge → fill on one block's merge grid (`reg`: the block with its margin,
     on one of the region's levels, ADR-031). Returns elevation, class and cell size on that grid, not
@@ -728,10 +780,13 @@ def merge_block(
     `prior`: the coarser levels' result on this grid. Given, the low-confidence fill is solved only
     within reach of the blend (`fine_blend_m`) of data that needs this level; farther fill pixels
     take `prior` and serve as the solve's outer boundary (they'd get weight 0 in `blend_fine`).
+    `prior` counts for the fill only on levels finer than the low-confidence data: on the data's own
+    level the fill starts from the data, as a coarser level has lost its shoals (ADR-056).
     `survey_offsets`: BlueTopo low-confidence surveys' levelling offsets (ADR-040).
-    `rocks`: charted rocks, raised out of the low-confidence fill (ADR-054)."""
+    `rocks`: charted rocks, raised out of the low-confidence fill (ADR-054).
+    `trends`: a dict shared by the block's levels (`bluetopo_surface`)."""
     offsets: dict = {}
-    layers, cells = normalize(cfg, reg, fetched, offsets, survey_offsets)
+    layers, cells = normalize(cfg, reg, fetched, offsets, survey_offsets, trends)
     if isinstance(off, datum.OffsetGrid):  # per pixel (ADR-030)
         off = off.on(reg)
 
@@ -739,7 +794,10 @@ def merge_block(
     prio = [p for p in cfg["priority"] if p["source"] in reg.sources]
     ordered = []
     for p in prio:
-        z = layers[(p["source"], None, 0, 0)]
+        z = layers.pop((p["source"], None, 0, 0))
+        if not fetched.get(p["source"], True):  # no file of it here
+            ordered.append(z)
+            continue
         if p.get("erode_edge_m"):
             z = erode_edges(z, round(p["erode_edge_m"] / reg.res))
         vd = cfg["sources"][p["source"]]["vertical_datum"]
@@ -752,6 +810,7 @@ def merge_block(
     z, layer_idx = merge.feather_merge(
         ordered, cfg["feather_m"] / reg.res, tension, cfg.get("fill_land_cap_m")
     )
+    del ordered
     lv = levels(cfg, reg.name)
     need = np.full(reg.shape, np.inf)
     for i, p in enumerate(prio, start=1):
@@ -766,6 +825,13 @@ def merge_block(
         trend = datum.navd88_to_mllw(trend, off) if vd == "NAVD88" else trend
         filled = np.isnan(z) & ~np.isnan(trend)
         zf = z
+        if (
+            prior is not None
+            and filled.any()
+            and np.min(need_level(cells["bluetopo"], offsets["bluetopo"], lv))
+            <= reg.res + 1e-6
+        ):
+            prior = None
         if prior is not None and filled.any():
             reach = float(cfg.get("fine_blend_m", 0.0)) + 3 * reg.res
             far = beyond_reach(
@@ -781,12 +847,13 @@ def merge_block(
             cfg["fill_fade_m"] / reg.res,
             cfg["fill_land_fade_m"] / reg.res if "fill_land_fade_m" in cfg else None,
             prior,
+            cfg.get("fill_min_survey_m2", 0) / reg.res**2,
         )
         if rocks:
             z = chart_rocks.raise_fill(
                 z, filled, rocks, reg.transform, cfg["chart_rocks"]
             )
-    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 0 none.
+    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 7 USGS SF Bay, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
     )
@@ -806,9 +873,8 @@ def merge_block(
         c = cells[p["source"]]
         cell[here] = c[here] if isinstance(c, np.ndarray) else c
     if trend is not None:
-        cell[filled] = cells["bluetopo"]
-    if trend is not None:
-        need[filled] = need_level(cells["bluetopo"], offsets["bluetopo"], lv)
+        cell[filled] = cells["bluetopo"][filled]
+        need[filled] = need_level(cells["bluetopo"], offsets["bluetopo"], lv)[filled]
     cell = np.maximum(cell, reg.res)
     return {"dem_full": z, "class": cls, "cell": cell, "filled": filled, "need": need}
 
@@ -847,6 +913,12 @@ def _valid(d, win) -> bool:
     return bool(ok.any())
 
 
+def _utm(crs) -> str | None:
+    """The UTM zone in a CRS's name (BlueTopo's compound CRS has no EPSG code)."""
+    m = re.search(r"UTM zone (\d+[NS])", crs.to_wkt())
+    return m and m[1]
+
+
 def finest_need(cfg: dict, reg: Region, b: Block, inputs: dict) -> float:
     """Finest level (ADR-031) that some source file's data within `fine_blend_m` of block `b`'s core
     needs (`config.need_level` of the file's cells). The reach past the core means the blocks on
@@ -857,6 +929,16 @@ def finest_need(cfg: dict, reg: Region, b: Block, inputs: dict) -> float:
     for paths in inputs.values():
         for p in paths:
             with rasterio.open(p) as d:
+                if _utm(d.crs) != _utm(CRS.from_user_input(reg.crs)):
+                    # another UTM zone (BlueTopo west of 126° W): read through a warp
+                    if (
+                        need_level(abs(d.transform.a), 0.0, lv) < best
+                        and np.isfinite(
+                            _warp(p, 1, _padded(b.core_grid, pad), Resampling.nearest)
+                        ).any()
+                    ):
+                        best = need_level(abs(d.transform.a), 0.0, lv)
+                    continue
                 res = abs(d.transform.a)
                 n = need_level(res, edge_offset(d.transform.c, res), lv)
                 if n >= best:
@@ -1085,25 +1167,13 @@ def _inner(mgrid: Region, b: Block) -> tuple[slice, slice]:
     )
 
 
-_ONE_THREAD = {
-    k: "1"
-    for k in (
-        "OMP_NUM_THREADS",
-        "OPENBLAS_NUM_THREADS",
-        "VECLIB_MAXIMUM_THREADS",
-        "MKL_NUM_THREADS",
-        "GDAL_NUM_THREADS",
-    )
-}
-
-
 @dataclass
 class BlockStats:
     """Areas in m² (blocks' finest levels differ, ADR-031)."""
 
     water_m2: float = 0.0
     data_m2: float = 0.0
-    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(7))
+    by_cls: np.ndarray = field(default_factory=lambda: np.zeros(merge.N_CLASSES))
     zmin: float = np.inf
     zmax: float = -np.inf
     cut_m2: float = 0.0
@@ -1232,12 +1302,12 @@ def block_key(
         "grid": cache.grid_id(g),
         "inner": [[s.start, s.stop] for s in b.inner],
         "merge_grids": [cache.grid_id(x) for x in (grids or [g])],
-        "config": cache.merge_config(cfg, reg),
+        "config": cache.merge_config(cfg, reg, {n for n, ps in inputs.items() if ps}),
         "datum_offset_m": off.window_id(g)
         if isinstance(off, datum.OffsetGrid)
         else off,
         "land": cache.sha256_bytes(to_wkb(clip, hex=False)),
-        # BlueTopo low-confidence levelling (ADR-040): solved over the whole region
+        # BlueTopo low-confidence levelling (ADR-040): of the surveys under the block
         "survey_offsets": survey_offsets or {},
         "chart_rocks": chart_rocks.key(rocks or []),
         # region polygon inside the block (outputs are cut to it, ADR-020); None: a bbox region
@@ -1252,6 +1322,7 @@ def block_key(
                 else []
             )
             for n, ps in sorted(inputs.items())
+            if ps
         },
     }
 
@@ -1285,12 +1356,15 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     for d in bdir.glob("*m"):  # levels it no longer merges at would stay in the mosaics
         for stem, _, _ in OUTPUTS.values():
             (d / stem / f"{block_name(b)}.tif").unlink(missing_ok=True)
+    trends: dict = {}
     per_level, fin = block_outputs(
         cfg,
         reg,
         b,
         grids,
-        lambda g, prior: merge_block(cfg, g, fetched, off, prior, sv_off, rocks),
+        lambda g, prior: merge_block(
+            cfg, g, fetched, off, prior, sv_off, rocks, trends
+        ),
         land_work,
         area_work,
     )
@@ -1305,7 +1379,10 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     st = BlockStats(
         water_m2=float(fin["water"].sum()) * px,
         data_m2=float(wv.sum()) * px,
-        by_cls=np.bincount(fin["class"][wv], minlength=7)[:7].astype("float64") * px,
+        by_cls=np.bincount(fin["class"][wv], minlength=merge.N_CLASSES).astype(
+            "float64"
+        )
+        * px,
         cut_m2=float(fin["cut"].sum()) * px,
         levels=[g.res for g in grids],
         by_level={f"{L:g}": float((lv == L).sum()) * px for L in np.unique(lv)},
@@ -1368,6 +1445,46 @@ def mosaic(work: Path, lv: list[tuple[float, float]]) -> None:
                 )
 
 
+# A block's clip of the coast and the region outline reaches this far past its widest grid.
+CLIP_M = 100.0
+
+
+def clip(geom, bounds):
+    """`geom` (prepared) inside a box; quick where the box is all in or all out, as most blocks are."""
+    cell = shapely.box(*bounds)
+    if not shapely.intersects(geom, cell):
+        return shapely.Polygon()
+    return cell if shapely.contains_properly(geom, cell) else geom.intersection(cell)
+
+
+def levelling(
+    cfg: dict, reg: Region, raw: Path, work: Path, paths: list[Path], checksums: dict
+) -> dict[str, float]:
+    """`level.survey_offsets`, solved over all the area the region will grow to (`final_polygon`,
+    ADR-057), so growing it doesn't move the offsets of blocks already built. Kept in
+    work/survey_offsets.json until a tile, the settings or the solver change."""
+    from . import cache, level
+
+    s = cfg["sources"]["bluetopo"]
+    if reg.final:
+        paths = bluetopo.fetch(s, raw, reg.final_lonlat(), checksums)
+    key = cache.digest(
+        {
+            "tiles": sorted(cache.file_id(p, raw, checksums)["path"] for p in paths),
+            "sums": sorted(checksums.get(p, "") for p in paths),
+            "config": s,
+            "code": cache.code_version(("level.py", "sources/bluetopo.py")),
+        }
+    )
+    kept, path = work / "survey_offsets.key", work / "survey_offsets.json"
+    if path.exists() and kept.exists() and kept.read_text() == key:
+        return json.loads(path.read_text())
+    out = level.survey_offsets(cfg, reg, paths)
+    path.write_text(json.dumps(out, indent=1, sort_keys=True))
+    kept.write_text(key)
+    return out
+
+
 def run(
     cfg: dict,
     reg: Region,
@@ -1386,7 +1503,12 @@ def run(
     pad = cfg["land"]["pad_deg"]
     w_, s_, e_, n_ = reg.bbox
     off, stations = datum.region_offset(
-        cfg["datum"], reg, land_work, (w_ - pad, s_ - pad, e_ + pad, n_ + pad), raw
+        cfg["datum"],
+        reg,
+        land_work,
+        (w_ - pad, s_ - pad, e_ + pad, n_ + pad),
+        raw,
+        cfg["regions"][reg.name].get("datum_grid_m"),
     )
     if isinstance(off, datum.OffsetGrid):
         write_tif(
@@ -1431,14 +1553,11 @@ def run(
         if "bluetopo" in reg.sources
         else {}
     )
-    sv_off = None
+    sv_off: dict[str, float] = {}
     if fetched.get("bluetopo") and cfg["sources"]["bluetopo"].get("levelling"):
-        from . import level
-
-        sv_off = level.survey_offsets(cfg, reg, fetched["bluetopo"])
-        (work / "survey_offsets.json").write_text(
-            json.dumps(sv_off, indent=1, sort_keys=True)
-        )
+        sv_off = levelling(cfg, reg, raw, work, fetched["bluetopo"], checksums)
+    surveys = {p: bluetopo.surveys(p) for p in fetched.get("bluetopo", ())}
+    shapely.prepare([land_work, *([area_work] if area_work is not None else [])])
 
     rocks = chart_rocks.load(cfg, raw, reg.area_lonlat(), poly, reg.crs)
 
@@ -1462,18 +1581,27 @@ def run(
             ),
             cfg.get("chart_rocks"),
         )
+        # Only what the block reads (ADR-057): the coast and region outline around it, the datum
+        # cells under it, the offsets of the surveys in its tiles.
+        around = (gt.c - CLIP_M, gt.f - grids[0].height * grids[0].res - CLIP_M,
+                  gt.c + grids[0].width * grids[0].res + CLIP_M, gt.f + CLIP_M)  # fmt: skip
+        land_b = clip(land_work, around)
+        area_b = None if area_work is None else clip(area_work, around)
+        off_b = off.clip(around) if isinstance(off, datum.OffsetGrid) else off
+        here = set().union(*(surveys[p] for p in inputs.get("bluetopo", ())))
+        sv_b = {k: v for k, v in sv_off.items() if k in here}
         key = block_key(
             cfg,
             reg,
             b,
             inputs,
-            land_work,
+            land_b,
             off,
             raw,
             checksums,
             grids,
-            area_work,
-            sv_off,
+            area_b,
+            sv_b,
             near,
         )
         old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
@@ -1494,10 +1622,10 @@ def run(
             b,
             grids,
             inputs,
-            land_work,
-            area_work,
-            off,
-            sv_off,
+            land_b,
+            area_b,
+            off_b,
+            sv_b,
             near,
             bdir,
             key,
@@ -1528,39 +1656,19 @@ def run(
         f" ({', '.join(f'{k}: {v}' for k, v in sorted(why.items()))})" if why else "",
         n_workers if jobs else 0,
     )
-    if n_workers == 1:
-        results = map(_block_job, jobs)
-    else:
-        # Separate processes: numpy/scipy and GDAL don't share well across threads; each block is
-        # independent (ADR-027). Results are small (counts); the arrays go to disk in the worker.
-        # One thread per worker for BLAS / OpenMP (inherited when the workers spawn): with several
-        # workers each starting a thread per core, a block took ~5× as long as it does alone.
-        saved = {k: os.environ.get(k) for k in _ONE_THREAD}
-        os.environ.update(_ONE_THREAD)
-        pool = ProcessPoolExecutor(max_workers=n_workers)
-        results = (
-            f.result() for f in as_completed(pool.submit(_block_job, j) for j in jobs)
+    # Separate processes: numpy/scipy and GDAL don't share well across threads; each block is
+    # independent (ADR-027). Results are small (counts); the arrays go to disk in the worker.
+    for k, (b, st) in enumerate(pool.run(_block_job, jobs, n_workers), start=1):
+        tot.add(st)
+        log.info(
+            "block %d/%d (row %d, col %d%s): %.1f s",
+            k,
+            len(jobs),
+            b.row,
+            b.col,
+            ", " + " + ".join(f"{r:g}" for r in st.levels) + " m",
+            st.seconds,
         )
-    try:
-        for k, (b, st) in enumerate(results, start=1):
-            tot.add(st)
-            log.info(
-                "block %d/%d (row %d, col %d%s): %.1f s",
-                k,
-                len(jobs),
-                b.row,
-                b.col,
-                ", " + " + ".join(f"{r:g}" for r in st.levels) + " m",
-                st.seconds,
-            )
-    finally:
-        if n_workers > 1:
-            pool.shutdown(cancel_futures=True)
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
 
     mosaic(work, lv)
     out["land"].write_text(
@@ -1570,7 +1678,10 @@ def run(
     log.info(
         "water with data: %.1f%%; by class %s",
         100 * tot.data_m2 / max(tot.water_m2, 1),
-        {i: f"{tot.by_cls[i] / max(tot.data_m2, 1):.1%}" for i in range(1, 7)},
+        {
+            i: f"{tot.by_cls[i] / max(tot.data_m2, 1):.1%}"
+            for i in range(1, merge.N_CLASSES)
+        },
     )
     log.info("depth range (water): %.1f .. %.1f m MLLW", tot.zmin, tot.zmax)
     if len(lv) > 1:

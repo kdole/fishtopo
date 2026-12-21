@@ -478,6 +478,30 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Next, run the tile step in parallel (workers render tile blocks, the main process writes the PMTiles); today it's serial and would take hours at the full extent.
 - Re-measure `blocks.workers` (4 was set for the M2's 4 performance cores) on a quiet machine, and choose `blocks.size_m` (3 km + 500 m margin processes 1.78× each block's area; 4 km 1.56×, 6 km 1.36×) by a timed trial, together with the final grid and the 16 m level, before the full rebuild. The block size is in the cache key, so changing it rebuilds every block: decide it once. Results go in an update here.
 **Consequences:** Disk use grows with the extent instead of staying flat; check `df` before each stage. Rebuilds after a code or config change skip downloads. The CLAUDE.md note to clean `data/work/` between builds is dropped.
+**Update 2026-12-20 — tiles in parallel, timings, choices.** Measured on `duxbury-pigeonpt` with nothing else running and sleep blocked. The Mac sleeps after a minute idle, which spoiled a first set of timings and would stall an unattended build: run long builds under `caffeinate -is`.
+- *Tile steps:* spawned workers render blocks of tiles, the main process writes the PMTiles (`pool.py`, `tiles.write_pyramid`). Relief ~18 min → under 4, depth tiles ~8 min → 76 s with 8 workers. Depth tiles and relief z15–18 byte-identical to the serial build; z10–14 differ by 0.4–1.1 of 255 on average, because low zooms now average the levels in `stack.read` instead of reading the whole region at full resolution. Contours were already parallel; 8 workers instead of 4 took them from 97 to 75 s, of which ~25 s (joining, tippecanoe) stays serial.
+- *Dry land:* only blocks with ground above `dry_above_m` in or beside them are traced (119 of 529): ~60 s → 8 s, same result.
+- *Merge:* faster and smaller per block (fills solved in their own windows, one shared low-confidence trend per block): the worst 1 m block 80 s / 10.4 GB → 50 s / 7.4 GB, same output.
+- *Workers* (3 km blocks; seconds for 72 mixed blocks / 16 blocks of 1 m data):
+
+| Workers | Mixed | 1 m | Peak memory |
+|---|---|---|---|
+| 4 | 61 | 164–172 | 12.4 GB |
+| 6 | 46 | 130 | 13.9 GB |
+| 8 | 39–42 | 120–133 | 13.6 GB |
+| 10 | 39 | 114 | 12.3 GB, 2.7 GB more swap |
+
+- *Block size* (the 1 m area with few workers, as big blocks need the memory):
+
+| Block | Mixed, 8 workers | 1 m, 4 workers | 1 m, 2 workers | One worker's peak |
+|---|---|---|---|---|
+| 3 km | 39–42 s | 172 s | 277 s | 6.3 GB |
+| 4 km | 35–36 s | 178 s | – | 8.2 GB |
+| 6 km | 42 s | – | 304 s | 12.8 GB |
+
+- *Chosen:* `blocks.workers: 8`, `tiles.workers: 8`, and blocks stay 3 km: larger ones save at most 10 % on mixed ground, nothing on 1 m data, and could not run 8 at once.
+- *Heat* (fanless M5 Air): the mixed sample at 8 workers took 42.7 s before a 17-minute build of 549 blocks and 51.8 s straight after it: 21 % slower. macOS logged no thermal warning. Plan long builds with the hot figure.
+- *Sleep:* the Mac sleeps after a minute idle and stretches a build without failing it. Run long builds under `caffeinate -is`.
 
 ## ADR-052 — Shore fills: finer levels build on the coarser result, land pulls 30 m, shoals keep their shape
 **2026-12-20 · Accepted** (Krishna: an artificial ridge/trough at 37° 35.948′ N 122° 30.852′ W, lumps along beaches at 37° 17.506′ N 122° 24.585′ W, rounded shapes around the Pillar Point Harbor jetties, lost detail off Pillar Point and Duxbury Reef; agreed to the fixes for the first three; the shoal fix answers the lost detail). Amends ADR-031 and ADR-034 (the fill per level), ADR-032 (land in the fill), ADR-040 (smoothing).
@@ -521,3 +545,44 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - The `mpa` step joins them by the §632(b) number and checks the name too, so a renumbering drops an area's rules (with a warning) rather than showing another area's.
 - The readout lists what's allowed, explains "pelagic finfish", "finfish" and the abalone closure, folds the rest under "Other rules here" / "Restrictions", and shows the date checked beside the CDFW link.
 **Consequences:** The rules are as fresh as the last hand check. The Commission granted seven MPA petition actions in October 2026; they take effect only after CEQA review and rulemaking. Recheck then, and at least once a year. Federal areas (Channel Islands) have no rules here and keep the general line.
+
+## ADR-056 — A 16 m level for deep water; fills start from the data on their own level
+**2026-12-20 · Accepted** (Krishna: OK to set the final grid with it). Answers ADR-031's open question; amends ADR-031 and ADR-052.
+**Context:** The coarsest level was 4 m, but BlueTopo is 16 m over most of the deep water, so 16 of every 17 stored cells there were interpolation. BlueTopo mixes 4 m and 16 m tiles, sometimes in one block, and the merge took one cell size per block: 2,117 km² of `duxbury-pigeonpt`'s 4 m data was marked as 16 m (584 km² really is), so its relief stopped at z14 instead of z16.
+**Decision:**
+- `coarse_levels` gets `[16.0, 8.0]` in `norcal` (ADR-057); BlueTopo's 16 m cells land on it one for one.
+- Cell size and lattice are taken per pixel from the BlueTopo tile there; where tiles overlap, the finer one counts.
+- A finer level's low-confidence fill starts from the coarser result (ADR-052) only on levels finer than the data itself: on the data's own level a 16 m start had already lost its shoals.
+- `stack.read` keeps a partly covered fine cell where no coarser level has anything, so no pixel at a data edge is lost.
+**Checked** on 115 blocks (8 areas of 12 km) against the same code with the old levels: no change farther than 100 m from 16 m data; p99 5 mm nearer (max 1.5 m); at 16 m cells median 0, p99 0.1 m on surveyed ground and 3–4 m on chart and GMRT areas at 350–660 m depth (under 1 % of depth). All 61 charted rocks unchanged; no line where levels meet. Six small bumps at 105–224 m depth lost 0.5–2.5 m.
+**Consequences:** Deep water costs about 1/16 of the pixels. Relief in the 4 m areas that were marked 16 m gains z15–16, and the tilesets grow with it.
+
+## ADR-057 — One region, `norcal`, on a grid fixed for the full extent, grown in stages
+**2026-12-20 · Accepted** (Krishna: "Yes!" to setting the final grid and building the SF Bay stage locally). Carries out ADR-020's staged growth.
+**Context:** The grid starts at the bbox's corner, so moving the bbox west or north rebuilds every block. Growing without that still rebuilt everything, because each block's cache key held the region's whole source list, the tide station list, and every survey's levelling offset, and the offsets themselves were solved over the region and moved as it grew.
+**Decision:**
+- Region `norcal`: bbox −126.75, 36.20, −121.70, 40.55 (Cape Mendocino to Point Sur, 105 nm out, SF Bay), never to change. `polygon` is what is built now; `final_polygon` is what it grows to. Both come from `notebooks/make_stage_polygon.py`.
+- 1 m grid, levels 1 / 2 / 4 / 16 m, 3 km blocks with 500 m margin (as before; timings in ADR-051): 12,479 blocks at the full extent, 1,174 in the SF Bay stage.
+- A block's key and job hold only what it reads: sources with a file under it, the offsets of the surveys in its tiles, the coast, outline and datum cells around it.
+- Survey levelling (ADR-040) is solved once over `final_polygon`, so BlueTopo is downloaded for all of it first (453 tiles, 5.8 GB). Tiles are read in windows and steps counted in parts, so memory stays flat.
+- The coastline is fetched once for the whole bbox; the tide-station field is on a 250 m grid there.
+- The app's bounds and the tilesets use the polygon's extent, not the bbox.
+**Consequences:** Adding a stage or a source elsewhere merges only new blocks and those it touches. A newer BlueTopo tile anywhere can still shift the offsets of surveys far away. `duxbury-pigeonpt` stays the published region until `norcal` replaces it.
+**Measured** (SF Bay stage, 8,350 km² of sea, 2026-12-20; downloads not counted): 40 min from nothing: merge 20 min, relief 12, depth tiles 3, contours 3. A change to the outline at one inlet merged 21 blocks in 15 s, but the tiles are always redrawn whole, so that run still took 17 min. Adding the north bay model merged 105 of 1,174 blocks in 2 min, 20 min in all. Work files 2.9 GB, output 0.4 GB.
+**Estimate for the full extent** (106,828 km², 12,285–12,479 blocks, ~80 % of them deep water on the 16 m level alone), scaled from those times, not measured:
+- *Time:* merge 1–1.5 h, all steps 3–5 h, with 8 workers.
+- *Disk:* output 2–3 GB, half of it depth tiles (z15 everywhere, wasteful over 16 m data); work files ~10 GB; downloads ~25 GB.
+- *Not tested at that size:* joining contours (`contours.geojson` is 576 MB for this stage and is held in memory). Look at it before the deep-water stage.
+**Stages:** (1) SF Bay, Bodega Head → Pigeon Point, built; (2) south to Point Sur; (3) north to Cape Mendocino; (4) out to 105 nm. Each starts with its tide stations and surveys, then `block_seams.py` and a look at every inlet. Before (4): depth colours past 3,000 ft, contour joining, a lower depth-tile zoom over 16 m data.
+
+## ADR-058 — SF Bay: VDatum for the datum, USGS's bay models above BlueTopo
+**2026-12-20 · Accepted** for a local build (Krishna: "Yes!" to building the SF Bay stage locally); look at it before publishing. Carries out ADR-004 inside the bay; answers ADR-007 with 2 m instead of 1 m.
+**Context:** MLLW − NAVD88 runs from −0.6 m in the far south bay to +0.2 m at Benicia. The tide stations' field (ADR-030) predicts a left-out bay station to 0.08 m rms, 0.25 m at worst, and knows nothing south of Redwood City. BlueTopo's bay is part modern (H13541 and others, 2021 on) and part 1978–1993 lead lines.
+**Decision:**
+- *Datum:* inside NOAA's VDatum package `CAsfdel00`, MLLW − NAVD88 = `mllw − tss` + 0.806 m. The constant is the mean difference at the 19 stations it covers (sd 0.025 m): `tss` seems to be on a newer geoid. Interpolating the correction between stations predicts no better (0.025 against 0.027 m rms). Only the package's main water body is used, its marsh speckle is filtered out, and past its cells it fades into the stations' field over 2 km.
+- *Depths:* `usgs_sfbay` (USGS 2021, sonar of 1999–2020 interpolated between swaths) above BlueTopo, averaged to 2 m: only the swaths hold finer detail.
+- *Tried and dropped:* the original 1 m sonar grids (California Ocean Protection Council, 2014–15) on top. The USGS models contain them (they agree within 4 cm), the swaths alone draw stripes, and their terms of use are unclear.
+- *Fill:* a patch of measured seabed under `fill_min_survey_m2` counts as shore in the low-confidence fill (ADR-052): it pulls 30 m, not 200 m. A few lidar pixels at a jetty's foot had raised part of Pillar Point Harbor from about −3.3 to −0.5 m, on the live map too, and drew a 2 m step along a block edge.
+- *Drakes Estero* is left out of the outline (`UNSURVEYED` in `make_stage_polygon.py`): BlueTopo has no survey there and carries the hills' heights across, which drew 860 ha of water as land. The next stages' inlets need the same look.
+- `notebooks/block_seams.py` scans every block edge for steps; run it on each stage. In this one 33 of 134,000 stretches of 40 m show more than 0.3 m; the four looked at, the largest included, show no line on the map.
+**Consequences:** The central bay model must be downloaded in a browser (ScienceBase; done 2026-12-21); without it BlueTopo is used there. Where BlueTopo has a newer channel survey than USGS, USGS still wins. The VDatum package is a manual download too: without it the build warns and uses the stations.

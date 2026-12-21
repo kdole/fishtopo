@@ -34,10 +34,26 @@ class Region:
     polygon: tuple[tuple[float, float], ...] | None = (
         None  # lon/lat ring (ADR-020); None = the bbox
     )
+    final: tuple[tuple[float, float], ...] | None = (
+        None  # the polygon it will grow to (ADR-057); None = it won't
+    )
 
     @property
     def shape(self) -> tuple[int, int]:
         return self.height, self.width
+
+    @property
+    def extent(self) -> tuple[float, float, float, float]:
+        """Lon/lat W S E N of what is built: the polygon's bounds (the bbox can be far wider: a grid
+        fixed for later growth, ADR-057), or the bbox."""
+        return self.area_lonlat().bounds if self.polygon else self.bbox
+
+    def final_lonlat(self):
+        """The area the region will grow to (ADR-057), at least its present one."""
+        from shapely.geometry import Polygon
+
+        now = self.area_lonlat()
+        return now.union(Polygon(self.final).buffer(0)) if self.final else now
 
     def area_lonlat(self):
         """The region's extent in lon/lat: its polygon, or its bbox (shapely)."""
@@ -103,6 +119,9 @@ def region(cfg: dict, name: str) -> Region:
         relief_max_zoom=int(r.get("relief_max_zoom", r["max_zoom"])),
         sources=tuple(r["sources"]),
         polygon=poly,
+        final=tuple((float(x), float(y)) for x, y in r["final_polygon"])
+        if r.get("final_polygon")
+        else None,
     )
 
 

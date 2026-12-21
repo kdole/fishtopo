@@ -38,20 +38,21 @@ How it works: ARCHITECTURE.md.
 ### Phase 2 — Full coverage (Cape Mendocino → Point Sur) and quality
 **2a. Scale-up: the pipeline works block by block (ADR-020)** — prove each on `pedro-point` (output unchanged) plus a second small region in another setting
 - [x] Per-pixel NAVD88 → MLLW from CO-OPS tide stations, interpolated through water (ADR-030)
-- [ ] VDatum grids inside the bays (ADR-004): CAsfbay first (Krishna downloads it in a browser); replaces ADR-030's station field there, above all in the south bay below Redwood City
+- [x] VDatum grids inside SF Bay (ADR-058)
 - [ ] Survey discovery and ranking (ADR-019): survey list from BlueTopo's contributor band; native grids fetched from NCEI (BAG) / Digital Coast (lidar) / CSMP; priority from survey attributes, not source names
 - [x] Normalize → merge per block with an overlap margin, mosaicked by VRT; same output as whole-region on `pedro-point` and `pacifica-hmb` (ADR-027)
 - [x] Blocks in a process pool (ADR-027 update)
 - [x] Per-block caching (skip blocks whose inputs and config haven't changed); per-block contours (ADR-028)
 - [x] Region = polygon (or bbox); blocks outside it or all land skipped; outputs, tiles and contours cut to it (ADR-020 update 2026-12-16)
-- [ ] Tile step in parallel, in a process pool like the merge (ADR-051)
+- [x] Tile steps in parallel, in a process pool like the merge (ADR-051)
 - [x] 1 m where NOAA has 1 m multibeam, 2 m elsewhere (ADR-024): 1 m output grid, every block merged at 2 m, a 1 m merge blended in near cells the 2 m grid can't take; `pacifica-hmb` gets the z18 overlay (ADR-029, ADR-025)
 - [ ] Land mask from the OSM land-polygons download instead of Overpass (ADR-011)
-- [ ] Overnight builds on the new laptop (ADR-020 update); re-measure merge workers and choose the block size before the full rebuild (ADR-051)
+- [x] Merge workers re-measured, block size chosen (ADR-051: 8 workers, 3 km)
+- [x] A growing region rebuilds only the blocks it adds or touches (ADR-057)
 - [ ] Offline as area packs (ADR-015)
 
 **2b. Grow in stages** — each stage built, looked at on a phone, sizes measured
-- [ ] SF Bay + coast, Bodega Head → Pillar Point: adds the USGS SF Bay 1 m DEMs (ADR-007) and the bay's VDatum grids (ADR-004)
+- [ ] SF Bay + coast, Bodega Head → Pigeon Point (built locally 2026-12-20; to look at, add the land map, publish): adds the USGS SF Bay 1 m DEMs (ADR-007) and the bay's VDatum grids (ADR-004)
 - [ ] South to Point Sur (Half Moon Bay, Santa Cruz, Monterey Bay: MBARI and Monterey Canyon data to check)
 - [ ] North to Cape Mendocino (Point Reyes, Bodega, Point Arena, Mendocino)
 
@@ -66,8 +67,8 @@ How it works: ARCHITECTURE.md.
 
 **2d. Out to 100+ nm** (Krishna, 2026-12-19; ADR-020 update)
 - [ ] Extent: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait, rivers if easy. Full builds wait for the new laptop. 2b's stages still apply inshore.
-- [ ] Fix the grid's bbox once, for the largest extent wanted: moving it later rebuilds every block
-- [ ] 16 m level for the deep water (ADR-031 open question): BlueTopo is 16 m over most of it (data-sources.md)
+- [x] Grid's bbox fixed once for the largest extent: region `norcal` (ADR-057)
+- [x] 16 m level for the deep water (ADR-056)
 - [ ] Depth colours, contour interval and shading for the slope, canyons and abyssal plain (the ramp ends at 3,000 ft, ADR-035)
 - [ ] App: one large region, or several regions shown together
 

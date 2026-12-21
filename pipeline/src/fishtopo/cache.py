@@ -66,22 +66,28 @@ def file_id(path: Path, root: Path, checksums: dict[Path, str]) -> dict:
     return {"path": rel, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
 
 
-def merge_config(cfg: dict, reg: Region) -> dict:
-    """The config the merge reads, for this region's sources only. `blocks.workers` is left out (it
-    changes how blocks are scheduled, not what they contain), and so is `blocks.skip_pad_m`."""
+def merge_config(cfg: dict, reg: Region, used: set[str] | None = None) -> dict:
+    """The config the merge reads, for this region's sources only, or with `used` only those with a
+    file under the block: a source added elsewhere in a growing region leaves it alone (ADR-057).
+    `blocks.workers` is left out (it changes how blocks are scheduled, not what they contain), and so
+    are `blocks.skip_pad_m` and the datum's settings (the key holds the offsets they give)."""
+    names = [n for n in reg.sources if used is None or n in used]
     return {
-        "priority": [p for p in cfg["priority"] if p["source"] in reg.sources],
-        "sources": {n: cfg["sources"][n] for n in reg.sources},
-        "region_sources": list(reg.sources),
+        "priority": [p for p in cfg["priority"] if p["source"] in names],
+        # `files`: which files there are; the key lists the ones under the block
+        "sources": {
+            n: {k: v for k, v in cfg["sources"][n].items() if k != "files"}
+            for n in names
+        },
         "feather_m": cfg["feather_m"],
         "fine_blend_m": cfg.get("fine_blend_m"),
         "fill_tension_per_m2": cfg["fill_tension_per_m2"],
         "fill_land_cap_m": cfg.get("fill_land_cap_m"),
         "fill_fade_m": cfg.get("fill_fade_m"),
         "fill_land_fade_m": cfg.get("fill_land_fade_m"),
+        "fill_min_survey_m2": cfg.get("fill_min_survey_m2"),
         "chart_rocks": cfg.get("chart_rocks"),
         "min_class_fragment_m2": cfg["min_class_fragment_m2"],
-        "datum": cfg["datum"],
         # workers: scheduling; skip_pad_m: which blocks build, not what they hold
         "blocks": {
             k: v for k, v in cfg["blocks"].items() if k not in ("workers", "skip_pad_m")

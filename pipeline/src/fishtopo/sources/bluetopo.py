@@ -80,6 +80,15 @@ def fetch(
     return paths
 
 
+def surveys(tif: Path) -> set[str]:
+    """The surveys (`survey_name`) in a tile's attribute table."""
+    rat = ET.parse(str(tif) + ".aux.xml").getroot().find(".//GDALRasterAttributeTable")
+    i = [f.find("Name").text for f in rat.findall("FieldDefn")].index(
+        "source_survey_id"
+    )
+    return {survey_name(r.findall("F")[i].text) for r in rat.findall("Row")}
+
+
 @dataclass(frozen=True)
 class Contributor:
     """One row of a tile's raster attribute table, as the merge uses it."""

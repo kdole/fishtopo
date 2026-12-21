@@ -13,7 +13,9 @@ import logging
 from pathlib import Path
 
 import numpy as np
+import rasterio
 from rasterio.enums import Resampling
+from rasterio.warp import transform_bounds
 
 from .config import Region, grid_on
 from .sources import bluetopo
@@ -27,26 +29,66 @@ def boundary_steps(z: np.ndarray, lab: np.ndarray) -> dict[tuple[int, int], np.n
     of the two sides' own gradients there. Keyed (A, B) with A < B, as z_B − z_A."""
     out: dict[tuple[int, int], list[np.ndarray]] = {}
     for zz, ll in ((z, lab), (z.T, lab.T)):
-        a0, a1, b0, b1 = ll[:, :-3], ll[:, 1:-2], ll[:, 2:-1], ll[:, 3:]
-        z0, z1, z2, z3 = zz[:, :-3], zz[:, 1:-2], zz[:, 2:-1], zz[:, 3:]
-        m = (
-            (a0 == a1)
-            & (b0 == b1)
-            & (a1 != b0)
-            & (a1 != 0)
-            & (b0 != 0)
-            & np.isfinite(z0)
-            & np.isfinite(z1)
-            & np.isfinite(z2)
-            & np.isfinite(z3)
-        )
-        step = (z2 - z1) - 0.5 * ((z1 - z0) + (z3 - z2))
-        A, B, d = a1[m].astype("int64"), b0[m].astype("int64"), step[m]
-        flip = A > B
-        A, B, d = np.where(flip, B, A), np.where(flip, A, B), np.where(flip, -d, d)
-        for a, b in set(zip(A.tolist(), B.tolist())):
-            out.setdefault((a, b), []).append(d[(A == a) & (B == b)])
+        for k, v in _row_steps(zz, ll).items():
+            out.setdefault(k, []).append(v)
     return {k: np.concatenate(v) for k, v in out.items()}
+
+
+def _row_steps(zz: np.ndarray, ll: np.ndarray) -> dict[tuple[int, int], np.ndarray]:
+    """`boundary_steps` along the rows only."""
+    out: dict[tuple[int, int], list[np.ndarray]] = {}
+    a0, a1, b0, b1 = ll[:, :-3], ll[:, 1:-2], ll[:, 2:-1], ll[:, 3:]
+    z0, z1, z2, z3 = zz[:, :-3], zz[:, 1:-2], zz[:, 2:-1], zz[:, 3:]
+    m = (
+        (a0 == a1)
+        & (b0 == b1)
+        & (a1 != b0)
+        & (a1 != 0)
+        & (b0 != 0)
+        & np.isfinite(z0)
+        & np.isfinite(z1)
+        & np.isfinite(z2)
+        & np.isfinite(z3)
+    )
+    step = (z2 - z1) - 0.5 * ((z1 - z0) + (z3 - z2))
+    A, B, d = a1[m].astype("int64"), b0[m].astype("int64"), step[m]
+    flip = A > B
+    A, B, d = np.where(flip, B, A), np.where(flip, A, B), np.where(flip, -d, d)
+    for a, b in set(zip(A.tolist(), B.tolist())):
+        out.setdefault((a, b), []).append(d[(A == a) & (B == b)])
+    return {k: np.concatenate(v) for k, v in out.items()}
+
+
+def steps_in_parts(
+    z: np.ndarray, lab: np.ndarray, size: int = 2048
+) -> dict[tuple[int, int], np.ndarray]:
+    """`boundary_steps` in parts of `size`² cells (each run of 4 cells counted once): the same steps in
+    another order, in little memory however wide the region."""
+    out: dict[tuple[int, int], list[np.ndarray]] = {}
+    h, w = lab.shape
+    for r in range(0, h, size):
+        for c in range(0, w, size):
+            # runs along a row start in this part's columns, runs down a column in its rows
+            for zz, ll in (
+                (z[r : r + size, c : c + size + 3], lab[r : r + size, c : c + size + 3]),
+                (z[r : r + size + 3, c : c + size].T, lab[r : r + size + 3, c : c + size].T),
+            ):  # fmt: skip
+                if ll.shape[1] > 3 and ll.any():
+                    for k, v in _row_steps(zz.astype("float64"), ll).items():
+                        out.setdefault(k, []).append(v)
+    return {k: np.concatenate(v) for k, v in out.items()}
+
+
+def _tile_window(path: Path, g: Region) -> tuple[slice, slice] | None:
+    """The cells of grid `g` a tile can reach (+ 2), or None."""
+    with rasterio.open(path) as d:
+        x0, y0, x1, y1 = transform_bounds(d.crs, g.crs, *d.bounds, densify_pts=101)
+    left, top = g.transform.c, g.transform.f
+    r0 = max(int(np.floor((top - y1) / g.res)) - 2, 0)
+    r1 = min(int(np.ceil((top - y0) / g.res)) + 2, g.height)
+    c0 = max(int(np.floor((x0 - left) / g.res)) - 2, 0)
+    c1 = min(int(np.ceil((x1 - left) / g.res)) + 2, g.width)
+    return None if r1 <= r0 or c1 <= c0 else (slice(r0, r1), slice(c0, c1))
 
 
 # Steps' spread is never taken as less than this (m), so a perfectly even boundary can't dominate.
@@ -107,18 +149,22 @@ def survey_offsets(cfg: dict, reg: Region, paths: list[Path]) -> dict[str, float
     """Offsets (m) of the region's low-confidence BlueTopo surveys (ADR-040), from the tiles warped
     onto a coarse grid over the region (`sources.bluetopo.levelling.grid_m`). Surveys with a modern
     contributor, or smaller than `min_area_km2`, stay at 0."""
-    from .build import _warp, topo_only_wet
+    from .build import _warp, sub_grid, topo_only_wet
 
     s = cfg["sources"]["bluetopo"]
     lc = s["levelling"]
     g = grid_on(reg, float(lc["grid_m"]), 0.0)
-    z_all = np.full(g.shape, np.nan)
-    lab = np.zeros(g.shape, dtype="int64")  # survey code, 0 = none
+    z_all = np.full(g.shape, np.nan, dtype="float32")
+    lab = np.zeros(g.shape, dtype="int32")  # survey code, 0 = none
     info: dict[int, bluetopo.Contributor] = {}
     code: dict[str, int] = {}
     for p in paths:
-        z = _warp(p, 1, g, Resampling.bilinear)
-        c = _warp(p, 3, g, Resampling.nearest)
+        win = _tile_window(p, g)
+        if win is None:
+            continue
+        gt = sub_grid(g, win)
+        z = _warp(p, 1, gt, Resampling.bilinear)
+        c = _warp(p, 3, gt, Resampling.nearest)
         t = bluetopo.contributor_table(
             Path(str(p) + ".aux.xml"),
             s["modern_min_year"],
@@ -133,8 +179,8 @@ def survey_offsets(cfg: dict, reg: Region, paths: list[Path]) -> dict[str, float
         lut = np.zeros(max([*t, int(ids.max(initial=0))]) + 1, dtype="int64")
         for k, v in t.items():
             lut[k] = code.setdefault(v.survey, len(code) + 1)
-        z_all[m] = z[m]
-        lab[m] = lut[ids]
+        z_all[win][m] = z[m]  # views: these write into the whole
+        lab[win][m] = lut[ids]
     name = {v: k for k, v in code.items()}
     modern = {c.survey for c in info.values() if c.cls == bluetopo.MODERN}
     low = {c.survey for c in info.values() if c.cls != bluetopo.MODERN} - modern
@@ -145,7 +191,7 @@ def survey_offsets(cfg: dict, reg: Region, paths: list[Path]) -> dict[str, float
         (name[a], name[b]) if name[a] < name[b] else (name[b], name[a]): (
             d if name[a] < name[b] else -d
         )
-        for (a, b), d in boundary_steps(z_all, lab).items()
+        for (a, b), d in steps_in_parts(z_all, lab).items()
     }
     off = solve_offsets(
         steps,
