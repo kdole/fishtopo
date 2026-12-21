@@ -31,7 +31,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Publish (ADR-042): `uv run fishtopo publish --region R [--dry-run] [--force] [--verify-only]` (R2 credentials from the Keychain, service `fishtopo-r2`); the app deploys itself on push to main (GitHub Actions → Cloudflare Worker, ADR-043), so pushing app changes is outward-facing. Ask Krishna first.
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
-- `norcal` (ADR-057; the coming large region, not published): its bbox never changes; grow it with `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`, which prints `polygon` / `final_polygon` for config.yaml. SF Bay stage: ~40 min from scratch.
+- `norcal` (ADR-057; the live region, grown in stages: what's published may be a smaller stage than what's in `data/out/norcal`, see PROGRESS): its bbox never changes; grow it with `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`, which prints `polygon` / `final_polygon` for config.yaml. SF Bay stage: ~40 min from scratch.
 - Steps along block edges after a build: `uv run python notebooks/block_seams.py REGION` (~20 s) · two builds' tiles: `uv run python notebooks/compare_tiles.py OLD NEW [--dem]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`

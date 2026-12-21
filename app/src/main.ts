@@ -11,12 +11,13 @@ import {
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { PMTiles, Protocol } from "pmtiles";
+import { type PMTiles, Protocol } from "pmtiles";
 import { formatLatLon } from "./lib/coords";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesUrl, typeInfo } from "./lib/mpa";
 import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
+import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
@@ -30,7 +31,7 @@ import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
 /** Region (pipeline/config.yaml): `?region=<name>` overrides; pedro-point is the small test region. */
-const REGION = new URLSearchParams(location.search).get("region") ?? "duxbury-pigeonpt";
+const REGION = new URLSearchParams(location.search).get("region") ?? "norcal";
 
 interface Manifest {
   region: string;
@@ -40,6 +41,8 @@ interface Manifest {
   min_zoom: number;
   max_zoom: number;
   layers: Record<string, string>;
+  /** Layers published in pieces (ADR-061); `layers` has the first one. */
+  parts?: Record<string, Parts>;
   /** Relief tiles exist everywhere up to full_zoom, then only where the data is fine enough (ADR-031). */
   relief?: { full_zoom: number; max_zoom: number } | null;
   dem: { encoding: "terrarium"; format: string; zoom: number };
@@ -77,7 +80,9 @@ async function main() {
   }
   const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];
-  const dem = new PMTiles(url("bathy-dem")); // one zoom, read directly for tap-for-depth (ADR-026)
+  const open = (k: string) => openTiles(url(k), base, manifest.parts?.[k]);
+  for (const k of Object.keys(manifest.parts ?? {})) protocol.add(open(k)); // for pmtiles:// sources
+  const dem = open("bathy-dem"); // one zoom, read directly for tap-for-depth (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
   const container = document.getElementById("map")!;
@@ -105,7 +110,7 @@ async function main() {
   map.on("load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
-    wireLandMap(map, url, (k) => k in manifest.layers, manifest.dem?.zoom);
+    wireLandMap(map, url, open, (k) => k in manifest.layers, manifest.dem?.zoom);
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;

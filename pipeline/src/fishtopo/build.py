@@ -35,7 +35,7 @@ from .config import (
     levels,
     need_level,
 )
-from .sources import bluetopo, csmp, land, noaa_bag, usace, usgs_sfbay
+from .sources import bluetopo, csmp, gmrt, land, noaa_bag, usace, usgs_sfbay
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +62,8 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
             got[name] = usace.fetch(s, raw, reg.area_lonlat())
         elif name == "usgs_sfbay":
             got[name] = usgs_sfbay.fetch(s, raw, reg.area_lonlat())
+        elif name == "gmrt":
+            got[name] = gmrt.fetch(s, raw, reg.area_lonlat())
         else:
             raise ValueError(f"unknown source {name}")
     got["coastline"] = land.fetch(cfg["land"], raw, reg.name, reg.bbox)
@@ -640,7 +642,7 @@ def normalize(
                 layers[("bluetopo_trend", None, 0, 0)] = empty
                 layers[("bluetopo_class", None, 0, 0)] = empty
             cells[name] = offsets[name] = empty
-        elif name.startswith(("csmp", "usace", "usgs")):
+        elif name.startswith(("csmp", "usace", "usgs", "gmrt")):
             layers[(name, None, 0, 0)], cells[name], offsets[name] = _stack_files(
                 paths, reg
             )
@@ -853,7 +855,7 @@ def merge_block(
             z = chart_rocks.raise_fill(
                 z, filled, rocks, reg.transform, cfg["chart_rocks"]
             )
-    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 7 USGS SF Bay, 0 none.
+    # Class raster (merge.SOURCE_CLASS): 1 CSMP, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 7 USGS SF Bay, 8 GMRT, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
     )

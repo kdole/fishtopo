@@ -3,20 +3,21 @@
 _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
-- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `duxbury-pigeonpt` (Duxbury Point → a little south of Pigeon Point, open coast, 20 nm out plus the Farallones) from https://data.fishtopo.com (R2, ADR-042). R2 holds only the live files: 552 MB.
-- **Bathymetry** (build `20261221T024914Z`, 222 MB: relief 157, depth tiles 50, contours 15): NOAA BAG over CSMP over USACE lidar over BlueTopo, resolution ladder 1 / 2 / 4 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…054).
+- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **SF Bay stage** of the larger map (ADR-057…059), Bodega Head → Pigeon Point with SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, 1.9 GB. The old region `duxbury-pigeonpt` (552 MB) is still on R2 for open or cached copies of the old app: delete it later.
+- The published files are `data/out/norcal-sfbay` (config: `data/scratch/config-stage1.yaml`), since `data/out/norcal` is already the next stage.
+- **Bathymetry:** NOAA BAG over CSMP over USACE lidar over USGS bay models over BlueTopo, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
 - **Layers:** MPAs with take rules (ADR-045, ADR-055), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
 - **Land map** (ADR-050): Plain / Topo / Photo switch, topo first, choice remembered on the device.
-  - Topo: tan shaded relief to z16 from 2 m lidar (44 MB), contours (18 MB), landmarks.
-  - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea (268 MB). Over the drying strip the photo shows at 50 % through the red.
-- **SF Bay stage of the larger map** (`norcal`, ADR-057): Bodega Head → Pigeon Point with SF Bay to the Benicia bridge, built locally 2026-12-20, **not published**. Look: `npm run dev`, then `?region=norcal`. No land topo or photos for it yet.
+  - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
+  - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
+- **South stage** (→ Point Sur): in `config.yaml` (outline, eight more CSMP grids, Arena Cove and Monterey tide stations, GMRT multibeam in deep water, ADR-060); building into `norcal`.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 129, app 48. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
+- **Tests:** pipeline 142, app 51. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
 
 ## Recent (2026-12-19 → 20)
 - Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
-- Found on the way: part of Pillar Point Harbor is ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed in the code; live after the next publish.
+- Found on the way: part of Pillar Point Harbor was ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed; live since 2026-12-21.
 - Land map built, published and tuned (ADR-050 and its updates). Tried and dropped: greens by land cover, USGS's own topo, beach sand baked into the topo (not worth the code), z17 topo (every little rock distracts).
 - Pale line between the land map and the water fixed (land tiles cut one pixel past the coast).
 - Measure tool, marks, sun times, windy.com link (ADR-049). Still to check on a real phone: emoji icons, GPX share sheet.
@@ -27,7 +28,7 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
-0. Larger map (ADR-057): Krishna looked at the SF Bay stage 2026-12-21 ("looks reasonable") and downloaded the central bay model. Next: rebuild with it, land map for `norcal`, publish, switch the app's default region. After that south to Point Sur, north to Cape Mendocino, deep water.
+0. Larger map (ADR-057): finish and publish the south stage, then north to Cape Mendocino, then deep water (depth colours past 3,000 ft: options for Krishna to pick from).
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.
@@ -40,7 +41,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 ## Open questions
 **Main:**
 1. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015)?
-2. Rivers above the bay (Petaluma, Napa): not in the SF Bay stage. Add them?
+2. Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
 
 **Known flaws (not fixed):**
 - Leftover beach lumps where no survey measured the surf, e.g. 37° 17.76′ N, 122° 24.50′ W: Krishna checked, no rocks there; left for now (ADR-053).

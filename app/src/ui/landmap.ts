@@ -1,7 +1,7 @@
 /** The land map (ADR-050): shaded topo (our tiles), aerial photo or the plain base map on land, with a
  * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
-import { PMTiles } from "pmtiles";
+import type { PMTiles } from "pmtiles";
 import { decodeElevations, dryingAlpha } from "../lib/drying";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 import { reliefTileSize } from "../lib/zoom";
@@ -121,11 +121,12 @@ function hosted(service: string) {
   };
 }
 
-/** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `has`:
+/** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `open`: its tiles; `has`:
  * whether the region has it. Without topo, or on a browser that can't cut tiles off the main canvas, the land stays plain. */
 export function wireLandMap(
   map: MlMap,
   url: (layer: string) => string,
+  open: (layer: string) => PMTiles,
   has: (layer: string) => boolean,
   demZoom?: number,
 ) {
@@ -157,7 +158,7 @@ export function wireLandMap(
     add([mode], { id, type: "raster", source: id, paint: { "raster-fade-duration": 0 } }, aboveLand);
   };
   const own = (layer: string) => {
-    const pm = new PMTiles(url(layer));
+    const pm = open(layer);
     tiles.set(layer, async (z, x, y, signal) => {
       const t = await pm.getZxy(z, x, y, signal);
       return t ? new Blob([t.data]) : null;
@@ -174,7 +175,7 @@ export function wireLandMap(
     }
     // Through the drying strip, over the bathymetry (under its contours, MPAs and our land fill).
     if (demZoom !== undefined && has("bathy-dem")) {
-      dem = { pm: new PMTiles(url("bathy-dem")), zoom: demZoom };
+      dem = { pm: open("bathy-dem"), zoom: demZoom };
       const maxzoom = has("land-photo-fine") ? 18 : 16;
       map.addSource("land-drying", { type: "raster", tiles: ["land://land-drying/{z}/{x}/{y}"], tileSize, minzoom: DRYING_MIN_ZOOM, maxzoom });
       add(["photo"], { id: "land-drying", type: "raster", source: "land-drying", paint: { "raster-opacity": DRYING_OPACITY, "raster-fade-duration": 0 } }, "fishtopo-outside");

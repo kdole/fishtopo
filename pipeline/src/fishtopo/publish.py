@@ -18,6 +18,7 @@ import logging
 import os
 import re
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -86,6 +87,33 @@ def local_files(out_dir: Path, manifest: dict) -> dict[str, Path]:
     return files
 
 
+def split(
+    files: dict[str, Path], part_bytes: int, tmp: Path
+) -> tuple[dict[str, Path], dict[str, list[str]]]:
+    """Files over `part_bytes` cut into pieces of that size in `tmp` (the last one smaller): Cloudflare
+    doesn't cache bigger files and then sometimes answers a ranged read with the whole file (ADR-061).
+    Returns the files to publish and, for each one cut, its pieces' names in order."""
+    out, parts = {}, {}
+    for name, path in files.items():
+        size = path.stat().st_size
+        if size <= part_bytes:
+            out[name] = path
+            continue
+        stem, dot, ext = name.partition(".")
+        parts[name] = []
+        with open(path, "rb") as f:
+            for i in range(-(-size // part_bytes)):
+                piece = tmp / f"{stem}.part{i}{dot}{ext}"
+                with open(piece, "wb") as g:
+                    left = part_bytes
+                    while left and (chunk := f.read(min(left, 1 << 24))):
+                        g.write(chunk)
+                        left -= len(chunk)
+                out[piece.name] = piece
+                parts[name].append(piece.name)
+    return out, parts
+
+
 def plan(
     local: dict[str, FileInfo], live: dict | None, bid: str
 ) -> tuple[dict[str, str], list[str]]:
@@ -112,11 +140,23 @@ def make_manifest(
     paths: dict[str, str],
     bid: str,
     published: str,
+    parts: dict[str, list[str]] | None = None,
+    part_bytes: int = 0,
 ) -> dict:
     """The published manifest: the local one with `layers` pointing at build paths, plus the build id
-    and each file's path, sha256 and size (the next publish compares against these)."""
+    and each file's path, sha256 and size (the next publish compares against these). A layer in pieces
+    (`split`) points at its first one; `parts` lists them all, each `bytes` long but the last."""
+    parts = parts or {}
     m = dict(local_manifest)
-    m["layers"] = {k: paths[v] for k, v in local_manifest["layers"].items()}
+    m["layers"] = {
+        k: paths[parts.get(v, [v])[0]] for k, v in local_manifest["layers"].items()
+    }
+    if parts:
+        m["parts"] = {
+            k: {"bytes": part_bytes, "paths": [paths[n] for n in parts[v]]}
+            for k, v in local_manifest["layers"].items()
+            if v in parts
+        }
     m["build"] = bid
     m["published"] = published
     m["files"] = {
@@ -208,14 +248,28 @@ def run(
     force: bool = False,
     verify_only: bool = False,
 ) -> None:
+    with tempfile.TemporaryDirectory(dir=out_dir.parent, prefix=".publish-") as tmp:
+        _run(cfg, region, out_dir, Path(tmp), dry_run, force, verify_only)
+
+
+def _run(
+    cfg: dict,
+    region: str,
+    out_dir: Path,
+    tmp: Path,
+    dry_run: bool,
+    force: bool,
+    verify_only: bool,
+) -> None:
     pc = cfg["publish"]
+    part_bytes = int(pc["max_file_mb"] * 1e6)
     prefix = region_prefix(pc["prefix"], region)
     local_manifest = json.loads((out_dir / "manifest.json").read_text())
     if local_manifest.get("region") != region:
         raise SystemExit(
             f"{out_dir}/manifest.json is for {local_manifest.get('region')!r}"
         )
-    files = local_files(out_dir, local_manifest)
+    files, parts = split(local_files(out_dir, local_manifest), part_bytes, tmp)
     local = {n: FileInfo(sha256(p), p.stat().st_size) for n, p in files.items()}
     live = live_manifest(pc["public_url"], prefix)
     if verify_only:
@@ -240,6 +294,8 @@ def run(
         paths,
         bid,
         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        parts,
+        part_bytes,
     )
     live_build = live.get("build") if live else None
     log.info("live build: %s", live_build or "none")
@@ -267,7 +323,9 @@ def run(
             log.info("  %s missing at %s: uploading under %s", n, paths[n], bid)
             paths[n] = f"{bid}/{n}"
             uploads.append(n)
-    manifest = make_manifest(local_manifest, local, paths, bid, manifest["published"])
+    manifest = make_manifest(
+        local_manifest, local, paths, bid, manifest["published"], parts, part_bytes
+    )
 
     for n in uploads:
         key = prefix + paths[n]

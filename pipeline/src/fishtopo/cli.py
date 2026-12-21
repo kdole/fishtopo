@@ -33,7 +33,10 @@ LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-0
 STEPS = (*RASTER_STEPS, *LAYER_STEPS)
 OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), USACE JALBTCX lidar, NOAA BlueTopo. Not for navigation."
-SFBAY_ATTRIBUTION = "SF Bay: California Ocean Protection Council surveys 2014-15, USGS (Fregoso and others 2021)."
+SFBAY_ATTRIBUTION = (
+    "SF Bay: U.S. Geological Survey (Fregoso, Jaffe and Foxgrover 2021)."
+)
+GMRT_ATTRIBUTION = "Deep water: GMRT (Ryan and others 2009, CC BY 4.0)."
 log = logging.getLogger("fishtopo")
 
 
@@ -57,7 +60,7 @@ def cmd_build(args):
     if set(steps) & set(OPT_IN_STEPS) and set(steps) & set(RASTER_STEPS):
         raise SystemExit("build the bathymetry first, then the land steps alone")
     if "land-topo" in steps:
-        landmap.build_topo(cfg, reg.name, d)
+        landmap.build_topo(cfg, reg.name, reg.area_lonlat(), d)
     if "land-photo" in steps:
         landmap.build_photo(cfg, reg.name, reg.area_lonlat(), d)
     if not set(steps) & set(RASTER_STEPS):
@@ -274,11 +277,8 @@ def extra_layers(out) -> dict[str, str]:
 
 
 def bathy_attribution(sources) -> str:
-    return (
-        f"{SFBAY_ATTRIBUTION} {BATHY_ATTRIBUTION}"
-        if "usgs_sfbay" in sources
-        else BATHY_ATTRIBUTION
-    )
+    extra = [("usgs_sfbay", SFBAY_ATTRIBUTION), ("gmrt", GMRT_ATTRIBUTION)]
+    return " ".join([*(a for n, a in extra if n in sources), BATHY_ATTRIBUTION])
 
 
 def attribution(cfg: dict, out, sources=()) -> str:

@@ -146,3 +146,25 @@ def test_range_and_cors_checks():
     assert (
         len(errs) == 3
     )  # nothing exposed: the PMTiles reader can't see Content-Range or ETag
+
+
+def test_big_files_go_up_in_pieces(tmp_path):
+    big, small = tmp_path / "big.pmtiles", tmp_path / "small.pmtiles"
+    big.write_bytes(bytes(range(25)))
+    small.write_bytes(b"x" * 10)
+    tmp = tmp_path / "t"
+    tmp.mkdir()
+    files, parts = publish.split({big.name: big, small.name: small}, 10, tmp)
+    names = ["big.part0.pmtiles", "big.part1.pmtiles", "big.part2.pmtiles"]
+    assert parts == {"big.pmtiles": names}
+    assert b"".join(files[n].read_bytes() for n in names) == big.read_bytes()
+    assert files["small.pmtiles"] == small
+
+    local = {n: FileInfo(publish.sha256(p), p.stat().st_size) for n, p in files.items()}
+    paths, _ = publish.plan(local, None, "B")
+    m = publish.make_manifest(
+        {"layers": {"a": "big.pmtiles", "b": "small.pmtiles"}},
+        local, paths, "B", "now", parts, 10,
+    )  # fmt: skip
+    assert m["layers"] == {"a": "B/big.part0.pmtiles", "b": "B/small.pmtiles"}
+    assert m["parts"] == {"a": {"bytes": 10, "paths": [f"B/{n}" for n in names]}}
