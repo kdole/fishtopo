@@ -52,8 +52,37 @@ export class PartsSource implements Source {
   }
 }
 
-/** The file at `url`, or its pieces read as one. `base`: what the pieces' paths are relative to. */
-export function openTiles(url: string, base: string, parts?: Parts): PMTiles {
-  if (!parts) return new PMTiles(url);
-  return new PMTiles(new PartsSource(url, parts.bytes, parts.paths.map((p) => new FetchSource(base + p))));
+/** Reads the first `bytes` of a file in one request, at once, and answers from them (ADR-065). A PMTiles
+ * file starts with its directories and its lowest zooms: all the first view needs, else dozens of requests,
+ * one after another in Chrome (it does one request per URL at a time). */
+export class HeadSource implements Source {
+  private head: Promise<RangeResponse | null>;
+
+  constructor(
+    private rest: Source,
+    private bytes: number,
+  ) {
+    this.head = rest.getBytes(0, bytes).catch(() => null); // then every range on its own
+  }
+
+  getKey() {
+    return this.rest.getKey();
+  }
+
+  async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse> {
+    if (offset + length <= this.bytes) {
+      const head = await this.head;
+      if (head) return { ...head, data: head.data.slice(offset, offset + length) };
+    }
+    return this.rest.getBytes(offset, length, signal, etag);
+  }
+}
+
+/** The file at `url`, or its pieces read as one. `base`: what the pieces' paths are relative to;
+ * `head`: bytes to read ahead from the start (`HeadSource`). */
+export function openTiles(url: string, base: string, parts?: Parts, head = 0): PMTiles {
+  const src = parts
+    ? new PartsSource(url, parts.bytes, parts.paths.map((p) => new FetchSource(base + p)))
+    : new FetchSource(url);
+  return new PMTiles(head ? new HeadSource(src, head) : src);
 }

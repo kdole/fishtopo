@@ -7,6 +7,8 @@ import {
   Map as MlMap,
   Marker,
   NavigationControl,
+  prewarm,
+  setMaxParallelImageRequests,
   setWorkerUrl,
 } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
@@ -22,7 +24,7 @@ import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { button, h, svg } from "./ui/dom";
-import { wireLandMap } from "./ui/landmap";
+import { landMode, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
 import { closeSheet, sheetOpen } from "./ui/sheet";
@@ -59,6 +61,11 @@ function dataBase(): string {
 }
 
 setWorkerUrl(workerUrl); // MapLibre 6 runs its worker as a separate module; Vite must ship it as an asset
+prewarm(); // start the worker while the manifest loads
+// The default 16 let land tiles waiting for the coastline hold up the depth tiles.
+setMaxParallelImageRequests(64);
+/** Bytes read ahead from the start of each tile file (ADR-065): its directory and the first view's tiles. */
+const HEAD: Record<string, number> = { "bathy-relief": 512 * 1024, "land-topo": 256 * 1024, navaids: 64 * 1024 };
 const protocol = new Protocol();
 addProtocol("pmtiles", protocol.tile);
 
@@ -81,8 +88,15 @@ async function main() {
   }
   const manifest = (await res.json()) as Manifest;
   const url = (k: string) => base + manifest.layers[k];
-  const open = (k: string) => openTiles(url(k), base, manifest.parts?.[k]);
-  for (const k of Object.keys(manifest.parts ?? {})) protocol.add(open(k)); // for pmtiles:// sources
+  const opened = new Map<string, PMTiles>();
+  const open = (k: string) => {
+    let t = opened.get(k);
+    if (!t) opened.set(k, (t = openTiles(url(k), base, manifest.parts?.[k], k === "land-topo" && landMode() !== "topo" ? 0 : HEAD[k])));
+    return t;
+  };
+  // For pmtiles:// sources; the rest are opened when needed.
+  for (const k of new Set([...Object.keys(HEAD), ...Object.keys(manifest.parts ?? {})])) if (k in manifest.layers) protocol.add(open(k));
+  const land = "land-topo" in manifest.layers ? loadCoast(url("land")) : undefined;
   const dem = open("bathy-dem"); // one zoom, read directly for tap-for-depth (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
@@ -108,10 +122,11 @@ async function main() {
     "top-right",
   );
 
-  map.on("load", () => {
+  // Not "load": that waits for the base map's tiles first.
+  map.once("style.load", () => {
     addLayers(map, manifest, url);
     wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
-    wireLandMap(map, url, open, (k) => k in manifest.layers, manifest.dem?.zoom);
+    if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem?.zoom);
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;

@@ -24,7 +24,8 @@ const DRYING_OPACITY = 0.5; // photo over the drying strip: the red still says i
 const DRYING_MIN_ZOOM = 13; // tile zoom; narrower than a pixel or two before
 const VEC = { source: "openmaptiles" };
 
-function savedMode(): Mode {
+/** The option to start with: the address's, the last one chosen here, or topo. */
+export function landMode(): Mode {
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(KEY);
@@ -121,6 +122,17 @@ function hosted(service: string) {
   };
 }
 
+/** Our coastline, for cutting land tiles. Asked for early: no land tile shows before it's here. */
+export function loadCoast(landUrl: string): Promise<WorldRing[]> {
+  const p = fetch(landUrl)
+    .then((r) => r.json())
+    .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
+      worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
+    );
+  p.catch(() => {}); // reported by the tiles that wait for it
+  return p;
+}
+
 /** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `open`: its tiles; `has`:
  * whether the region has it. Without topo, or on a browser that can't cut tiles off the main canvas, the land stays plain. */
 export function wireLandMap(
@@ -128,14 +140,11 @@ export function wireLandMap(
   url: (layer: string) => string,
   open: (layer: string) => PMTiles,
   has: (layer: string) => boolean,
+  coast: Promise<WorldRing[]>,
   demZoom?: number,
 ) {
   if (!has("land-topo") || typeof OffscreenCanvas === "undefined") return;
-  rings = fetch(url("land"))
-    .then((r) => r.json())
-    .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
-      worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
-    );
+  rings = coast;
   addProtocol("land", async (req, abort) => {
     const [name, z, x, y] = req.url.replace("land://", "").split("/");
     if (name === "land-drying") return { data: await drying(Number(z), Number(x), Number(y), abort.signal) };
@@ -302,5 +311,5 @@ export function wireLandMap(
     }
   };
   document.getElementById("panel")!.append(h("div", { id: "land-switch", role: "group", ariaLabel: "Land map" }, ...buttons.values()));
-  show(savedMode());
+  show(landMode());
 }

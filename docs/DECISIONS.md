@@ -627,3 +627,20 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - **Contours** (`derive.contours.deep`): every 10 ft to 600 ft, every 50 ft to 3,000 ft, every 200 ft below. 68 % fewer points in the south stage. The join step keeps coordinates as arrays and writes one feature per line, so memory stays bounded; it gives the same lines as before on 3,523 real pieces.
 - **Depth tiles:** z13 (`dem_coarse_zoom`, 15 m pixels) everywhere; z15 only where a tile has data finer than 10 m or water shallower than 200 m (`dem_fine`). The app reads z15 and falls back to z13 (manifest `dem.coarse_zoom`).
 **Consequences:** The app must be deployed before or with a build that has `coarse_zoom`: an older one says "No depth data here" in deep water.
+
+## ADR-064 — CSUMB's own grids: Carmel → Point Sur, and CC-07 / CC-08 at their true 2 m
+**2026-12-21 · Accepted** (Krishna: the gap, and that FishTopo earns no money and isn't planned to).
+**Context:** The USGS (CSMP) map areas stop at Point Lobos, and no NOAA survey with a grid covers the coast from there to Point Sur: our 3–90 m water was interpolated between 1930s soundings. CSUMB's Seafloor Mapping Lab surveyed it in 2005–06.
+**Decision:** Source `csumb_bigsur` (`sources/csumb.py`): five 2 m grids, Point Lobos → Point Sur (the next, Cooper Point, starts just south of the region), below the CSMP 2 m grids in priority. They're already on MLLW. Each is moved by less than half a cell onto the 2 m lattice, not resampled. The lab's server is gone, so the zips come from the Internet Archive.
+**Also** `csumb_sangregorio` (Krishna's idea): CSMP blocks 07 and 08, NAVD88, above `csmp_sangregorio`. CSUMB's zips hold a 2 m and a 25 m grid side by side, and USGS's San Gregorio grid used the 25 m one north of ~37.28° N (ADR-037). The 2 m grids agree with our map to 0.02 m (median) and replace smoothed 25 m data over ~59 km². `split_upsampled` stays for what the blocks don't cover.
+**Consequences:** The terms ask for credit (in the map's attribution) and rule out for-profit use without the lab's permission: **drop this source or ask CSUMB if FishTopo ever charges or carries ads.** Tides were predicted, not measured. First used in the full-area build; the published south and north stages don't have it.
+**Also:** a download that comes back empty is now an error (GMRT's server sent empty files with status 200).
+
+## ADR-065 — A faster first visit
+**2026-12-21 · Accepted** (Krishna: 7 s to a finished map on an iPhone 13 that had never opened the site).
+**Context:** A cold visit ran as one chain: page → code → manifest → base style → base tiles → our layers. No topo tile could draw before the whole coastline (1.6 MB) had arrived, and those waiting tiles held all 16 of MapLibre's image slots, so the depth tiles waited too. The first view took 40+ small range requests, and Chrome does one request per URL at a time.
+**Decision:**
+- `HeadSource` (`app/src/lib/parts.ts`) reads the first 512 KB of the relief, 256 KB of the topo and 64 KB of the nav aids in one request each and answers from them. A PMTiles file starts with its directories and lowest zooms, which is all the first view needs.
+- The production page preloads the manifest and the base map's style. The coastline is asked for as soon as the manifest is in, and the map worker starts right away.
+- Our layers are added on `style.load`, not `load`; 64 image requests at once.
+**Consequences:** 63 requests → 24. On the Mac with live data, finished in 0.7–1.2 s; the old app took 1.5–4.6 s side by side. One WebKit run took 8 s to finish, with the depths drawn at 2.2 s; 6 later runs didn't repeat it. `scripts/cold.mjs` measures a first visit. As the region grows, the first view's tiles may outgrow the heads: check them after each stage. The coastline (1.4–1.6 MB) is the biggest download left: as vector tiles it would nearly vanish.

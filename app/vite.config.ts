@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const outDir = resolve(repo, "pipeline/data/out");
@@ -42,7 +42,20 @@ function localData(): Plugin {
   };
 }
 
+/** Production page: ask for the manifest and the base map's style with the page, not once the code runs (ADR-065). */
+function earlyHints(): Plugin {
+  return {
+    name: "fishtopo-early-hints",
+    apply: "build",
+    transformIndexHtml() {
+      const data = loadEnv("production", import.meta.dirname).VITE_DATA_URL;
+      const preload = (href: string) => ({ tag: "link", attrs: { rel: "preload", as: "fetch", crossorigin: true, href }, injectTo: "head-prepend" as const });
+      return [preload(`${data}norcal/manifest.json`), preload("https://tiles.openfreemap.org/styles/positron")];
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [localData()],
+  plugins: [localData(), earlyHints()],
   server: { fs: { allow: [repo] } },
 });

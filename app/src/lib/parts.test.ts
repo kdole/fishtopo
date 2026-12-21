@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PartsSource, ranges } from "./parts";
+import { HeadSource, PartsSource, ranges } from "./parts";
 
 describe("ranges", () => {
   it("stays in one piece or crosses into the next", () => {
@@ -28,5 +28,30 @@ describe("PartsSource", () => {
       expect([...new Uint8Array(r.data)]).toEqual([...file.slice(o, o + n)]);
       expect(r.etag).toBeUndefined();
     }
+  });
+});
+
+describe("HeadSource", () => {
+  const file = Uint8Array.from({ length: 25 }, (_, i) => i);
+  const source = (fail = false) => {
+    const asked: [number, number][] = [];
+    const getBytes = async (o: number, n: number) => {
+      asked.push([o, n]);
+      if (fail && asked.length === 1) throw new Error("offline");
+      return { data: file.slice(o, o + n).buffer, etag: "e" };
+    };
+    return { asked, getBytes, getKey: () => "k" };
+  };
+  it("answers from one request inside the head, and asks for the rest", async () => {
+    const s = source();
+    const h = new HeadSource(s, 10);
+    expect([...new Uint8Array((await h.getBytes(2, 3)).data)]).toEqual([2, 3, 4]);
+    expect((await h.getBytes(0, 10)).etag).toBe("e");
+    expect([...new Uint8Array((await h.getBytes(9, 3)).data)]).toEqual([9, 10, 11]);
+    expect(s.asked).toEqual([[0, 10], [9, 3]]);
+  });
+  it("works range by range when the head can't be read", async () => {
+    const s = source(true);
+    expect([...new Uint8Array((await new HeadSource(s, 10).getBytes(2, 3)).data)]).toEqual([2, 3, 4]);
   });
 });

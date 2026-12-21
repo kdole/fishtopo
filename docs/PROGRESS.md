@@ -30,7 +30,9 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 0. Larger map (ADR-057): finish and publish the south stage, then north to Cape Mendocino, then deep water (depth colours past 3,000 ft: options for Krishna to pick from).
    - Queued to run on their own, one after the other (Krishna, 2026-12-21: keep building until the full planned area is done): south → north (`data/scratch/config-north.yaml`) → full area (`config-deep.yaml`), by `data/scratch/run_stage.sh`. Each finished stage is kept as `data/out/norcal-<stage>`. ADR-063's code is applied from `data/scratch/deep.patch` between south and north.
-   - South stage built 2026-12-21 (`data/out/norcal-south`, config `data/scratch/config-norcal-south.yaml`), checked in the app; to publish: `data/scratch/pub_south.py`. Stripes on the Monterey Canyon walls are in USGS's 5 m survey (OffshoreMonterey), not ours.
+   - South stage **live** since 2026-12-21 (build `20261221T191314Z`, commit `2b24d69`; `data/out/norcal-south`). Stripes on the Monterey Canyon walls are in USGS's 5 m survey, not ours.
+   - Carmel → Point Sur inshore is interpolated soundings in the south and north stages; CSUMB's 2005–06 grids and CC-07 / 08 (ADR-064) go in with the full-area build (`data/scratch/bigsur.patch`, applied by `run_stage.sh`).
+   - Lag on Krishna's phone was the busy Mac's dev server; fishtopo.com is fine. First visit on an iPhone 13 took ~7 s: fixed in ADR-065, **not deployed yet**.
    - Before publishing the north: are the Yelloweye Rockfish Conservation Areas off Point Delgada in force (ADR-062)?
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
@@ -39,7 +41,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 5. Tides and currents; offline packs once layers and extent have settled.
 
 **Deferred:**
-- Waiting on replies to emails sent 2026-12-16: CSUMB (1 m or native 2 m grids for CC-07 / 08 / 09) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset).
+- CC-07 / 08 at 2 m found in the Internet Archive (ADR-064), so CSUMB's reply is no longer needed for them; 1 m grids would still be welcome. Emails sent 2026-12-16 (Krishna asked CSUMB again since): CSUMB (1 m or native 2 m grids for CC-07 / 08 / 09) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset).
 
 ## Open questions
 **Main:**
