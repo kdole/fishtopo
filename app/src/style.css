@@ -15,7 +15,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 }
 #readout[hidden] { display: none; }
 #readout-main { min-width: 0; }
-#readout-body { line-height: 18px; }
+#readout-body { line-height: 18px; max-height: 45vh; overflow-y: auto; }
 #readout .note { white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
 #readout-actions { display: flex; gap: 6px; margin: 8px 0 2px; }
 #readout-actions button, #measure button {
@@ -49,6 +49,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   font: inherit; min-height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid #bbb; border-radius: 8px;
   background: #fff; color: #222; cursor: pointer;
 }
+.sheet-body .row button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
 .sheet-body .row button:disabled { opacity: 0.45; cursor: default; }
 .sheet-body .row button.primary { background: #14406e; border-color: #14406e; color: #fff; }
 .sheet-body .row button.danger { color: #b3121a; margin-left: auto; }
@@ -89,6 +90,9 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 }
 #readout .mpa, #readout .nav { white-space: normal; margin-top: 3px; font-size: 13px; }
 #readout .mpa a { color: #9cf; }
+#readout .mpa ul { margin: 2px 0; padding-left: 18px; }
+#readout .mpa .term { font-size: 12px; opacity: 0.8; }
+#readout .mpa summary { cursor: pointer; padding: 6px 0; }
 #mpa-key { display: flex; gap: 8px; font-size: 11px; color: #333; margin-left: 20px; }
 #mpa-key i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; margin-right: 3px; vertical-align: -1px; }
 #mpa-key[hidden] { display: none; }

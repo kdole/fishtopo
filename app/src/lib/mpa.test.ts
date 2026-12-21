@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorExpression, MPA_TYPES, rulesUrl, typeInfo } from "./mpa";
+import { allowedIntro, colorExpression, MPA_TYPES, type MpaProps, mpaRules, rulesUrl, typeInfo } from "./mpa";
 
 describe("MPA helpers", () => {
   it("covers every designation in CDFW ds582", () => {
@@ -19,5 +19,24 @@ describe("MPA helpers", () => {
   it("links each study region to its CDFW page", () => {
     expect(rulesUrl("NCCSR")).toMatch(/North-Central-California$/);
     expect(rulesUrl("??")).toBe("https://wildlife.ca.gov/Conservation/Marine/MPAs");
+  });
+  const props = (allowed: string[]): MpaProps => ({
+    name: "", label: "", type: "SMCA", ccr: "", study_region: "",
+    allowed, other: [], rules_checked: "2026-12-20",
+  });
+  it("reads the take rules and explains their terms", () => {
+    const r = mpaRules(props(["The recreational take of pelagic finfish by trolling is allowed."]))!;
+    expect(r.allowed).toHaveLength(1);
+    expect(r.notes).toHaveLength(1);
+    expect(r.notes[0]).toMatch(/^Pelagic finfish: .*salmon/);
+    const d = mpaRules(props(["The recreational take of finfish from shore and abalone is allowed."]))!;
+    expect(d.notes.map((n) => n.split(":")[0])).toEqual(["Finfish", "Abalone"]);
+  });
+  it("has no rules for areas without them", () => {
+    expect(mpaRules({ name: "", label: "", type: "FMR", ccr: "N/A", study_region: "SCSR" })).toBeNull();
+  });
+  it("says a park bans commercial take only", () => {
+    expect(allowedIntro("SMP")).toMatch(/commercial/);
+    expect(allowedIntro("SMCA")).toBe("No take, except:");
   });
 });

@@ -1,6 +1,6 @@
 /** California marine protected areas (CDFW ds582, ADR-045): what each designation means, its map colour,
- * and where the rules are. Meanings follow CDFW's definitions; each area's own rules differ, so the
- * app always links to CDFW. */
+ * and where the rules are. Meanings follow CDFW's definitions; each area's own take rules
+ * are the regulation's words (ADR-055), and the app always links to CDFW. */
 
 export interface MpaProps {
   name: string; // full name, e.g. "Montara State Marine Reserve"
@@ -8,6 +8,46 @@ export interface MpaProps {
   type: string; // SMR, SMCA, "SMCA (No-Take)", SMP, SMRMA, "Special Closure", FMR, FMCA
   ccr: string; // e.g. "Section 632 (b) (65)"
   study_region: string; // NCCSR, CCSR, SCSR, NCSR, SFBSR
+  // Missing: federal areas, older builds.
+  allowed?: string[]; // what may be taken despite the ban
+  other?: string[]; // tribal exemptions, boating, access, closures
+  rules_checked?: string; // YYYY-MM-DD: when the regulation's text was last read
+}
+
+export interface MpaRules {
+  allowed: string[];
+  other: string[];
+  /** Terms in `allowed` an angler needs explained. */
+  notes: string[];
+  checked: string;
+}
+
+/** §632(a)(2) and (3), and CDFW's MPA pages for abalone (read 2026-12-20). */
+const NOTES: [RegExp, string][] = [
+  [
+    /pelagic finfish/i,
+    "Pelagic finfish: anchovy, barracuda, billfishes (no commercial marlin), dorado, herring, jack and Pacific mackerel, " +
+      "salmon, sardine, blue, salmon, shortfin mako and thresher sharks, swordfish, tunas, bonito, yellowtail. " +
+      "Not rockfish, lingcod or halibut.",
+  ],
+  [/(?<!pelagic )finfish/i, "Finfish: any bony fish, shark, skate or ray."],
+  [/abalone/i, "Abalone: the fishery is closed statewide until at least 2036."],
+];
+
+export function mpaRules(p: MpaProps): MpaRules | null {
+  if (!p.allowed || !p.other || !p.rules_checked) return null;
+  const text = p.allowed.join(" ");
+  return {
+    allowed: p.allowed,
+    other: p.other,
+    notes: NOTES.filter(([re]) => re.test(text)).map(([, note]) => note),
+    checked: p.rules_checked,
+  };
+}
+
+/** The line above the list of what's allowed. */
+export function allowedIntro(type: string): string {
+  return type === "SMP" ? "No commercial take. Allowed:" : "No take, except:";
 }
 
 interface TypeInfo {

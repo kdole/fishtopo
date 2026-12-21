@@ -18,6 +18,7 @@ _Last updated: 2026-12-20. The dated log up to this day is in [archive/progress-
 - Pale line between the land map and the water fixed (land tiles cut one pixel past the coast).
 - Measure tool, marks, sun times, windy.com link (ADR-049). Still to check on a real phone: emoji icons, GPX share sheet.
 - Krishna's answers: web + iOS + Android (ADR-048); extent Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait (ADR-020); overnight builds on a new laptop (24 GB / 1 TB, expected within days).
+- MPA take rules in the readout (ADR-055) and drawn date arrows in the sun sheet: the app side is pushed; the live map shows the rules only after `build --region duxbury-pigeonpt --steps mpa` and a publish.
 
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open). No full bathymetry build until the new laptop arrives (Krishna).
@@ -44,6 +45,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open). No
 - The depth data puts part of the Pillar Point marina above MLLW, so the drying-strip red (and the photo overlay) covers it.
 
 **Details:**
+- ADR-055: MPA changes granted in October 2026 are in rulemaking; recheck §632 when they are adopted.
 - ADR-045: refresh MPAs on a schedule, or by hand? Add federal Rockfish Conservation Areas?
 - ADR-046: revisit when NOAA announces an end date for S-57.
 - ADR-034: is a 200 m fade right?

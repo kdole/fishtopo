@@ -14,13 +14,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 import { formatLatLon } from "./lib/coords";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
-import { colorExpression, MPA_LEGEND, type MpaProps, rulesUrl, typeInfo } from "./lib/mpa";
+import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesUrl, typeInfo } from "./lib/mpa";
 import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
-import { button, h } from "./ui/dom";
+import { button, h, svg } from "./ui/dom";
 import { wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
@@ -455,8 +455,6 @@ function scaleControl(): IControl {
   };
 }
 
-const svg = (paths: string) =>
-  `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#333" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const ICON_MEASURE = svg('<path d="M2.5 13.5l11-11 4 4-11 11zM6 10l1.5 1.5M8.5 7.5l2 2M11 5l1.5 1.5"/>');
 const ICON_MARKS = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10z"/><circle cx="10" cy="8" r="1.8"/>');
 const ICON_SUN = svg(
@@ -617,7 +615,7 @@ function navaidLines(map: MlMap, ll: LngLat): HTMLElement[] {
   });
 }
 
-/** One line per protected area under the tap: name, what it means, a link to CDFW's rules. */
+/** Each protected area under the tap: name, what may be taken, its other rules folded away, a link to CDFW. */
 function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
   if (!map.getLayer("mpa-fill") || map.getLayoutProperty("mpa-fill", "visibility") === "none") return [];
   const hits = map.queryRenderedFeatures(map.project(ll), { layers: ["mpa-fill"] });
@@ -626,17 +624,24 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
     const p = f.properties as MpaProps;
     if (seen.has(p.name)) return []; // a polygon cut by tile edges can come back more than once
     seen.add(p.name);
-    const div = document.createElement("div");
-    div.className = "mpa";
-    const b = document.createElement("b");
-    b.textContent = p.label;
-    const a = document.createElement("a");
-    a.href = rulesUrl(p.study_region);
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = "Rules";
-    div.append(b, ` · ${typeInfo(p.type).meaning} · `, a);
-    return [div];
+    const rules = mpaRules(p);
+    const list = (items: string[]) => h("ul", {}, ...items.map((t) => h("li", {}, t)));
+    const intro = rules?.allowed.length ? allowedIntro(p.type) : typeInfo(p.type).meaning;
+    const link = h("a", { href: rulesUrl(p.study_region), target: "_blank", rel: "noopener" }, "CDFW rules");
+    return [
+      h(
+        "div",
+        { className: "mpa" },
+        h("b", {}, p.label),
+        ` · ${intro}`,
+        ...(rules?.allowed.length ? [list(rules.allowed)] : []),
+        ...(rules?.notes ?? []).map((t) => h("div", { className: "term" }, t)),
+        ...(rules?.other.length
+          ? [h("details", {}, h("summary", {}, p.type === "Special Closure" ? "Restrictions" : "Other rules here"), list(rules.other))]
+          : []),
+        h("div", { className: "term" }, ...(rules ? [`Checked ${rules.checked}; seasons and limits still apply. `] : []), link),
+      ),
+    ];
   });
 }
 

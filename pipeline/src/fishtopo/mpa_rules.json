@@ -1,0 +1,1129 @@
+{
+ "checked": "2026-12-20",
+ "areas": {
+  "1": {
+   "name": "Pyramid Point State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of true smelt by dip net or Hawaiian type throw net is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(1) of these regulations and shall comply with all other existing regulations and statutes: Tolowa Dee-Ni' Nation."
+   ]
+  },
+  "2": {
+   "name": "Point St. George Reef Offshore State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling; and Dungeness crab by trap is allowed.",
+    "The commercial take of salmon with troll fishing gear; and Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(2) of these regulations and shall comply with all other existing regulations and statutes: Elk Valley Rancheria, and Tolowa Dee-Ni' Nation."
+   ]
+  },
+  "3": {
+   "name": "Southwest Seal Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(3)(C), no vessel shall be operated or anchored at any time from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of Southwest Seal Rock.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(3)(B)."
+   ]
+  },
+  "4": {
+   "name": "Castle Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(4)(C), no vessel shall be operated or anchored at any time from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of Castle Rock.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(4)(B)."
+   ]
+  },
+  "5": {
+   "name": "False Klamath Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(5)(C), no vessel shall be operated or anchored from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of False Klamath Rock during the period of March 1 to August 31.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(5)(B) during the period of March 1 to August 31."
+   ]
+  },
+  "6": {
+   "name": "Reading Rock State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling; true smelt by dip net or Hawaiian type throw net; and Dungeness crab by trap, hoop net or hand is allowed.",
+    "The commercial take of salmon with troll fishing gear; true smelt by dip net; and Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(6) of these regulations and shall comply with all other existing regulations and statutes: Cher-Ae Heights Indian Community of the Trinidad Rancheria, Resighini Rancheria, and Yurok Tribe of the Yurok Reservation."
+   ]
+  },
+  "7": {
+   "name": "Reading Rock State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "8": {
+   "name": "Samoa State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling; true smelt by dip net or Hawaiian type throw net; and Dungeness crab by trap, hoop net or hand is allowed.",
+    "The commercial take of salmon with troll fishing gear; true smelt by dip net; and Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(8) of these regulations and shall comply with all other existing regulations and statutes: Wiyot Tribe."
+   ]
+  },
+  "9": {
+   "name": "South Humboldt Bay State Marine Recreational Management Area",
+   "allowed": [],
+   "other": [
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Take of all living, geological, or cultural marine resources is prohibited except 1. The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(9) of these regulations and shall comply with all other existing regulations and statutes: Wiyot Tribe."
+   ]
+  },
+  "10": {
+   "name": "Sugarloaf Island Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(10)(C), no vessel shall be operated or anchored at any time from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of Sugarloaf Island.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(10)(B)."
+   ]
+  },
+  "11": {
+   "name": "South Cape Mendocino State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "12": {
+   "name": "Steamboat Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(12)(C), no vessel shall be operated or anchored from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of Steamboat Rock during the period of March 1 to August 31.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(12)(B) during the period of March 1 to August 31."
+   ]
+  },
+  "13": {
+   "name": "Mattole Canyon State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "14": {
+   "name": "Sea Lion Gulch State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "15": {
+   "name": "Big Flat State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling; and Dungeness crab by trap, hoop net or hand is allowed.",
+    "The commercial take of salmon with troll fishing gear; and Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(15) of these regulations and shall comply with all other existing regulations and statutes: Bear River Band of the Rohnerville Rancheria, Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians."
+   ]
+  },
+  "16": {
+   "name": "Double Cone Rock State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling; and Dungeness crab by trap, hoop net or hand is allowed.",
+    "The commercial take of salmon with troll fishing gear; and Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(16) of these regulations and shall comply with all other existing regulations and statutes: Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians."
+   ]
+  },
+  "18": {
+   "name": "Vizcaino Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(18)(C), no vessel shall be operated or anchored from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of Vizcaino Rock westward of 123° 49.887' W. longitude during the period of March 1 to August 31.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(18)(B) during the period of March 1 to August 31."
+   ]
+  },
+  "19": {
+   "name": "Ten Mile State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "20": {
+   "name": "Ten Mile Beach State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of Dungeness crab by trap, hoop net or hand is allowed.",
+    "The commercial take of Dungeness crab by trap is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(20) of these regulations and shall comply with all other existing regulations and statutes: Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians."
+   ]
+  },
+  "21": {
+   "name": "Ten Mile Estuary State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized in subsection 632(b)(21)(D) is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(21) of these regulations and shall comply with all other existing regulations and statutes: Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians.",
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "22": {
+   "name": "MacKerricher State Marine Conservation Area",
+   "allowed": [
+    "All recreational take is allowed in accordance with current regulations.",
+    "All commercial take is allowed in accordance with current regulations, except the commercial take of bull kelp (Nereocystis luetkeana) and giant kelp (Macrocystis pyrifera) is prohibited."
+   ],
+   "other": []
+  },
+  "23": {
+   "name": "Point Cabrillo State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "24": {
+   "name": "Russian Gulch State Marine Conservation Area",
+   "allowed": [
+    "All recreational take is allowed in accordance with current regulations.",
+    "All commercial take is allowed in accordance with current regulations, except the commercial take of bull kelp (Nereocystis luetkeana) and giant kelp (Macrocystis pyrifera) is prohibited."
+   ],
+   "other": []
+  },
+  "25": {
+   "name": "Big River Estuary State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of surfperch (family Embiotocidae) by hook and line from shore only; and Dungeness crab by hoop net or hand is allowed.",
+    "Take pursuant to activities authorized in subsection 632(b)(25)(D) is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(25) of these regulations and shall comply with all other existing regulations and statutes: Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians.",
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "26": {
+   "name": "Van Damme State Marine Conservation Area",
+   "allowed": [
+    "All recreational take is allowed in accordance with current regulations.",
+    "All commercial take is allowed in accordance with current regulations, except the commercial take of bull kelp (Nereocystis luetkeana) and giant kelp (Macrocystis pyrifera) is prohibited."
+   ],
+   "other": []
+  },
+  "27": {
+   "name": "Navarro River Estuary State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmonids by hook and line is allowed consistent with salmonid regulations in Section 7.50."
+   ],
+   "other": [
+    "The following federally recognized tribes (listed alphabetically) are exempt from the area and take regulations found in subsection 632(b)(27) of these regulations and shall comply with all other existing regulations and statutes: Big Valley Band of Pomo Indians of the Big Valley Rancheria, Cahto Indian Tribe of the Laytonville Rancheria, Coyote Valley Band of Pomo Indians, Elem Indian Colony of Pomo Indians of the Sulphur Bank Rancheria, Guidiville Rancheria, Habematolel Pomo of Upper Lake, Hopland Band of Pomo Indians of the Hopland Rancheria, Lower Lake Rancheria, Manchester Band of Pomo Indians of the Manchester-Point Arena Rancheria, Middletown Rancheria of Pomo Indians, Pinoleville Pomo Nation, Potter Valley Tribe, Redwood Valley Rancheria of Pomo Indians, Robinson Rancheria of Pomo Indians, Round Valley Indian Tribes of the Round Valley Reservation, Scotts Valley Band of Pomo Indians, and Sherwood Valley Rancheria of Pomo Indians.",
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552)."
+   ]
+  },
+  "28": {
+   "name": "Point Arena State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "29": {
+   "name": "Point Arena State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling is allowed.",
+    "The commercial take of salmon with troll fishing gear is allowed."
+   ],
+   "other": []
+  },
+  "30": {
+   "name": "Sea Lion Cove State Marine Conservation Area",
+   "allowed": [
+    "The recreational and commercial take of finfish is allowed."
+   ],
+   "other": []
+  },
+  "31": {
+   "name": "Saunders Reef State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling is allowed.",
+    "The commercial take of salmon with troll fishing gear and urchin is allowed."
+   ],
+   "other": []
+  },
+  "32": {
+   "name": "Del Mar Landing State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "33": {
+   "name": "Stewarts Point State Marine Conservation Area",
+   "allowed": [
+    "The following may be taken recreationally from shore only: marine aquatic plants other than sea palm, marine invertebrates, finfish by hook and line, surf smelt by beach net, and species authorized in Section 28.80 of these regulations by hand-held dip net."
+   ],
+   "other": []
+  },
+  "34": {
+   "name": "Stewarts Point State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "35": {
+   "name": "Salt Point State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of abalone and finfish is allowed."
+   ],
+   "other": []
+  },
+  "36": {
+   "name": "Gerstle Cove State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "37": {
+   "name": "Russian River State Marine Recreational Management Area",
+   "allowed": [],
+   "other": [
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Take of all living, geological, or cultural marine resources is prohibited."
+   ]
+  },
+  "38": {
+   "name": "Russian River State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of Dungeness crab by trap, and true smelt using hand-held dip net or beach net is allowed.",
+    "The commercial take of Dungeness crab by trap is allowed."
+   ],
+   "other": []
+  },
+  "39": {
+   "name": "Bodega Head State Marine Reserve",
+   "allowed": [
+    "Take pursuant to Fish and Game Code Section 10661 is allowed, and the director of the Bodega Marine Life Refuge may authorize certain activities in the formerly designated Bodega Marine Life Refuge (Section 10903, Fish and Game Code) pursuant to subsections (b) and (c) of Section 10502.7 and Section 10656 of the Fish and Game Code."
+   ],
+   "other": []
+  },
+  "40": {
+   "name": "Bodega Head State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of pelagic finfish by trolling, Dungeness crab by trap, and market squid by hand-held dip net, is allowed.",
+    "The commercial take of pelagic finfish by troll fishing gear or round haul net, Dungeness crab by trap, and market squid by round haul net, is allowed. Not more than five percent by weight of any commercial pelagic finfish or market squid catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "41": {
+   "name": "Estero Americano State Marine Recreational Management Area",
+   "allowed": [],
+   "other": [
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Take of all living, geological, or cultural marine resources is prohibited."
+   ]
+  },
+  "42": {
+   "name": "Estero de San Antonio State Marine Recreational Management Area",
+   "allowed": [],
+   "other": [
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Take of all living, geological, or cultural marine resources is prohibited."
+   ]
+  },
+  "43": {
+   "name": "Point Reyes State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "44": {
+   "name": "Point Reyes State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling and Dungeness crab by trap is allowed.",
+    "The commercial take of salmon with troll fishing gear and Dungeness crab by trap is allowed."
+   ],
+   "other": []
+  },
+  "45": {
+   "name": "Point Reyes Headlands Special Closure",
+   "allowed": [],
+   "other": [
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Park Service, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter this area at any time."
+   ]
+  },
+  "46": {
+   "name": "Estero de Limantour State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "47": {
+   "name": "Drakes Estero State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of clams is allowed."
+   ],
+   "other": []
+  },
+  "48": {
+   "name": "Point Resistance Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Park Service, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter this area at any time."
+   ]
+  },
+  "49": {
+   "name": "Double Point/Stormy Stack Rock Special Closure",
+   "allowed": [],
+   "other": [
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Park Service, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter this area at any time."
+   ]
+  },
+  "50": {
+   "name": "Duxbury Reef State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish from shore and abalone is allowed."
+   ],
+   "other": []
+  },
+  "51": {
+   "name": "North Farallon Islands State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "52": {
+   "name": "North Farallon Islands Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(52)(C), no vessel shall be operated or anchored at any time from the mean high tide line to a distance of 1000 feet seaward of the mean lower low tide line of any shoreline of North Farallon Island, or to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of the remaining three southern islets, including the Island of St. James, in the vicinity of 37° 46.025' N. lat. 123° 06.018' W. long.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(52)(B).",
+    "All vessels shall observe a five (5) nautical mile per hour speed limit within 1,000 feet seaward of the mean lower low tide line of any shoreline of the islets defined in subsection 632(b)(52)(B).",
+    "In an area bounded by the mean high tide line and a distance of one nautical mile seaward of the mean lower low tide line of any of the four islets comprising the North Farallon Islands, the following restrictions apply: 1. All commercial diving vessels operating in the defined area shall have their vessel engine exhaust system terminate either through a muffler for dry exhaust systems, or below the vessel waterline for wet exhaust systems. 2. All commercial diving vessels equipped with an open, deck-mounted air compressor system, while operating in the defined area, shall have their air compressor's engine exhaust system terminate below the vessel waterline."
+   ]
+  },
+  "53": {
+   "name": "Southeast Farallon Island State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "54": {
+   "name": "Southeast Farallon Island State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon by trolling is allowed.",
+    "The commercial take of salmon with troll fishing gear is allowed."
+   ],
+   "other": []
+  },
+  "55": {
+   "name": "Southeast Farallon Island Special Closure",
+   "allowed": [],
+   "other": [
+    "Except as permitted by federal law or emergency caused by hazardous weather, or as authorized by subsection 632(b)(55)(D), no vessel shall be operated or anchored at any time from the mean high tide line to a distance of 300 feet seaward of the mean lower low tide line of any shoreline of the Southeast Farallon Island year-round, EXCEPT: 1. The area north of Fisherman's Bay, from a line extending due west from 37° 42.260' N. lat. 123° 00.160' W. long., following clockwise around the island (including Fisherman's Bay), to a line extending due east from 37° 42.050' N. lat. 123° 00.070' W. long. 2. At East Landing, from a line extending due east from 37° 41.830' N. lat. 122° 59.980' W. long., following clockwise around the island, to a straight line connecting the following two points: 37° 41.720' N. lat. 123° 00.050' W. long.; and 37° 41.680' N. lat. 123° 00.070' W. long.",
+    "This closure as defined in subsection 632(b)(55)(B) exists year round, except for the following areas, which are closed only from December 1 through September 14 of each year: 1. From Fisherman's Bay to East Landing, from a line extending due east from 37° 42.050' N. lat. 123° 00.070' W. long., following clockwise around the island to a line extending due east from 37° 41.830' N. lat. 122° 59.980' W. long. 2. The area southwest of East Landing, from a straight line connecting the following two points: 37° 41.720' N. lat. 123° 00.050' W. long.; and 37° 41.680' N. lat. 123° 00.070' W. long. Following clockwise around the main island to a straight line extending due south from 37° 41.760' N. lat. 123° 00.160' W. long. to 37° 41.640' N. lat. 123° 00.160' W. long., and on the southeast side of Saddle (Seal) Rock, from a straight line extending due south from 37° 41.760' N. lat. 123° 00.160' W. long., following clockwise around Saddle (Seal) Rock, to a line extending due west from 37° 41.600' N. lat. 123° 00.260' W. long.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter the area defined in subsection 632(b)(55)(B) or 632(b)(55)(C) during the closure period.",
+    "All vessels shall observe a five (5) nautical mile per hour speed limit 1,000 feet seaward of the mean lower low tide line of any shoreline of the Southeast Farallon Island.",
+    "In an area bounded by the mean high tide line and a distance of one nautical mile seaward of the mean lower low tide line of any of the islands and islets comprising the Southeast Farallon Island, the following restrictions apply: 1. All commercial diving vessels operating in the defined area shall have their vessel engine exhaust system terminate either through a muffler for dry exhaust systems, or below the vessel waterline for wet exhaust systems. 2. All commercial diving vessels equipped with an open, deck-mounted air compressor system, while operating in the defined area, shall have their air compressor's engine exhaust system terminate below the vessel waterline."
+   ]
+  },
+  "56": {
+   "name": "Fagan Marsh State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants is allowed."
+   ],
+   "other": [
+    "Only lightweight, hand-carried boats may be launched or operated within the park."
+   ]
+  },
+  "57": {
+   "name": "Peytonia Slough State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants is allowed."
+   ],
+   "other": [
+    "Only lightweight, hand-carried boats may be launched or operated within the park."
+   ]
+  },
+  "58": {
+   "name": "Corte Madera Marsh State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants from shore only is allowed."
+   ],
+   "other": [
+    "Only lightweight, hand-carried boats may be launched or operated within the park.",
+    "Swimming, wading, and diving are prohibited within the park."
+   ]
+  },
+  "59": {
+   "name": "Marin Islands State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants from shore only is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the park."
+   ]
+  },
+  "60": {
+   "name": "Albany Mudflats State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants from shore only is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the park."
+   ]
+  },
+  "61": {
+   "name": "Robert W. Crown State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line only is allowed.",
+    "The commercial take of finfish and kelp is allowed."
+   ],
+   "other": []
+  },
+  "62": {
+   "name": "Redwood Shores State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than marine aquatic plants is allowed."
+   ],
+   "other": [
+    "Only lightweight, hand-carried boats may be launched or operated within the park."
+   ]
+  },
+  "63": {
+   "name": "Bair Island State Marine Park",
+   "allowed": [
+    "The recreational hook and line take of species other than kelp from shore only is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the park.",
+    "No person, except state and local law enforcement officers, fire suppression agencies and employees of the department in the performance of their official duties or persons possessing written permission from the department, shall enter this park during the period February 15 through May 20.",
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552)."
+   ]
+  },
+  "64": {
+   "name": "Egg (Devil's Slide) Rock to Devil's Slide Special Closure",
+   "allowed": [],
+   "other": [
+    "Transit in between the rock and the mainland between these points is prohibited at any time.",
+    "No person except department employees or employees of the United States Fish and Wildlife Service, U.S. Bureau of Land Management, National Oceanic and Atmospheric Administration, or United States Coast Guard, in performing their official duties, or unless permission is granted by the department, shall enter this area."
+   ]
+  },
+  "65": {
+   "name": "Montara State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "66": {
+   "name": "Pillar Point State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of pelagic finfish by trolling, Dungeness crab by trap, and market squid by hand-held dip net is allowed.",
+    "The commercial take of pelagic finfish by troll or round haul net, Dungeness crab by trap, and market squid by round haul net, is allowed. Not more than five percent by weight of any commercial pelagic finfish or market squid catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "67": {
+   "name": "Año Nuevo State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "68": {
+   "name": "Greyhound Rock State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of giant kelp (Macrocystis pyrifera) by hand harvest only, market squid, salmon, and, by hook-and-line from shore only, other finfish is allowed.",
+    "The commercial take of giant kelp (Macrocystis pyrifera) by hand harvest only, salmon, and market squid is allowed. Not more than five percent by weight of any commercial market squid catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "69": {
+   "name": "Natural Bridges State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "70": {
+   "name": "Elkhorn Slough State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "71": {
+   "name": "Elkhorn Slough State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook-and-line only and clams is allowed. Clams may only be taken on the north shore of the slough in the area adjacent to the Moss Landing State Wildlife Area."
+   ],
+   "other": []
+  },
+  "72": {
+   "name": "Moro Cojo Slough State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "73": {
+   "name": "Soquel Canyon State Marine Conservation Area",
+   "allowed": [
+    "The commercial and recreational take of pelagic finfish is allowed. Not more than five percent by weight of any commercial pelagic finfish catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "74": {
+   "name": "Portuguese Ledge State Marine Conservation Area",
+   "allowed": [
+    "The commercial and recreational take of pelagic finfish is allowed. Not more than five percent by weight of any commercial pelagic finfish catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "75": {
+   "name": "Edward F. Ricketts State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook-and-line is allowed.",
+    "The commercial take of giant kelp (Macrocystis pyrifera) and bull kelp (Nereocystis spp.) is allowed by hand in the area defined by subsection 165(c)(4)(D) under the following conditions: a. A kelp harvester with a valid license issued pursuant to Section 165 may take no more than 12 tons of kelp from the portion of Administrative Kelp Bed 220 within the Edward F. Ricketts State Marine Conservation Area in any calendar month. b. Duplicate landing records must be kept on board the harvest vessel in accordance with the requirements of Section 165."
+   ],
+   "other": []
+  },
+  "76": {
+   "name": "Lovers Point--Julia Platt State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "77": {
+   "name": "Pacific Grove Marine Gardens State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish is allowed.",
+    "The commercial take of giant kelp (Macrocystis pyrifera) and bull kelp (Nereocystis spp.) by hand is allowed under the following conditions: a. A kelp harvester with a valid license issued pursuant to Section 165 may take no more than 44 tons of kelp from the portion of Administrative Kelp Bed 220 within the Pacific Grove Marine Gardens State Marine Conservation Area in any calendar month. b. Duplicate landing records must be kept on board the harvest vessel in accordance with the requirements of Section 165."
+   ],
+   "other": []
+  },
+  "78": {
+   "name": "Asilomar State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "79": {
+   "name": "Carmel Pinnacles State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "80": {
+   "name": "Carmel Bay State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish is allowed.",
+    "The commercial take of giant kelp (Macrocystis pyrifera) and bull kelp (Nereocystis spp.) by hand is allowed under the following conditions: a. A kelp harvester with a valid license issued pursuant to Section 165 may take no more than 44 tons of kelp from the portion of Administrative Kelp Bed 219 within the Carmel Bay State Marine Conservation Area in any calendar month. b. Duplicate landing records must be kept on board the harvest vessel in accordance with the requirements of Section 165."
+   ],
+   "other": []
+  },
+  "81": {
+   "name": "Point Lobos State Marine Reserve",
+   "allowed": [],
+   "other": [
+    "Within the portion of the Point Lobos State Marine Reserve which also falls within the boundary of the Point Lobos State Reserve (State Park Unit), restrictions on boating and diving activities exist. Contact the California Department of Parks and Recreation for current restrictions."
+   ]
+  },
+  "82": {
+   "name": "Point Lobos State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon and albacore is allowed.",
+    "The commercial take of salmon, albacore, and spot prawn is allowed."
+   ],
+   "other": []
+  },
+  "83": {
+   "name": "Point Sur State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "84": {
+   "name": "Point Sur State Marine Conservation Area",
+   "allowed": [
+    "The commercial and recreational take of salmon and albacore is allowed."
+   ],
+   "other": []
+  },
+  "85": {
+   "name": "Big Creek State Marine Reserve",
+   "allowed": [],
+   "other": [
+    "Anchoring. Except as pursuant to Federal law or emergency caused by hazardous weather, it is unlawful to anchor or moor a vessel in waters shallower than 10 fathoms in the Big Creek State Marine Reserve."
+   ]
+  },
+  "86": {
+   "name": "Big Creek State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of salmon and albacore is allowed.",
+    "The commercial take of salmon, albacore, and spot prawn is allowed."
+   ],
+   "other": []
+  },
+  "87": {
+   "name": "Piedras Blancas State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "88": {
+   "name": "Piedras Blancas State Marine Conservation Area",
+   "allowed": [
+    "The commercial and recreational take of salmon and albacore is allowed."
+   ],
+   "other": []
+  },
+  "89": {
+   "name": "Cambria State Marine Conservation Area",
+   "allowed": [
+    "Recreational take is allowed."
+   ],
+   "other": []
+  },
+  "90": {
+   "name": "White Rock State Marine Conservation Area",
+   "allowed": [
+    "The commercial take of giant kelp (Macrocystis pyrifera) and bull kelp (Nereocystis spp.) is allowed under the following conditions: 1. A kelp harvester with a valid license issued pursuant to Section 165 and holding a valid lease to Administrative Kelp Bed 208 may take no more than 125 tons of kelp from the portion of Administrative Kelp Bed 208 within the White Rock State Marine Conservation Area in any calendar month. 2. Duplicate landing records must be kept on board the harvest vessel in accordance with the requirements of Section 165."
+   ],
+   "other": []
+  },
+  "91": {
+   "name": "Morro Bay State Marine Recreational Management Area",
+   "allowed": [],
+   "other": [
+    "Waterfowl may be taken in accordance with the general waterfowl regulations (Sections 502, 550, 551, and 552).",
+    "Take of all living, geological, or cultural marine resources is prohibited except the following specified activities are allowed north of latitude 35°19.700' N: 1. The recreational take of finfish. 2. Aquaculture pursuant to a valid state water bottom lease and permit. 3. Storing finfish taken outside the Morro Bay State Marine Recreational Management Area in a receiver for bait purposes. 4. Dredging for the purpose of harbor and channel operations and pursuant to required and valid permits and approvals. 5. Harbor operations and maintenance and cleaning of vessel hulls and other man-made structures, including removal of living marine resources for these purposes."
+   ]
+  },
+  "92": {
+   "name": "Morro Bay State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "93": {
+   "name": "Point Buchon State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "94": {
+   "name": "Point Buchon State Marine Conservation Area",
+   "allowed": [
+    "The commercial and recreational take of salmon and albacore is allowed."
+   ],
+   "other": []
+  },
+  "95": {
+   "name": "Vandenberg State Marine Reserve",
+   "allowed": [
+    "Take incidental to base operations and commercial space launch operations identified by the Vandenberg Air Force Base Commander as mission critical is allowed."
+   ],
+   "other": [
+    "Public Entry. Public entry into the Vandenberg State Marine Reserve may be restricted at the discretion of the department to protect wildlife, aquatic life, or habitat, or by the Commander of Vandenberg Air Force Base to protect and provide safety for base operations.",
+    "The Department shall enter into a Memorandum of Understanding (MOU) with the Commander of Vandenberg Air Force Base for the mutually beneficial management and administration of the Vandenberg State Marine Reserve. The MOU shall include, but not be limited to, the identification of Vandenberg Air Force Base's national defense mission activities that are unrestricted by the subject regulations and details on management and administrative roles and responsibilities."
+   ]
+  },
+  "96": {
+   "name": "Point Conception State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "97": {
+   "name": "Kashtayit State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish, invertebrates except rock scallops and mussels, and giant kelp (Macrocystis pyrifera) by hand harvest is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(97)(C) is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(97) and shall comply with all other existing regulations and statutes: Santa Ynez Band of Chumash Indians",
+    "Maintenance of artificial structures and operation and maintenance of existing facilities is allowed inside the conservation area pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "98": {
+   "name": "Naples State Marine Conservation Area",
+   "allowed": [
+    "The recreational take by spearfishing of white seabass and pelagic finfish is allowed.",
+    "The commercial take of giant kelp (Macrocystis pyrifera) by hand harvest or by mechanical harvest is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(98)(C) is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(98) and shall comply with all other existing regulations and statutes: Santa Ynez Band of Chumash Indians",
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "99": {
+   "name": "Campus Point State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(99)(C) is allowed."
+   ],
+   "other": [
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "100": {
+   "name": "Goleta Slough State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(100)(D) is allowed."
+   ],
+   "other": [
+    "In waters below the mean high tide line inside the Goleta Slough Ecological Reserve as defined within Section 630, the following restrictions apply: 1. Boating, swimming, wading, and diving are prohibited. 2. No person shall enter this area and remain therein except on established trails, paths or other designated areas except department employees or designated employees of Santa Barbara Airport, City of Santa Barbara, Goleta Sanitary District and Goleta Valley Vector Control District for the purposes of carrying out official duties.",
+    "Routine maintenance, dredging, habitat restoration, research and education, maintenance of artificial structures, and operation and maintenance of existing facilities in the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "101": {
+   "name": "Richardson Rock State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "102": {
+   "name": "San Miguel Island Special Closure",
+   "allowed": [],
+   "other": [
+    "Other Requirements: 1. Boats traveling within 300 yards of the shoreline or anchorages shall operate with a minimum amount of noise and shall not exceed speeds of five miles per hour. 2. Except as permitted by federal law or emergency caused by hazardous weather, boats may be anchored overnight only at Tyler Bight and Cuyler Harbor. 3. Landing is allowed on San Miguel Island only at the designated landing beach in Cuyler Harbor. 4. No person shall have access to all other offshore rocks and islands at San Miguel Island."
+   ]
+  },
+  "103": {
+   "name": "Harris Point State Marine Reserve",
+   "allowed": [],
+   "other": [
+    "An exemption to the reserve, where commercial and recreational take of living marine resources is allowed, exists between the mean high tide line in Cuyler Harbor and a straight line between the following points: 34° 03.554' N. lat. 120° 21.311' W. long.; and 34° 02.908' N. lat. 120° 20.161' W. long."
+   ]
+  },
+  "104": {
+   "name": "Judith Rock State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "105": {
+   "name": "Carrington Point State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "106": {
+   "name": "Skunk Point State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "107": {
+   "name": "South Point State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "108": {
+   "name": "Painted Cave State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of spiny lobster and pelagic finfish is allowed."
+   ],
+   "other": []
+  },
+  "109": {
+   "name": "Gull Island State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "110": {
+   "name": "Scorpion State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "111": {
+   "name": "Anacapa Island Special Closure",
+   "allowed": [],
+   "other": [
+    "A brown pelican fledgling area is designated from the mean high tide mark seaward to a water depth of 20 fathoms (120 feet) on the north side of West Anacapa Island between a line extending 000° True off Portuguese Rock (34° 00.910' N. lat. 119° 25.260' W. long.) to a line extending 000° True off the western edge of Frenchy's Cove (34° 00.411' N. lat. 119° 24.600' W. long.), a distance of approximately 4,000 feet. No person except department employees or employees of the National Park Service in the performance of their official duties shall enter this area during the period January 1 to October 31."
+   ]
+  },
+  "112": {
+   "name": "Anacapa Island State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of spiny lobster and pelagic finfish and the commercial take of spiny lobster is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(112) and shall comply with all other existing regulations and statutes: Santa Ynez Band of Chumash Indians"
+   ]
+  },
+  "113": {
+   "name": "Anacapa Island State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "114": {
+   "name": "Footprint State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "115": {
+   "name": "Begg Rock State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "116": {
+   "name": "Santa Barbara Island State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "117": {
+   "name": "Point Dume State Marine Conservation Area",
+   "allowed": [
+    "The recreational take by spearfishing of white seabass and pelagic finfish is allowed.",
+    "The commercial take of swordfish by harpoon; and coastal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species.",
+    "Take pursuant to activities authorized under subsection 632(b)(117)(C) is allowed."
+   ],
+   "other": [
+    "The following federally recognized tribe is exempt from the area and take regulations found in subsection 632(b)(117) and shall comply with all other existing regulations and statutes: Santa Ynez Band of Chumash Indians",
+    "Beach nourishment and other sediment management activities are allowed inside the conservation area pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "118": {
+   "name": "Point Dume State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "119": {
+   "name": "Point Vicente State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(119)(C) is allowed."
+   ],
+   "other": [
+    "Remediation activities associated with the Palos Verdes Shelf Operable Unit of the Montrose Chemical Superfund Site are allowed inside the conservation area pursuant to the Interim Record of Decision issued by the United States Environmental Protection Agency and any subsequent Records of Decision."
+   ]
+  },
+  "120": {
+   "name": "Abalone Cove State Marine Conservation Area",
+   "allowed": [
+    "The recreational take by spearfishing of white seabass and pelagic finfish; and market squid by hand-held dip net is allowed.",
+    "The commercial take of swordfish by harpoon; and coastal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species.",
+    "Take pursuant to activities authorized under subsection 632(b)(120)(C) is allowed."
+   ],
+   "other": [
+    "Remediation activities associated with the Palos Verdes Shelf Operable Unit of the Montrose Chemical Superfund Site are allowed inside the conservation area pursuant to the Interim Record of Decision issued by the United States Environmental Protection Agency and any subsequent Records of Decision."
+   ]
+  },
+  "121": {
+   "name": "Bolsa Bay State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line from shore in designated areas only is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(121)(F) is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the conservation area.",
+    "No person, except state and local law enforcement officers, fire suppression agencies and employees of the department in the performance of their official duties or persons possessing written permission from the department or employees of Signal Corporation and its invitees for the purpose of carrying out oil and gas operations, shall enter this conservation area and remain therein except on established trails, paths, or other designated areas.",
+    "No person shall enter this conservation area between the hours of 8:00 p.m. and 6:00 a.m.",
+    "Routine operation and maintenance, habitat restoration, maintenance dredging, research and education, and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "122": {
+   "name": "Bolsa Chica Basin State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(122)(F) is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the conservation area.",
+    "No person, except state and local law enforcement officers, fire suppression agencies and employees of the department in the performance of their official duties or persons possessing written permission from the department or employees of Signal Corporation and its invitees for the purpose of carrying out oil and gas operations, shall enter this conservation area and remain therein except on established trails, paths, or other designated areas.",
+    "No person shall enter this conservation area between the hours of 8:00 p.m. and 6:00 a.m.",
+    "Routine operation and maintenance, habitat restoration, maintenance dredging, research and education, and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "123": {
+   "name": "Arrow Point to Lion Head Point State Marine Conservation Area",
+   "allowed": [
+    "All recreational take is allowed in accordance with current regulations, except the recreational take of invertebrates is prohibited.",
+    "All commercial take is allowed in accordance with current regulations."
+   ],
+   "other": []
+  },
+  "124": {
+   "name": "Blue Cavern Onshore State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsections 632(b)(124)(D) and 632(b)(124)(E) is allowed."
+   ],
+   "other": [
+    "Except as pursuant to Federal law, emergency caused by hazardous weather, or as provided in subsection 632(b)(124)(D), it is unlawful to anchor or moor a vessel in the formerly designated Catalina Marine Science Center Marine Life Refuge (Section 10932, Fish and Game Code).",
+    "The director of the Catalina Marine Science Center Marine Life Refuge, or any person that the director of the refuge has authorized may anchor or moor a vessel or take, for scientific purposes, any fish or specimen of marine plant life in the formerly designated Catalina Marine Science Center Marine Life Refuge under the conditions prescribed in a scientific collecting permit issued by the department (Section 10655, Fish and Game Code).",
+    "Maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "125": {
+   "name": "Blue Cavern Offshore State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of pelagic finfish, by hook and line or by spearfishing, white seabass by spearfishing and market squid by hand-held dip net is allowed.",
+    "The commercial take of pelagic finfish by hook and line and swordfish by harpoon is allowed."
+   ],
+   "other": []
+  },
+  "126": {
+   "name": "Long Point State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "127": {
+   "name": "Casino Point State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(127)(C) is allowed."
+   ],
+   "other": [
+    "Maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department.",
+    "Feeding of fish for marine life viewing is allowed."
+   ]
+  },
+  "128": {
+   "name": "Lover's Cove State Marine Conservation Area",
+   "allowed": [
+    "The recreational take by hook and line from the Cabrillo Mole is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(128)(C) is allowed."
+   ],
+   "other": [
+    "Maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department.",
+    "Feeding of fish for marine life viewing is allowed."
+   ]
+  },
+  "129": {
+   "name": "Farnsworth Onshore State Marine Conservation Area",
+   "allowed": [
+    "The recreational take by spearfishing of white seabass and pelagic finfish; marlin, tunas, and dorado (dolphinfish) (Coryphaena hippurus) by trolling; and market squid by hand-held dip net is allowed.",
+    "The commercial take of swordfish by harpoon; and coastal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "130": {
+   "name": "Farnsworth Offshore State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of pelagic finfish by hook and line or by spearfishing; white seabass by spearfishing; marlin, tunas and dorado (dolphinfish) (Coryphaena hippurus) by trolling and market squid by hand-held dip net is allowed.",
+    "The commercial take of swordfish by harpoon; and coastal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species."
+   ],
+   "other": []
+  },
+  "131": {
+   "name": "Cat Harbor State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line or by spearfishing, market squid by hook and line, and spiny lobster and sea urchin is allowed.",
+    "The commercial take of sea cucumbers by diving only, and spiny lobster and sea urchin is allowed.",
+    "Aquaculture of finfish pursuant to any required state permits is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(131)(C) is allowed."
+   ],
+   "other": [
+    "Maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "132": {
+   "name": "Upper Newport Bay State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line from shore only is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(132)(D) is allowed."
+   ],
+   "other": [
+    "In waters below the mean high tide line inside the Upper Newport Bay Ecological Reserve, northeastward of a line connecting Shellmaker Island (33° 37.200' N. lat. 117° 53.510' W. long.) and North Star Beach (33° 37.380' N. lat. 117° 53.600' W. long.) the following restrictions apply: (1) Swimming is allowed only in the area between North Star Beach and mid-channel. (2) Boats are limited to speeds less than five miles per hour. (3) Shoreline access is limited to established trails, paths, or other designated areas.",
+    "Maintenance dredging, habitat restoration, research and education programs, maintenance of artificial structures, and operation and maintenance of existing facilities inside the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "133": {
+   "name": "Crystal Cove State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line or by spearfishing, and spiny lobster and sea urchin is allowed.",
+    "The commercial take of sea urchin; spiny lobster by trap; and costal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species.",
+    "Take pursuant to activities authorized under subsection 632(b)(133)(C) is allowed."
+   ],
+   "other": [
+    "Beach nourishment and other sediment management activities, and operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department.",
+    "Take of all living marine resources from inside tidepools is prohibited. For purposes of this section, tidepools are defined as the area encompassing the rocky pools that are filled with seawater due to retracting tides between the mean higher high tide line and the mean lower low tide line."
+   ]
+  },
+  "134": {
+   "name": "Laguna Beach State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "135": {
+   "name": "Laguna Beach State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(135)(C) is allowed."
+   ],
+   "other": [
+    "Operation and maintenance of artificial structures and facilities, beach grooming, maintenance dredging, and habitat restoration inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "136": {
+   "name": "Dana Point State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line or by spearfishing, and spiny lobster and sea urchin is allowed.",
+    "The commercial take of sea urchin, spiny lobster by trap, and costal pelagic species by round haul net, brail gear, and light boat is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species.",
+    "Take pursuant to activities authorized under subsection 632(b)(136)(C) is allowed."
+   ],
+   "other": [
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department.",
+    "Take of all living marine resources from inside tidepools is prohibited. For purposes of this section, tidepools are defined as the area encompassing the rocky pools that are filled with seawater due to retracting tides between the mean higher high tide line and the mean lower low tide line."
+   ]
+  },
+  "137": {
+   "name": "Batiquitos Lagoon State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(137)(D) is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the conservation area.",
+    "Operation and maintenance, habitat restoration, research and education, maintenance dredging and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "138": {
+   "name": "Swami's State Marine Conservation Area",
+   "allowed": [
+    "Recreational take by hook and line from shore is allowed.",
+    "The recreational take by spearfishing of white seabass and pelagic finfish is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(138)(C) is allowed."
+   ],
+   "other": [
+    "Beach nourishment and other sediment management activities and operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "139": {
+   "name": "San Elijo Lagoon State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(139)(D) is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the conservation area.",
+    "Operation and maintenance, maintenance dredging, habitat restoration including sediment deposition, research and education, and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or activities pursuant to Section 630, or as otherwise authorized by the department."
+   ]
+  },
+  "140": {
+   "name": "San Dieguito Lagoon State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of finfish by hook and line from shore is allowed."
+   ],
+   "other": [
+    "Boating, swimming, wading, and diving are prohibited within the conservation area.",
+    "No person, except state and local law enforcement officers, fire suppression agencies and employees of the department in the performance of their official duties or persons possessing written permission from the department, shall be permitted on the California least tern nesting island.",
+    "No person, except state and local law enforcement officers, fire suppression agencies and employees of the department in the performance of their official duties or persons possessing written permission from the department, shall enter this conservation area between 8:00 p.m. and 5:00 a.m.",
+    "The County of San Diego, after consultation with the department, may carry out management activities for fish and wildlife, flood control and vector control. Authorized operation and maintenance activities shall include, but shall not be limited to, use of chemicals, vegetation control, water control and use of associated equipment.",
+    "Collections of fish, wildlife, water and soil may be made by the department for the purposes of fish and wildlife management or by San Diego County for the purposes of water quality testing and vector control."
+   ]
+  },
+  "141": {
+   "name": "San Diego-Scripps Coastal State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of coastal pelagic species, except market squid, by hook and line only is allowed.",
+    "Take pursuant to activities authorized under subsection 632(b)(141)(D) is allowed."
+   ],
+   "other": [
+    "Licensees of the Regents of the University of California and all officers, employees, and students of such university may take, for scientific purposes, invertebrates, fish, or specimens of marine plant or algae under the conditions prescribed in a scientific collecting permit issued by the department.",
+    "Operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "142": {
+   "name": "Matlahuayl State Marine Reserve",
+   "allowed": [],
+   "other": [
+    "Boats may be launched and retrieved only in designated areas and may be anchored within the reserve only during daylight hours."
+   ]
+  },
+  "143": {
+   "name": "South La Jolla State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "144": {
+   "name": "South La Jolla State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of pelagic finfish by hook and line only is allowed."
+   ],
+   "other": []
+  },
+  "145": {
+   "name": "Famosa Slough State Marine Conservation Area",
+   "allowed": [
+    "Take pursuant to activities authorized under subsection 632(b)(145)(C) is allowed."
+   ],
+   "other": [
+    "Habitat restoration, maintenance dredging and operation and maintenance of artificial structures is allowed inside the conservation area pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  },
+  "146": {
+   "name": "Cabrillo State Marine Reserve",
+   "allowed": [],
+   "other": []
+  },
+  "147": {
+   "name": "Tijuana River Mouth State Marine Conservation Area",
+   "allowed": [
+    "The recreational take of coastal pelagic species, except market squid, by hand-held dip net only is allowed.",
+    "The commercial take of coastal pelagic species, except market squid, by round haul net is allowed. Not more than five percent by weight of any commercial coastal pelagic species catch landed or possessed shall be other incidentally taken species, including market squid.",
+    "Take pursuant to activities authorized under subsection 632(b)(147)(C) is allowed."
+   ],
+   "other": [
+    "Beach nourishment and other sediment management activities and operation and maintenance of artificial structures inside the conservation area is allowed pursuant to any required federal, state and local permits, or as otherwise authorized by the department."
+   ]
+  }
+ }
+}

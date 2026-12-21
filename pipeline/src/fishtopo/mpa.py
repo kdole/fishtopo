@@ -3,12 +3,17 @@ point per area, as GeoJSON for the app (`out/<region>/mpa.geojson`).
 
 The statewide layer is small (~2 MB, ~155 areas), so it is fetched whole from CDFW's feature service and
 cached in `raw/cdfw_mpa/`, keyed by the service's data edit date: a build refetches only when CDFW has
-edited the layer. Offline, the newest cached copy is used."""
+edited the layer. Offline, the newest cached copy is used.
+
+The layer has no take rules: those come from `mpa_rules.json`, the text of CCR Title 14 §632(b) prepared
+by `notebooks/mpa_rules.py` (ADR-055)."""
 
 from __future__ import annotations
 
 import json
 import logging
+import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import httpx
@@ -29,6 +34,33 @@ FIELDS = {
     "CCR": "ccr",
     "Study_Regi": "study_region",
 }
+
+
+RULES = Path(__file__).with_name("mpa_rules.json")
+
+
+def rules_for(props: dict, rules: dict) -> dict:
+    """Take rules for an area, by its §632(b) number: `allowed`, `other` and the date they were checked.
+    Empty when there are none (federal areas), or when the number now belongs to another area."""
+    num = re.fullmatch(r"Section 632 \(b\) \((\d+)\)", props["ccr"] or "")
+    area = rules["areas"].get(num[1]) if num else None
+    if area is None:
+        log.warning("no take rules for %s (%s)", props["name"], props["ccr"])
+        return {}
+    # Not equality: CDFW's layer has typos ("Managment") and other dashes.
+    if SequenceMatcher(None, area["name"], props["name"]).ratio() < 0.9:
+        log.warning(
+            "§632(b)(%s) is %s, not %s: rules left out",
+            num[1],
+            area["name"],
+            props["name"],
+        )
+        return {}
+    return {
+        "allowed": area["allowed"],
+        "other": area["other"],
+        "rules_checked": rules["checked"],
+    }
 
 
 def fetch(mcfg: dict, raw: Path) -> Path:
@@ -86,9 +118,10 @@ def _get_json(url: str, params: dict) -> dict:
     return d
 
 
-def clip(features: list[dict], area: BaseGeometry) -> list[dict]:
+def clip(features: list[dict], area: BaseGeometry, rules: dict) -> list[dict]:
     """Areas cut to `area` (lon/lat), each followed by a Point feature to label it (on its largest
-    piece, at the point farthest inside: labels stay inside thin or curved areas)."""
+    piece, at the point farthest inside: labels stay inside thin or curved areas). The take rules go on the
+    area only."""
     out = []
     for f in features:
         g = make_valid(shape(f["geometry"])).intersection(area)
@@ -102,7 +135,7 @@ def clip(features: list[dict], area: BaseGeometry) -> list[dict]:
         out.append(
             {
                 "type": "Feature",
-                "properties": props,
+                "properties": props | rules_for(props, rules),
                 "geometry": _rounded(mapping(geom)),
             }
         )
@@ -124,7 +157,9 @@ def _rounded(geo: dict, nd: int = 6) -> dict:
 def build(mcfg: dict, raw: Path, area: BaseGeometry, dest: Path) -> int:
     """Writes the region's MPAs to `dest`; returns how many areas."""
     src = fetch(mcfg, raw)
-    feats = clip(json.loads(src.read_text())["features"], area)
+    feats = clip(
+        json.loads(src.read_text())["features"], area, json.loads(RULES.read_text())
+    )
     dest.write_text(
         json.dumps(
             {"type": "FeatureCollection", "features": feats}, separators=(",", ":")

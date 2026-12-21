@@ -1,6 +1,6 @@
 import { formatLatLon } from "../lib/coords";
 import { addDays, formatTime, mapDate, sunTimes, windyUrl } from "../lib/sun";
-import { button, h } from "./dom";
+import { button, h, svg } from "./dom";
 import { openSheet } from "./sheet";
 
 /** Sun times for a spot, any date, and the way to windy.com. */
@@ -27,10 +27,14 @@ export function openSun(lat: number, lon: number) {
     if (input.value) date = input.value; // cleared: keep the last date
     show();
   });
-  const back = button("‹", step(-1));
-  back.ariaLabel = "Previous day";
-  const next = button("›", step(1));
-  next.ariaLabel = "Next day";
+  const arrow = (label: string, path: string, n: number) => {
+    const b = button("", step(n), "icon");
+    b.innerHTML = svg(`<path d="${path}"/>`);
+    b.ariaLabel = label;
+    return b;
+  };
+  const back = arrow("Previous day", "M12.5 4.5L7 10l5.5 5.5", -1);
+  const next = arrow("Next day", "M7.5 4.5L13 10l-5.5 5.5", 1);
   show();
   openSheet(
     "Sun and weather",
