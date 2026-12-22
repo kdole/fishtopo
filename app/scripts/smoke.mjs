@@ -67,7 +67,9 @@ await idle();
 // Tap the water (default ~1 km west of Linda Mar).
 const pt = await page.evaluate((t) => window.__fishtopoMap.project(t.split(",").map(Number)), o.tap);
 await page.mouse.click(pt.x, pt.y);
-await page.waitForFunction(() => !document.getElementById("readout").hidden, null, { timeout: 10_000 });
+// The readout opens at once; the depth in it ("Depth …") follows.
+const hasDepth = () => !document.getElementById("readout").hidden && !document.getElementById("readout-body").textContent.startsWith("Depth …");
+await page.waitForFunction(hasDepth, null, { timeout: 10_000 });
 const readout = await page.textContent("#readout-body");
 console.log("readout:", readout);
 if (!/\d ft · /.test(readout)) errors.push(`unexpected readout: ${readout}`);

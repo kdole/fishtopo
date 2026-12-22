@@ -682,3 +682,14 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Decision:** No survey uses the filter in future builds: `heave` comes out of the config for `csmp_monterey`, `csmp_montereycanyon` and `csumb_bigsur`'s Point Lobos grid. The code and its tests stay for another try. The build of 2026-12-22 still has it.
 **Consequences:** Real heave bars come back: ~5 cm on flat sand in southern Monterey Bay, ~0.1–0.3 m south of Point Lobos.
 **To try again:** the trouble is that anything smooth and running the same way counts as a bar. Ideas: take out only what repeats at the swell's spacing and spans a whole swath; leave alone anything that carries on across neighbouring lines, or stands alone; cap the limit at every survey (0.3 m at Point Lobos kept the sand clean and typical change below 60 m near zero, at most 0.8 m). Test on the ledges above, the Point Lobos canyon walls (594272 E, 4043780 N) and Tomales Point's ledges. Not a filter for every survey: on Tomales Point it wore down ledges and left the streaks. Pictures and scripts: `pipeline/data/scratch/relief-fix/` (`heave-compare/`, `hc.py`, `cap.py`).
+
+## ADR-070 — Faster depth on tap: index read ahead, readout at once, smaller pieces
+**2026-12-22 · Accepted** (Krishna; from a user's report).
+**Context:** A user reported a delay when tapping for a depth. Two causes, measured on the live site:
+- A first tap in an area made 2–3 requests one after another (root directory, leaf directory, tile), and the readout stayed hidden until the last: ~0.56 s at 150 ms latency and 5 Mbit/s.
+- When Cloudflare hasn't cached a piece yet, a range deep in it waits while Cloudflare reads the piece up to there: 20 KB took 0.3–0.5 s at 25 MB in, 0.9–7 s at 50 MB, 2–6 s at 100–200 MB, 5–13 s at 390 MB (3 tries each, `?cold=` query strings; the next read of the same URL is a hit, usually ~0.1 s). Every publish gives changed files new names, so it starts cold.
+**Decision:**
+- `HeadSource` reads the first 96 KB of the depth file at the start (all its directories: 61 KB for the full area), so a tap needs one request.
+- The readout opens at once with position, hazards and MPA rules, and "Depth …" until the tile is in.
+- `publish.max_file_mb` 400 → 25, from the next publish on (the config changes once the rebuild of 2026-12-22 has ended).
+**Consequences:** First tap ~0.22 s instead of ~0.56 s on the same slowed connection, when cached. The uncached wait stays until the pieces are smaller; that should help the relief and photos too, which are read the same way. Smaller pieces: ~180 files instead of a dozen, and the photo files go up once more though they haven't changed. `app/scripts/tap-time.mjs` times taps.

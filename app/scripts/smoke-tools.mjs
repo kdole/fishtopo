@@ -43,6 +43,7 @@ const tap = async (lon, lat) => {
 const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("fishtopo.marks") ?? "null")?.marks ?? []);
 const readout = async () => {
   await page.waitForSelector("#readout:not([hidden])");
+  await page.waitForFunction(() => !document.getElementById("readout-body").textContent.startsWith("Depth …")); // it follows
   return page.textContent("#readout-body");
 };
 

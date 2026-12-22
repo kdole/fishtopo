@@ -64,8 +64,9 @@ setWorkerUrl(workerUrl); // MapLibre 6 runs its worker as a separate module; Vit
 prewarm(); // start the worker while the manifest loads
 // The default 16 let land tiles waiting for the coastline hold up the depth tiles.
 setMaxParallelImageRequests(64);
-/** Bytes read ahead from the start of each tile file (ADR-065): its directory and the first view's tiles. */
-const HEAD: Record<string, number> = { "bathy-relief": 512 * 1024, "land-topo": 256 * 1024, navaids: 64 * 1024 };
+/** Bytes read ahead from the start of each tile file (ADR-065): its directory and the first view's tiles.
+ * For the depths, all the directories (61 KB for the full area), so a tap asks for one tile and nothing else. */
+const HEAD: Record<string, number> = { "bathy-relief": 512 * 1024, "land-topo": 256 * 1024, navaids: 64 * 1024, "bathy-dem": 96 * 1024 };
 const protocol = new Protocol();
 addProtocol("pmtiles", protocol.tile);
 
@@ -543,19 +544,22 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     closeSheet();
     tools.measure?.start(from);
   };
-  const show = async (at: LngLat) => {
+  const show = (at: LngLat) => {
     const id = ++tap;
     const saved = tools.marks?.at(map.project(at)) ?? null;
     const ll = saved ? new LngLat(saved.lon, saved.lat) : at;
     spot = ll;
     mark.setLngLat(ll).addTo(map);
-    out.hidden = true; // never the last spot's depth beside the new mark
-    const depth = await depthText(map, dem, m, ll).catch((e: unknown) => {
-      console.error(e);
-      return "Couldn't load the depth";
-    });
-    if (id !== tap) return;
-    const line = h("div", {}, `${depth} · ${formatLatLon(ll.lat, ll.lng)}`);
+    // Everything but the depth is known now: show it at once, the depth when its tile is in.
+    const line = h("div", {}, `Depth … · ${formatLatLon(ll.lat, ll.lng)}`);
+    void depthText(map, dem, m, ll)
+      .catch((e: unknown) => {
+        console.error(e);
+        return "Couldn't load the depth";
+      })
+      .then((depth) => {
+        if (id === tap) line.textContent = `${depth} · ${formatLatLon(ll.lat, ll.lng)}`;
+      });
     const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
     body.replaceChildren(line, ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll));
@@ -577,7 +581,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     if (tools.measure?.active()) tools.measure.add(ev.lngLat);
     else {
       closeSheet();
-      void show(ev.lngLat);
+      show(ev.lngLat);
     }
   });
   document.getElementById("readout-close")!.addEventListener("click", dismiss);
@@ -588,7 +592,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     else dismiss();
   });
   return {
-    show: (ll: LngLat) => void show(ll),
+    show,
     /** Move to a spot, then show it once its tiles are drawn (the readout looks at them). */
     goTo(ll: LngLat) {
       tools.measure?.stop();
@@ -600,7 +604,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       const ready = () => {
         clearTimeout(timer);
         map.off("idle", ready);
-        if (id === tap) void show(ll);
+        if (id === tap) show(ll);
       };
       const timer = setTimeout(ready, 4000); // slow connection: the depth is worth more than the wait
       map.on("idle", ready);
