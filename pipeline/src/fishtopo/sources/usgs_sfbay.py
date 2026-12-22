@@ -37,7 +37,7 @@ def fetch(s: dict, raw: Path, area) -> list[Path]:
                 continue
             download(f["url"], src)
         steps = f.get("steps")
-        dst = d / f"{Path(name).stem}.{res:g}m{'.smooth' if steps else ''}.tif"
+        dst = d / f"{Path(name).stem}.{res:g}m{'.smooth2' if steps else ''}.tif"
         if not dst.exists():
             to_level(src, dst, res, off, f.get("georef"), steps)
         with rasterio.open(dst) as g:
@@ -91,7 +91,9 @@ def to_level(
     )  # fmt: skip
     if steps:
         with rasterio.open(tmp, "r+") as f:
-            f.write(smooth_steps(f.read(1), f.transform, *steps), 1)
+            z = f.read(1)
+            smooth = smooth_steps(z, f.transform, *steps)
+            f.write(smooth_mixed_steps(z, smooth, f.transform, *steps), 1)
     tmp.rename(dst)
     vrt.unlink(missing_ok=True)
 
@@ -132,4 +134,67 @@ def smooth_steps(
         s = map_coordinates(mean, at, order=3, mode="nearest", prefilter=False)
         part = out[i : i + 512]
         part[:] = np.where(f > 0, (1 - f) * part + f * s, part)
+    return out
+
+
+def smooth_mixed_steps(
+    z: np.ndarray, smooth: np.ndarray, transform, cell: float, x: float, y: float
+) -> np.ndarray:
+    """`smooth` (`smooth_steps` of `z`) without the squares that shine through beside the flat ones, where the
+    model mixes them with finer data (strips up to ~1 km wide; ADR-067). A square counts as mixed if `z` is
+    clearly steeper along its edges than in its middle; where many near the flat ones are, the average over exactly one square,
+    taken twice, replaces the surface: it cancels steps of that period and keeps slopes."""
+    from scipy.ndimage import (
+        convolve1d,
+        distance_transform_edt,
+        gaussian_filter,
+        map_coordinates,
+    )
+
+    res = transform.a
+    h, w = z.shape
+    x0, y0 = x + cell * ((transform.c - x) // cell), y - cell * ((y - transform.f) // cell)  # fmt: skip
+    u = (transform.c + (np.arange(w) + 0.5) * res - x0) / cell - 0.5
+    v = (y0 - (transform.f - (np.arange(h) + 0.5) * res)) / cell - 0.5
+    nx, ny = int(u[-1]) + 2, int(v[-1]) + 2
+    square = np.rint(v).astype(int)[:, None] * nx + np.rint(u).astype(int)
+
+    def mean(a, use):
+        use = use & np.isfinite(a)
+        k = square[: a.shape[0], : a.shape[1]][use]
+        n = np.bincount(k, minlength=nx * ny)
+        s = np.bincount(k, a[use], minlength=nx * ny)
+        return np.where(n > 0, s / np.maximum(n, 1), np.nan).reshape(ny, nx)
+
+    edge = middle = 0.0
+    for axis, c in ((1, u), (0, v)):
+        g = np.abs(np.diff(z, axis=axis))
+        at = c[:-1] + 0.5 * res / cell  # between two pixels
+        d = (0.5 - np.abs(at - np.rint(at))) * cell  # m to the squares' edge
+        shp = (1, -1) if axis == 1 else (-1, 1)
+        edge = edge + mean(g, np.broadcast_to((d < 3).reshape(shp), g.shape))
+        middle = middle + mean(g, np.broadcast_to((d > 6).reshape(shp), g.shape))
+    flat = middle < 1e-4
+    if not flat.any():
+        return smooth
+    other = np.isfinite(middle) & np.isfinite(edge) & ~flat
+    mixed = other & (edge > 2 * middle + 0.002 * res)
+    mixed &= distance_transform_edt(~flat) < 1000 / cell
+    share = gaussian_filter(mixed.astype(float), 1.5) / np.maximum(gaussian_filter(other.astype(float), 1.5), 1e-3)  # fmt: skip
+    share = np.clip((share - 0.15) / 0.15, 0, 1) * (gaussian_filter(mixed.astype(float), 1.5) > 0.01)  # fmt: skip
+    # the average over one square: whole pixels and a part of one at each end
+    n = int((cell / res - 1) // 2)
+    k = np.r_[1.0, np.ones(2 * n + 1), 1.0]
+    k[[0, -1]] = (cell / res - (2 * n + 1)) / 2
+    ok = np.isfinite(smooth)
+    a, m = np.where(ok, smooth, 0).astype("float64"), ok.astype("float64")
+    for _ in range(2):
+        for axis in (0, 1):
+            a, m = (convolve1d(q, k / k.sum(), axis=axis, mode="constant") for q in (a, m))  # fmt: skip
+    out = smooth.copy()
+    for i in range(0, h, 512):
+        s = np.s_[i : i + 512]
+        f = map_coordinates(share, np.meshgrid(v[s], u, indexing="ij"), order=1, mode="nearest")  # fmt: skip
+        put = ok[s] & (f > 0)
+        out[s][put] = ((1 - f) * smooth[s] + f * a[s] / np.maximum(m[s], 1e-6))[put]
     return out

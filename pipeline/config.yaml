@@ -584,7 +584,12 @@ sources:
     url: https://cmgds.marine.usgs.gov/data/csmp/OffshoreMonterey/data/Bathymetry_2m_OffshoreMonterey.zip
     tif: Bathymetry_2m_OffshoreMonterey/Bathymetry_2m_OffshoreMonterey/Bathymetry_2m_OffshoreMonterey.tif
     vertical_datum: NAVD88
-    georef: {crs: "EPSG:26910", origin: [583540.0, 4061452.0]}   # moved 0.34 m E, 0.68 m N
+    resampled:                      # published by way of a 2 m web Mercator grid, nearest neighbour both times: rows and columns
+                                    #   stored twice beside lost ones drew staggered bars on every slope; put back (ADR-068)
+      via: "+proj=pipeline +step +inv +proj=utm +zone=10 +ellps=GRS80 +step +proj=webmerc +ellps=WGS84"
+      via_m: 2.0
+      via_at: [0.950195, 0.935059]  # that grid's corner in its cells, and the survey's own grid from the published
+      cells_at: [0.814453, 0.360840]  #   corner in cells (E, S): fitted, they foretell 99.7% of the repeats
   csumb_sangregorio:                # CSMP blocks 07 and 08 at their true 2 m; USGS published most of them as enlarged 25 m cells (ADR-037, ADR-064)
     url: https://web.archive.org/web/20100716id_/http://arcims.csumb.edu/DATA_DOWNLOAD/NCCMP_CentralCoastMapping/Phase1
     dir: csumb
@@ -663,6 +668,12 @@ sources:
     low_confidence_shallow_m: [10, 30]  # shallower than the first: narrowest smoothing (shoals); full σ from the second (ADR-052)
     low_confidence_shoal_m: [0.5, 1.5]  # a peak in shallow water that this smoothing lowers by more than the second
     low_confidence_shoal_sigma_m: 6     #   is smoothed at this σ instead (ADR-052)
+    deep_trend:                     # unmeasured deep water: chart soundings km apart, joined by flat triangles; one smooth
+      grid_m: 256                   #   surface over the region instead (ADR-067)
+      min_cell_m: 16                # from BlueTopo's tiles this coarse (the deep ones) and GMRT
+      sigma_m: 1500                 # the triangles are smoothed this much,
+      fade_m: 5000                  #   and meet the measured seabed over this distance
+      depth_m: [500, 1000]          # from none at the first depth to all of it at the second
     levelling:                      # one vertical offset per low-confidence survey, solved over the region from
       grid_m: 32                    #   the steps along its boundaries, modern surveys fixed (ADR-040)
       min_area_km2: 1               # smaller surveys keep 0

@@ -32,7 +32,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
 - `norcal` (ADR-057): the live region, now the full planned area (`polygon` = `final_polygon`; it was grown in stages with `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`). Its bbox never changes. Full build from cached downloads: merge ~55 min, all steps ~2.6 h; `--steps relief` alone ~35 min.
-- Steps along block edges after a build: `uv run python notebooks/block_seams.py REGION` (~20 s) · two builds' tiles: `uv run python notebooks/compare_tiles.py OLD NEW [--dem]`
+- Steps along block edges after a build: `uv run python notebooks/block_seams.py REGION` (~20 s; `norcal` takes many minutes) · two builds' tiles: `uv run python notebooks/compare_tiles.py OLD NEW [--dem]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke:tools` (measure, marks, GPX, sun; `--browser webkit`) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`

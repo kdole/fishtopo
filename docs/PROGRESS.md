@@ -1,10 +1,10 @@
 # Progress
 
-_Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
+_Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
-- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, ~4.5 GB. The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
-- The published files are `data/out/norcal` (config: `pipeline/config.yaml`; `final_polygon` reached). Copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`.
+- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-22 with the relief fixes of ADR-067 and ADR-068, ~4.5 GB. The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
+- **Rebuild without the boat-heave filter** (ADR-069): started 2026-12-22 after publishing, ~1.5–2 h; the live build still has the filter. When done: check, then ask Krishna before publishing. Kept for comparison: `data/out/norcal-before-relief-fix` (the live build of 2026-12-21), its merged levels `data/scratch/work-norcal-before-relief-fix`, `data/out/norcal-relief-fix2` (first try of 2026-12-22) and `data/out/norcal-relief-fix3` (= the live build); delete all four once the rebuild is live and looks right. Copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`.
 - **Bathymetry:** NOAA BAG over CSMP and CSUMB grids over USACE lidar over USGS bay models over BlueTopo over GMRT, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
 - **Layers:** MPAs with take rules (ADR-045, ADR-055), Cordell Bank's federal groundfish closure (ADR-062), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
@@ -12,9 +12,11 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 145, app 59. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
+- **Tests:** pipeline 159, app 59. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
-## Recent (2026-12-21)
+## Recent (2026-12-22)
+- 2026-12-22: relief artifacts from Krishna's list fixed, rebuilt and published (ADR-067, ADR-068): waffle in the south bay and flat facets in deep water (Krishna confirmed both gone), and the staggered bars around the Monterey Peninsula: USGS's grid had been resampled twice, now undone (`sources/regrid.py`). In the finished tiles the bars are gone at both of Krishna's spots.
+- 2026-12-22: boat-heave filter dropped from the config, since it wore down real ledges (ADR-069).
 - 2026-12-21: MPA readout shows only the regulation's words, commercial-only rules folded (ADR-055 update).
 - 2026-12-21: **full area published** (Cape Mendocino → Point Sur, 100+ nm out, SF Bay; ADR-063, ADR-064): CSUMB grids off Big Sur and San Gregorio, relief from z6 so the opening view shows depths. Point Delgada YRCAs: not in effect (50 CFR 660.360; may return in season), so not drawn.
 - 2026-12-21: dragging no longer stalls while land tiles fill in (cut in a worker), county lines gone (ADR-066).
@@ -26,7 +28,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; base map style unavailable → our layers don't load; coastline (7 MB raw) as vector tiles?
    - Smoke on the live site failed ~1 run in 3 (Chromium and WebKit): "The source image could not be decoded". Cause: the browser handed back a cut-off range (2,116 of a photo tile's 12,094 bytes; R2 sends them all), likely from a cache entry of a request cancelled while the test flips Photo/Topo. Fixed with `WholeSource` (ADR-066 update), live: 6/6 smoke runs pass on a local build against live data. The console warns `… asking again` when it happens.
    - First visit on an iPhone 13: ~7 s before ADR-065; to hear back from Krishna after the fixes.
-   - Local state: `data/out/norcal` = the live build; scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
+   - Local state: scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.
@@ -42,6 +44,8 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 2. Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
 
 **Known flaws (not fixed):**
+- Boat-heave bars (~5 cm in southern Monterey Bay, 0.1–0.3 m south of Point Lobos) will show again from the rebuild of 2026-12-22 on: the filter also removed real ledges, so the config no longer uses it (ADR-069). **Come back to it:** adjust it so real detail stays; ideas and test spots are in the ADR.
+- Steps of up to 20 m at some block edges in BlueTopo's deep tiles near 300 and 1,000 m, e.g. 40.303° N, 124.552° W; also in the live build (found 2026-12-22 with `block_seams.py`).
 - Leftover beach lumps where no survey measured the surf, e.g. 37° 17.76′ N, 122° 24.50′ W: Krishna checked, no rocks there; left for now (ADR-053).
 - A straight-edged ledge ~100 m long in the fill between lidar and sonar near 37.5726° N, 122.5188° W: not real.
 - A small gap in the bathymetry relief beside the rocks at the south end of Montara State Beach: the relief is transparent where our land outline isn't land, so the plain base shows.

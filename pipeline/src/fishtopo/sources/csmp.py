@@ -13,7 +13,9 @@ import rasterio
 from rasterio.transform import Affine
 from scipy.ndimage import binary_opening, convolve1d, label, uniform_filter
 
+from .heave import remove_heave
 from .http import download
+from .regrid import restore
 
 
 def fetch(src_cfg: dict, raw_dir: Path) -> list[Path]:
@@ -31,6 +33,10 @@ def fetch(src_cfg: dict, raw_dir: Path) -> list[Path]:
             zf.extractall(d / Path(src_cfg["tif"]).parts[0])
     if "georef" in src_cfg:
         tif = fix_georef(tif, src_cfg["georef"]["crs"], src_cfg["georef"]["origin"])
+    if "resampled" in src_cfg:
+        tif = restored(tif, src_cfg["resampled"])
+    if "heave" in src_cfg:
+        tif = without_heave(tif, src_cfg["heave"])
     if "upsampled" in src_cfg:
         u = src_cfg["upsampled"]
         return list(split_upsampled(tif, u["cell_m"], tuple(u["out_level"])))
@@ -57,6 +63,46 @@ def fix_georef(tif: Path, crs: str, origin: list[float]) -> Path:
     else:
         tmp.replace(vrt)
     return vrt
+
+
+def derived(src: Path, tag: str, how: dict, make) -> Path:
+    """`make(z, src's profile)` -> (grid, transform), written once beside `src`, NaN outside the data
+    (the hash of file size and settings `how` is in the name)."""
+    h = hashlib.sha256(json.dumps([src.stat().st_size, how], sort_keys=True).encode())
+    dst = src.with_name(f"{src.name.removesuffix('.tif').removesuffix('.georef.vrt')}.{tag}-{h.hexdigest()[:8]}.tif")  # fmt: skip
+    if dst.exists():
+        return dst
+    with rasterio.open(src) as s:
+        z = s.read(1, masked=True).astype("float32").filled(np.nan)
+        crs, tr = s.crs, s.transform
+    z[z < -1e30] = np.nan
+    z, tr = make(z, tr)
+    tmp = dst.with_suffix(".part")
+    with rasterio.open(
+        tmp, "w", driver="GTiff", width=z.shape[1], height=z.shape[0], count=1, dtype="float32",
+        crs=crs, transform=tr, nodata=np.nan, tiled=True, compress="deflate", predictor=3,
+    ) as d:  # fmt: skip
+        d.write(z, 1)
+    tmp.replace(dst)
+    return dst
+
+
+def without_heave(src: Path, how: dict) -> Path:
+    """`src` less the boat's heave (`remove_heave` with `how`)."""
+    return derived(src, "heave", how, lambda z, tr: (remove_heave(z, **how), tr))
+
+
+def restored(src: Path, how: dict) -> Path:
+    """`src` as it was before it was resampled to another projection and back (`regrid.restore` with
+    `how`), its cells on whole multiples of their size (moved by less than half a cell)."""
+
+    def make(z, tr):
+        res, at = tr.a, how["cells_at"]
+        out = restore(z, (tr.c, tr.f), res, **how)
+        x, y = (round(v / res) * res for v in (tr.c + res * at[0], tr.f - res * at[1]))
+        return out, Affine(res, 0, x, 0, -res, y)
+
+    return derived(src, "restored", how, make)
 
 
 def repeat_share(z: np.ndarray, size: int) -> np.ndarray:

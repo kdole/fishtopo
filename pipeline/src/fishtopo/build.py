@@ -24,7 +24,7 @@ from rasterio.windows import Window
 from shapely import ops
 from shapely.geometry import mapping
 
-from . import chart_rocks, datum, merge, pool
+from . import chart_rocks, datum, deep, merge, pool
 from .config import (
     Block,
     Region,
@@ -384,10 +384,14 @@ def _covers(a: Region, b: Region) -> bool:
 
 
 def _low_confidence_surface(
-    cfg: dict, tg: Region, paths: list[Path], survey_offsets: dict[str, float]
+    cfg: dict,
+    tg: Region,
+    paths: list[Path],
+    survey_offsets: dict[str, float],
+    deep_z: deep.Surface | None = None,
 ) -> np.ndarray:
     """BlueTopo's low-confidence areas on `tg` (its own lattice), levelled and smoothed (ADR-040,
-    ADR-052); NaN elsewhere."""
+    ADR-052), in deep water from `deep_z` (ADR-067); NaN elsewhere."""
     s = cfg["sources"]["bluetopo"]
     tres = tg.res
     zt, cidt, clst, info, _ = _bluetopo_on(cfg, tg, paths, inpaint=True)
@@ -431,6 +435,8 @@ def _low_confidence_surface(
         w = np.clip((-np.fmax(trend_t, near) - d0) / (d1 - d0), 0.0, 1.0)
         w = w * w * (3.0 - 2.0 * w)
         trend_t = np.where(low_t, w * trend_t + (1 - w) * near, np.nan)
+    if deep_z is not None and low_t.any():
+        trend_t = deep.blend(trend_t, deep_z.on(tg), s["deep_trend"]["depth_m"])
     return trend_t
 
 
@@ -440,6 +446,7 @@ def bluetopo_surface(
     paths: list[Path],
     survey_offsets: dict[str, float] | None = None,
     trends: dict | None = None,
+    deep_z: deep.Surface | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """BlueTopo split by confidence (ADR-010, ADR-022, ADR-040):
     - modern surveys as a merge layer, lightly blurred along seams between contributing surveys;
@@ -466,7 +473,7 @@ def bluetopo_surface(
     tg = grid_on(_padded(reg, trend_pad_m(cfg)), tres, toff)
     kept = None if trends is None else trends.get((tres, toff))
     if kept is None or not _covers(kept[0], tg):
-        kept = (tg, _low_confidence_surface(cfg, tg, paths, survey_offsets))
+        kept = (tg, _low_confidence_surface(cfg, tg, paths, survey_offsets, deep_z))
         if trends is not None:
             trends[(tres, toff)] = kept
     tg, trend_t = kept
@@ -628,6 +635,7 @@ def normalize(
     offsets: dict | None = None,
     survey_offsets: dict[str, float] | None = None,
     trends: dict | None = None,
+    deep_z: deep.Surface | None = None,
 ) -> tuple[dict[tuple, np.ndarray], dict[str, float | np.ndarray]]:
     """One elevation array on the region grid per priority layer (source, class), in the source's own
     vertical datum (`sources.<name>.vertical_datum`); `run` shifts them to MLLW. Also each source's
@@ -650,7 +658,7 @@ def normalize(
             )
         elif name == "bluetopo":
             z, trend, cls, tile = bluetopo_surface(
-                cfg, reg, paths, survey_offsets, trends
+                cfg, reg, paths, survey_offsets, trends, deep_z
             )
             layers[(name, None, 0, 0)] = z
             layers[("bluetopo_trend", None, 0, 0)] = trend
@@ -776,6 +784,7 @@ def merge_block(
     survey_offsets: dict[str, float] | None = None,
     rocks: list | None = None,
     trends: dict | None = None,
+    deep_z: deep.Surface | None = None,
 ) -> dict[str, np.ndarray]:
     """Normalize → datum → merge → fill on one block's merge grid (`reg`: the block with its margin,
     on one of the region's levels, ADR-031). Returns elevation, class and cell size on that grid, not
@@ -788,9 +797,12 @@ def merge_block(
     level the fill starts from the data, as a coarser level has lost its shoals (ADR-056).
     `survey_offsets`: BlueTopo low-confidence surveys' levelling offsets (ADR-040).
     `rocks`: charted rocks, raised out of the low-confidence fill (ADR-054).
-    `trends`: a dict shared by the block's levels (`bluetopo_surface`)."""
+    `trends`: a dict shared by the block's levels (`bluetopo_surface`).
+    `deep_z`: the region's smooth surface for unmeasured deep water (ADR-067)."""
     offsets: dict = {}
-    layers, cells = normalize(cfg, reg, fetched, offsets, survey_offsets, trends)
+    layers, cells = normalize(
+        cfg, reg, fetched, offsets, survey_offsets, trends, deep_z
+    )
     if isinstance(off, datum.OffsetGrid):  # per pixel (ADR-030)
         off = off.on(reg)
 
@@ -1290,6 +1302,7 @@ def block_key(
     area_work=None,
     survey_offsets: dict[str, float] | None = None,
     rocks: list | None = None,
+    deep_z: deep.Surface | None = None,
 ) -> dict:
     """What one block's merge reads (ADR-028); `cache.digest` of this is its key. `grids`: the grids
     it merges on (ADR-029; default its own grid)."""
@@ -1314,6 +1327,9 @@ def block_key(
         # BlueTopo low-confidence levelling (ADR-040): of the surveys under the block
         "survey_offsets": survey_offsets or {},
         "chart_rocks": chart_rocks.key(rocks or []),
+        "deep_trend": None
+        if deep_z is None
+        else cache.sha256_bytes(deep_z.values.round(2).tobytes()),
         # region polygon inside the block (outputs are cut to it, ADR-020); None: a bbox region
         "area": None
         if area_work is None
@@ -1349,9 +1365,8 @@ def _block_job(job) -> tuple[Block, BlockStats]:
     run it."""
     from . import cache
 
-    cfg, reg, b, grids, fetched, land_work, area_work, off, sv_off, rocks, bdir, key = (
-        job
-    )
+    (cfg, reg, b, grids, fetched, land_work, area_work, off, sv_off, rocks, deep_b,
+     bdir, key) = job  # fmt: skip
     t0 = time.time()
     kpath = bdir / "keys" / f"{block_name(b)}.json"
     kpath.unlink(
@@ -1367,7 +1382,7 @@ def _block_job(job) -> tuple[Block, BlockStats]:
         b,
         grids,
         lambda g, prior: merge_block(
-            cfg, g, fetched, off, prior, sv_off, rocks, trends
+            cfg, g, fetched, off, prior, sv_off, rocks, trends, deep_b
         ),
         land_work,
         area_work,
@@ -1560,6 +1575,10 @@ def run(
     sv_off: dict[str, float] = {}
     if fetched.get("bluetopo") and cfg["sources"]["bluetopo"].get("levelling"):
         sv_off = levelling(cfg, reg, raw, work, fetched["bluetopo"], checksums)
+    deep_z = None
+    if fetched.get("bluetopo") and cfg["sources"]["bluetopo"].get("deep_trend"):
+        deep_z = deep.surface(cfg, reg, fetched["bluetopo"], fetched.get("gmrt", []))
+        log.info("smooth surface for unmeasured deep water: done (ADR-067)")
     surveys = {p: bluetopo.surveys(p) for p in fetched.get("bluetopo", ())}
     shapely.prepare([land_work, *([area_work] if area_work is not None else [])])
 
@@ -1594,6 +1613,12 @@ def run(
         off_b = off.clip(around) if isinstance(off, datum.OffsetGrid) else off
         here = set().union(*(surveys[p] for p in inputs.get("bluetopo", ())))
         sv_b = {k: v for k, v in sv_off.items() if k in here}
+        deep_b = None
+        if deep_z is not None:
+            m = trend_pad_m(cfg)
+            deep_b = deep_z.clip(
+                (around[0] - m, around[1] - m, around[2] + m, around[3] + m)
+            )
         key = block_key(
             cfg,
             reg,
@@ -1607,6 +1632,7 @@ def run(
             area_b,
             sv_b,
             near,
+            deep_b,
         )
         old = cache.read(bdir / "keys" / f"{block_name(b)}.json")
         have = all(p.exists() for p in _block_files(bdir, b, grids))
@@ -1631,6 +1657,7 @@ def run(
             off_b,
             sv_b,
             near,
+            deep_b,
             bdir,
             key,
         )

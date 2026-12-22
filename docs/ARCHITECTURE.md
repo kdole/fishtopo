@@ -34,13 +34,14 @@ fishtopo/
 │   │   ├── cli.py              `fishtopo build --region <name> [--steps merge relief dem contours mpa navaids] [--workers N] [--force]`
 │   │   ├── config.py           config + region grid (bbox or polygon → snapped grid in the working CRS) + levels + processing blocks
 │   │   ├── cache.py            per-block cache keys: code version, config subset, file ids (ADR-028)
-│   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, usace.py (coastal lidar, ADR-053), land.py (Overpass coastline), gmrt.py (deep-water multibeam, ADR-060), usgs_sfbay.py (USGS bay models averaged to 2 m, ADR-058), noaa_enc.py (ENC catalogue, cells, S-57 reading)
+│   │   ├── sources/            http.py (download + SHA-256), noaa_bag.py, csmp.py, bluetopo.py, usace.py (coastal lidar, ADR-053), land.py (Overpass coastline), gmrt.py (deep-water multibeam, ADR-060), usgs_sfbay.py (USGS bay models averaged to 2 m, ADR-058), heave.py (bars left by the boat's heave, ADR-067), regrid.py (undoes a grid's trip through another projection, ADR-068), noaa_enc.py (ENC catalogue, cells, S-57 reading)
 │   │   ├── build.py            fetch → normalize → datum → merge per level → mask; BlueTopo clean-up; level VRTs
 │   │   ├── pool.py             spawned worker pool shared by the merge and the tile steps
 │   │   ├── bathy.py            relief and depth-tile blocks, run in the pool
 │   │   ├── stack.py            reads a merge output with every level stacked, on any grid (ADR-031)
 │   │   ├── datum.py  merge.py  NAVD88 → MLLW (station offset grid through water, ADR-030; VDatum in SF Bay, ADR-058); priority merge with spline seam bands
 │   │   ├── level.py            vertical offsets of BlueTopo's low-confidence surveys from their boundary steps (ADR-040)
+│   │   ├── deep.py             one smooth surface for unmeasured deep water, region-wide (ADR-067)
 │   │   ├── chart_rocks.py      ENC rocks and islets that raise low-confidence fills (ADR-054)
 │   │   ├── fill.py             harmonic / biharmonic / tension-spline fills (sparse solves)
 │   │   ├── render.py           depth bands, hillshade (numpy Horn, = gdaldem; soft slope limit, ADR-038), Terrarium encoding

@@ -24,6 +24,7 @@ MERGE_CODE = (
     "datum.py",
     "config.py",
     "chart_rocks.py",
+    "deep.py",
     "sources/*.py",
 )
 # Libraries whose numerics the merge depends on.
