@@ -15,8 +15,9 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type PMTiles, Protocol } from "pmtiles";
 import { formatLatLon } from "./lib/coords";
+import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
-import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesUrl, typeInfo } from "./lib/mpa";
+import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
 import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { openTiles, type Parts } from "./lib/parts";
@@ -32,8 +33,6 @@ import { openSun } from "./ui/sun";
 import "./style.css";
 
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
-/** Region (pipeline/config.yaml): `?region=<name>` overrides; pedro-point is the small test region. */
-const REGION = new URLSearchParams(location.search).get("region") ?? "norcal";
 
 interface Manifest {
   region: string;
@@ -50,14 +49,6 @@ interface Manifest {
   /** Depth tiles: `coarse_zoom` everywhere, `zoom` only where it adds something (ADR-063). */
   dem: { encoding: "terrarium"; format: string; zoom: number; coarse_zoom?: number };
   attribution: string;
-}
-
-/** Data base URL: `?data=<url>` overrides; else VITE_DATA_URL (production: R2, `.env.production`, ADR-042);
- * else the dev server's /data/ (pipeline/data/out). Either way `<base><region>/manifest.json` lists the files. */
-function dataBase(): string {
-  const q = new URLSearchParams(location.search).get("data");
-  const base = q ?? import.meta.env.VITE_DATA_URL ?? "/data/";
-  return new URL(`${REGION}/`, new URL(base.endsWith("/") ? base : base + "/", location.href)).href;
 }
 
 setWorkerUrl(workerUrl); // MapLibre 6 runs its worker as a separate module; Vite must ship it as an asset
@@ -87,7 +78,10 @@ function stylesLoaded(): Promise<unknown> {
 
 async function main() {
   const styles = stylesLoaded(); // listen before anything else is waited for
-  const base = dataBase();
+  // `<base>manifest.json` lists the region's files. Data URL: VITE_DATA_URL (production: R2, `.env.production`,
+  // ADR-042), else the dev server's /data/ (pipeline/data/out). Only development reads it from the address (ADR-071).
+  const source: DataSource = import.meta.env.DEV ? devSource(location.search) : { region: REGION, data: null };
+  const base = regionBase(source, import.meta.env.VITE_DATA_URL ?? "/data/", location.href);
   // A plain GET with a query that differs on every load, so no cache can hand back an old build:
   // Safari kept one in memory past its max-age until it was quit. (Cache modes like "no-cache" make
   // Safari add a Cache-Control request header, which needs a CORS preflight that R2 refuses.) The
@@ -101,8 +95,8 @@ async function main() {
   if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
     throw new Error(
       import.meta.env.DEV
-        ? `Region "${REGION}" has no tiles at ${base}: build it with \`fishtopo build --region ${REGION}\`, or pick another with ?region=`
-        : `Region "${REGION}" isn't published (${base}): pick another with ?region=`,
+        ? `Region "${source.region}" has no tiles at ${base}: build it with \`fishtopo build --region ${source.region}\`, or pick another with ?region=`
+        : `Couldn't load the map data (${base})`,
     );
   }
   const manifest = (await res.json()) as Manifest;
@@ -678,11 +672,8 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
     const list = (items: string[]) => h("ul", {}, ...items.map((t) => h("li", {}, t)));
     const terms = (notes: string[]) => notes.map((t) => h("div", { className: "term" }, t));
     const intro = p.allowed?.length && rules ? allowedIntro(p.type) : typeInfo(p.type).meaning;
-    const link = h(
-      "a",
-      { href: p.rules_url ?? rulesUrl(p.study_region), target: "_blank", rel: "noopener" },
-      p.rules_url ? "NOAA rules" : "CDFW rules",
-    );
+    const { href, text } = rulesLink(p);
+    const link = h("a", { href, target: "_blank", rel: "noopener" }, text);
     return [
       h(
         "div",

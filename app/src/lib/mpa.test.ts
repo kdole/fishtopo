@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedIntro, colorExpression, MPA_TYPES, type MpaProps, mpaRules, rulesUrl, typeInfo } from "./mpa";
+import { allowedIntro, colorExpression, MPA_TYPES, type MpaProps, mpaRules, rulesLink, rulesUrl, typeInfo } from "./mpa";
 
 describe("MPA helpers", () => {
   it("covers every designation in CDFW ds582", () => {
@@ -22,6 +22,12 @@ describe("MPA helpers", () => {
   it("links each study region to its CDFW page", () => {
     expect(rulesUrl("NCCSR")).toMatch(/North-Central-California$/);
     expect(rulesUrl("??")).toBe("https://wildlife.ca.gov/Conservation/Marine/MPAs");
+  });
+  it("links a federal area to its own rules, over https only", () => {
+    const noaa = "https://www.fisheries.noaa.gov/s3/2026-06/compliance-guide-cordell-bank.pdf";
+    expect(rulesLink({ rules_url: noaa })).toEqual({ href: noaa, text: "NOAA rules" });
+    for (const bad of ["javascript:alert(1)", " java\nscript:alert(1)", "data:text/html,x", "http://a.example/", "//a.example/", "x"])
+      expect(rulesLink({ rules_url: bad, study_region: "CCSR" }), bad).toEqual({ href: rulesUrl("CCSR"), text: "CDFW rules" });
   });
   const props = (allowed: string[]): MpaProps => ({
     name: "", label: "", type: "SMCA", ccr: "", study_region: "",

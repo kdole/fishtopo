@@ -693,3 +693,13 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - The readout opens at once with position, hazards and MPA rules, and "Depth …" until the tile is in.
 - `publish.max_file_mb` 400 → 25, from the next publish on (the config changes once the rebuild of 2026-12-22 has ended).
 **Consequences:** First tap ~0.22 s instead of ~0.56 s on the same slowed connection, when cached. The uncached wait stays until the pieces are smaller; that should help the relief and photos too, which are read the same way. Smaller pieces: ~180 files instead of a dozen, and the photo files go up once more though they haven't changed. `app/scripts/tap-time.mjs` times taps.
+
+## ADR-071 — The live site takes no data address from the URL; content policy and other headers
+**2026-12-22 · Accepted** (Krishna; from the security review, application part).
+**Context:** `?data=<url>` and `?region=<name>` were meant for development but worked on fishtopo.com. Either one could make the app load its whole map from someone else's server (`?region=` too: a full URL as the name replaced the data host), so a link to fishtopo.com could show false depths, hazards or fishing rules. A federal area's rules link was used as it came in the map data, `javascript:` included; only the link's `noopener` kept such a script from running. The site sent no protective headers.
+**Decision:**
+- Both parameters are read only in development (`lib/datasource.ts`, behind `import.meta.env.DEV`, so production builds don't contain them); there a region must be a plain name. `?land=` stays: it takes three fixed values.
+- Rules links must be `https:` (`lib/mpa.ts`, `rulesLink`), else the CDFW page.
+- `app/public/_headers`: a Content Security Policy that lets the page run only its own scripts and connect only to our data host, OpenFreeMap and USGS's hosted photos; no framing, `nosniff`, referrer and permissions policies, HSTS for a year (this host only, no preload). The one inline script (ADR-065) is allowed by its hash, which the build fills in. Inline styles stay allowed: the page and the MPA key use them.
+- `scripts/check-build.mjs` checks the finished build and gates the deploy; `npm run smoke:security` tries hostile addresses and the policy in both browsers, on the build served with its real headers (`scripts/serve-dist.mjs`).
+**Consequences:** A new outside host must be added to `connect-src`, or browsers block it. Other regions can't be opened on the live site. To try the published data locally (ADR-043), use `?data=https://data.fishtopo.com/tiles/` on the dev server, or `serve-dist.mjs`. The dev server doesn't send the policy, so run `smoke:security` after adding a host, worker or inline script.

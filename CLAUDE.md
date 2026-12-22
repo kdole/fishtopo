@@ -36,6 +36,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
 - App (`cd app`): `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck` · with the dev server running: `npm run smoke:tools` (measure, marks, GPX, sun; `--browser webkit`) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`
+- Production build under its real headers (ADR-071): `npm run build && node scripts/check-build.mjs && npm run smoke:security` (~15 s, port 5174); run it after adding an outside host, worker or inline script. `node scripts/serve-dist.mjs` serves that build for the other smoke tests. `?region=` and `?data=` work only on the dev server.
 - Land map (ADR-050): `uv run fishtopo build --region R --steps land-topo` (or `land-photo`; opt-in, after the bathymetry; topo ~2 min once the lidar is cached, photos ~10 min; 1–2 GB each first time), then publish as usual. The app shows the Plain / Topo / Photo switch when the region's manifest has `land-topo`; `?land=topo|photo|plain` overrides the saved choice. Screenshots: `cd app && node scripts/landmap-shots.mjs OUT_DIR`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
 

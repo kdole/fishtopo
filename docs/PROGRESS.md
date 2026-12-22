@@ -12,9 +12,10 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 159, app 59. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
+- **Tests:** pipeline 159, app 68. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
 ## Recent (2026-12-22)
+- 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Still open: a short privacy note in the app (Krishna to decide). Next: part 2 infrastructure, then part 3 data pipeline (after the rebuild).
 - 2026-12-22: slow depth on tap, reported by a user (ADR-070): app fix pushed 2026-12-22. Bigger cause: Cloudflare reads uncached 400 MB pieces from the start (up to 13 s). **To do once the build has ended** (Krishna agreed): `publish.max_file_mb` 400 → 25 in `config.yaml`, for the rebuild's publish; still ask before publishing.
 - 2026-12-22: relief artifacts from Krishna's list fixed, rebuilt and published (ADR-067, ADR-068): waffle in the south bay and flat facets in deep water (Krishna confirmed both gone), and the staggered bars around the Monterey Peninsula: USGS's grid had been resampled twice, now undone (`sources/regrid.py`). In the finished tiles the bars are gone at both of Krishna's spots.
 - 2026-12-22: boat-heave filter dropped from the config, since it wore down real ledges (ADR-069).

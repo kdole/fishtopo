@@ -111,6 +111,16 @@ export function rulesUrl(studyRegion = ""): string {
   return RULES_PAGE[studyRegion] ?? RULES_BASE;
 }
 
+/** Link to an area's rules: its own page (federal areas), else CDFW's. The page's address comes with the
+ * map data, so only https is taken: a `javascript:` one would run in our page (ADR-071). */
+export function rulesLink(p: Pick<MpaProps, "rules_url" | "study_region">): { href: string; text: string } {
+  if (p.rules_url && URL.canParse(p.rules_url)) {
+    const u = new URL(p.rules_url);
+    if (u.protocol === "https:") return { href: u.href, text: "NOAA rules" };
+  }
+  return { href: rulesUrl(p.study_region), text: "CDFW rules" };
+}
+
 /** Keys of the map legend: one per colour. */
 export const MPA_LEGEND: { color: string; text: string }[] = [
   { color: NO_TAKE, text: "No take" },

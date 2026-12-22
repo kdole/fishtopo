@@ -1,4 +1,13 @@
-# Cloudflare Pages response headers (ADR-042). Vite's /assets/* names carry a content hash.
+# Response headers of the static assets (ADR-042, ADR-071). Vite's /assets/* names carry a content hash.
+# The build puts the hash of index.html's inline script in place of EARLY_SCRIPT_HASH (vite.config.ts).
+# A new outside host (tiles, fonts, an API) must be added to connect-src, or browsers block it.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'EARLY_SCRIPT_HASH'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://data.fishtopo.com https://tiles.openfreemap.org https://basemap.nationalmap.gov; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 /
