@@ -87,13 +87,15 @@ function stylesLoaded(): Promise<unknown> {
 async function main() {
   const styles = stylesLoaded(); // listen before anything else is waited for
   const base = dataBase();
-  // A plain GET: cache modes like "no-cache" make Safari add a Cache-Control request header, which
-  // needs a CORS preflight that R2 refuses ("Load failed"). The published manifest's own max-age=60
-  // (ADR-042) is what lets a new build show.
+  // A plain GET with a query that differs on every load, so no cache can hand back an old build:
+  // Safari kept one in memory past its max-age until it was quit. (Cache modes like "no-cache" make
+  // Safari add a Cache-Control request header, which needs a CORS preflight that R2 refuses.) The
+  // production page starts this fetch itself, before the code arrives (vite.config.ts).
   const manifestUrl = base + "manifest.json";
-  const res = await fetch(manifestUrl).catch((e: unknown) => {
+  const early = await (window as { __fishtopoManifest?: Promise<Response | null> }).__fishtopoManifest;
+  const res = early ?? (await fetch(`${manifestUrl}?t=${Date.now()}`).catch((e: unknown) => {
     throw new Error(`Couldn't load ${manifestUrl}: ${e instanceof Error ? e.message : String(e)}`);
-  });
+  }));
   // A missing region gets the dev server's index.html (200, text/html), not a 404.
   if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
     throw new Error(

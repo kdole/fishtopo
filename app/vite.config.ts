@@ -42,15 +42,23 @@ function localData(): Plugin {
   };
 }
 
-/** Production page: ask for the manifest and the base map's style with the page, not once the code runs (ADR-065). */
+/** Production page: ask for the manifest and the base map's style with the page, not once the code runs (ADR-065).
+ * The manifest is fetched by an inline script, with a query that differs on every load: Safari kept a
+ * preloaded manifest in memory across reloads and new tabs, past its max-age, until it was quit. */
 function earlyHints(): Plugin {
   return {
     name: "fishtopo-early-hints",
     apply: "build",
     transformIndexHtml() {
       const data = loadEnv("production", import.meta.dirname).VITE_DATA_URL;
-      const preload = (href: string) => ({ tag: "link", attrs: { rel: "preload", as: "fetch", crossorigin: true, href }, injectTo: "head-prepend" as const });
-      return [preload(`${data}norcal/manifest.json`), preload("https://tiles.openfreemap.org/styles/positron")];
+      const manifest = JSON.stringify(`${data}norcal/manifest.json`);
+      const early =
+        `if(!/[?&](region|data)=/.test(location.search))` +
+        `window.__fishtopoManifest=fetch(${manifest}+"?t="+Date.now()).catch(function(){return null})`;
+      return [
+        { tag: "script", children: early, injectTo: "head-prepend" as const },
+        { tag: "link", attrs: { rel: "preload", as: "fetch", crossorigin: true, href: "https://tiles.openfreemap.org/styles/positron" }, injectTo: "head-prepend" as const },
+      ];
     },
   };
 }
