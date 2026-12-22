@@ -50,6 +50,14 @@ describe("HeadSource", () => {
     expect([...new Uint8Array((await h.getBytes(9, 3)).data)]).toEqual([9, 10, 11]);
     expect(s.asked).toEqual([[0, 10], [9, 3]]);
   });
+  it("asks for a range the head came back too short to hold", async () => {
+    const s = source();
+    const short = { ...s, getBytes: async (o: number, n: number) => s.getBytes(o, o === 0 ? 6 : n) };
+    const h = new HeadSource(short, 10);
+    expect([...new Uint8Array((await h.getBytes(1, 2)).data)]).toEqual([1, 2]);
+    expect([...new Uint8Array((await h.getBytes(4, 4)).data)]).toEqual([4, 5, 6, 7]);
+    expect(s.asked).toEqual([[0, 6], [4, 4]]);
+  });
   it("works range by range when the head can't be read", async () => {
     const s = source(true);
     expect([...new Uint8Array((await new HeadSource(s, 10).getBytes(2, 3)).data)]).toEqual([2, 3, 4]);

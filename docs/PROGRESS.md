@@ -5,34 +5,27 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 ## Where things stand
 - **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, ~4.5 GB. The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
 - The published files are `data/out/norcal` (config: `pipeline/config.yaml`; `final_polygon` reached). Copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`.
-- **Bathymetry:** NOAA BAG over CSMP over USACE lidar over USGS bay models over BlueTopo, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
+- **Bathymetry:** NOAA BAG over CSMP and CSUMB grids over USACE lidar over USGS bay models over BlueTopo over GMRT, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
 - **Layers:** MPAs with take rules (ADR-045, ADR-055), Cordell Bank's federal groundfish closure (ADR-062), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
 - **Land map** (ADR-050): Plain / Topo / Photo switch, topo first, choice remembered on the device.
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
-- **South stage** (→ Point Sur, and west past all of Cordell Bank, which the live map clips): in `config.yaml` (outline, eight more CSMP grids, Arena Cove and Monterey tide stations, GMRT multibeam in deep water, ADR-060); building into `norcal`.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 143, app 52. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
+- **Tests:** pipeline 145, app 54. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
-## Recent (2026-12-19 → 20)
+## Recent (2026-12-21)
 - 2026-12-21: **full area published** (Cape Mendocino → Point Sur, 100+ nm out, SF Bay; ADR-063, ADR-064): CSUMB grids off Big Sur and San Gregorio, relief from z6 so the opening view shows depths. Point Delgada YRCAs: not in effect (50 CFR 660.360; may return in season), so not drawn.
 - 2026-12-21: dragging no longer stalls while land tiles fill in (cut in a worker), county lines gone (ADR-066).
-- Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
-- Found on the way: part of Pillar Point Harbor was ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed; live since 2026-12-21.
-- Land map built, published and tuned (ADR-050 and its updates). Tried and dropped: greens by land cover, USGS's own topo, beach sand baked into the topo (not worth the code), z17 topo (every little rock distracts).
-- Pale line between the land map and the water fixed (land tiles cut one pixel past the coast).
-- Measure tool, marks, sun times, windy.com link (ADR-049). Still to check on a real phone: emoji icons, GPX share sheet.
-- Krishna's answers: web + iOS + Android (ADR-048); extent Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait (ADR-020); overnight builds on a new laptop.
-- New laptop in use (2026-12-20): M5 Air, 4 + 6 cores, 24 GB, 544 GB free. Downloads and work files now kept between builds (ADR-051).
-- Bathymetry issues Krishna reported 2026-12-20 fixed and published: shore fills (ADR-052), USACE 2010 / 2014 lidar (ADR-053), charted rocks and islets (ADR-054). Krishna checked the live map 2026-12-20: much better, now mostly limited by the available data.
-- MPA take rules in the readout (ADR-055) and drawn date arrows in the sun sheet: published.
+- 2026-12-21: the manifest is fetched fresh on every load (Safari kept an old build until quit; ADR-065 update). Krishna's phone needs one more Safari quit to get the fixed page.
+- 2026-12-21: first visit sped up (ADR-065), north stage built and checked, full-area build (2 h 37 min) with the CSUMB grids.
 
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; base map style unavailable → our layers don't load; coastline (7 MB raw) as vector tiles?
-   - One WebKit smoke run on the live site, right after publishing the full area, logged "The source image could not be decoded" (depths drew; the next three runs were clean). Cold cache, or the land-tile worker (ADR-066)? Watch for it.
+   - WebKit smoke on the live site fails about 1 run in 5 with "Error: InvalidStateError: The source image could not be decoded" (depths draw; a land tile fails to decode in the land worker, ADR-066). Not reproduced in ~15 targeted runs. Guarded `HeadSource` against a short read-ahead, and the worker's error now gives the tile, byte count and first bytes: read that the next time it shows.
    - First visit on an iPhone 13: ~7 s before ADR-065; to hear back from Krishna after the fixes.
+   - Local state: `data/out/norcal` = the live build; scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.

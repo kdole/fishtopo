@@ -72,7 +72,8 @@ export class HeadSource implements Source {
   async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse> {
     if (offset + length <= this.bytes) {
       const head = await this.head;
-      if (head) return { ...head, data: head.data.slice(offset, offset + length) };
+      // Only when the read-ahead really holds the range (a short answer would cut a tile).
+      if (head && offset + length <= head.data.byteLength) return { ...head, data: head.data.slice(offset, offset + length) };
     }
     return this.rest.getBytes(offset, length, signal, etag);
   }

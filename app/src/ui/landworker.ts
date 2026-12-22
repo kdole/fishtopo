@@ -23,6 +23,16 @@ let rings: Promise<WorldRing[]> = Promise.reject(new Error("no coastline"));
 rings.catch(() => {});
 const waiting = new Map<number, (b: ArrayBuffer | null) => void>();
 
+/** The image in `bytes`; a failure says what arrived (Safari's own message names neither). */
+async function decode(bytes: ArrayBuffer, what: string): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(new Blob([bytes]));
+  } catch (e) {
+    const start = [...new Uint8Array(bytes, 0, Math.min(8, bytes.byteLength))].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+    throw new Error(`${what}: ${String(e)} (${bytes.byteLength} bytes: ${start})`);
+  }
+}
+
 const empty = () => {
   const c = new OffscreenCanvas(256, 256);
   c.getContext("2d"); // transferring needs a context
@@ -37,7 +47,7 @@ async function clip(id: number, z: number, x: number, y: number): Promise<ImageB
     self.postMessage({ id, want: true });
   });
   if (!bytes) return empty();
-  const img = await createImageBitmap(new Blob([bytes]));
+  const img = await decode(bytes, `tile ${z}/${x}/${y}`);
   const canvas = new OffscreenCanvas(256, 256);
   const ctx = canvas.getContext("2d")!;
   const path = new Path2D();
@@ -59,7 +69,7 @@ async function clip(id: number, z: number, x: number, y: number): Promise<ImageB
 
 /** The depth tiles as one elevation grid, with where the land tile sits in it. */
 async function elevations({ parts, k, up, x, y }: DemParts) {
-  const bmps = await Promise.all(parts.map((t) => (t ? createImageBitmap(new Blob([t])) : null)));
+  const bmps = await Promise.all(parts.map((t, i) => (t ? decode(t, `depth tile ${i}`) : null)));
   let n = 0;
   for (const b of bmps) if (b) n = b.width;
   if (!n) return null;
@@ -87,7 +97,7 @@ async function dry(dem: DemParts, photo: ArrayBuffer | null): Promise<ImageBitma
       for (let i = 0; i < a.length; i++) rgba[4 * i + 3] = a[i]!;
       ctx.putImageData(new ImageData(rgba, 256, 256), 0, 0);
       ctx.globalCompositeOperation = "source-in";
-      const img = await createImageBitmap(new Blob([photo]));
+      const img = await decode(photo, "photo tile");
       ctx.drawImage(img, 0, 0, 256, 256);
       img.close();
     }

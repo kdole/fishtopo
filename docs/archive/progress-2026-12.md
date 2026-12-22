@@ -130,3 +130,14 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - Half Moon Bay inshore (< ~10 m) is a smooth 1930s fill (ADR-023): worth adding the native 2014 USACE / 2016 NOAA topobathy lidar next, before Phase 2a?
 - NAD83 → WGS84: tiles, land and contours all use the null transformation (rasterio/pyproj's bundled PROJ); Homebrew PROJ picks a California-specific one 0.36 m away. Pin one explicitly for all layers? (Matters next to OSM / GPS at z18, ADR-028.)
 - Contour line colour: now neutral grey to suit the spectral ramp; check it reads on red/orange shallows.
+
+## Recent, 2026-12-19 → 20 (moved from PROGRESS 2026-12-21)
+- Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
+- Found on the way: part of Pillar Point Harbor was ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed; live since 2026-12-21.
+- Land map built, published and tuned (ADR-050 and its updates). Tried and dropped: greens by land cover, USGS's own topo, beach sand baked into the topo (not worth the code), z17 topo (every little rock distracts).
+- Pale line between the land map and the water fixed (land tiles cut one pixel past the coast).
+- Measure tool, marks, sun times, windy.com link (ADR-049). Still to check on a real phone: emoji icons, GPX share sheet.
+- Krishna's answers: web + iOS + Android (ADR-048); extent Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait (ADR-020); overnight builds on a new laptop.
+- New laptop in use (2026-12-20): M5 Air, 4 + 6 cores, 24 GB, 544 GB free. Downloads and work files now kept between builds (ADR-051).
+- Bathymetry issues Krishna reported 2026-12-20 fixed and published: shore fills (ADR-052), USACE 2010 / 2014 lidar (ADR-053), charted rocks and islets (ADR-054). Krishna checked the live map 2026-12-20: much better, now mostly limited by the available data.
+- MPA take rules in the readout (ADR-055) and drawn date arrows in the sun sheet: published.

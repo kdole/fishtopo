@@ -31,7 +31,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - Publish (ADR-042): `uv run fishtopo publish --region R [--dry-run] [--force] [--verify-only]` (R2 credentials from the Keychain, service `fishtopo-r2`); the app deploys itself on push to main (GitHub Actions → Cloudflare Worker, ADR-043), so pushing app changes is outward-facing. Ask Krishna first.
 - Look at tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`
-- `norcal` (ADR-057; the live region, grown in stages: what's published may be a smaller stage than what's in `data/out/norcal`, see PROGRESS): its bbox never changes; grow it with `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`, which prints `polygon` / `final_polygon` for config.yaml. SF Bay stage: ~40 min from scratch.
+- `norcal` (ADR-057): the live region, now the full planned area (`polygon` = `final_polygon`; it was grown in stages with `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`). Its bbox never changes. Full build from cached downloads: merge ~55 min, all steps ~2.6 h; `--steps relief` alone ~35 min.
 - Steps along block edges after a build: `uv run python notebooks/block_seams.py REGION` (~20 s) · two builds' tiles: `uv run python notebooks/compare_tiles.py OLD NEW [--dem]`
 - Phase 0 coverage plot: `uv run python notebooks/phase0_sources.py OUT.png`
 - Check a merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
@@ -46,7 +46,7 @@ measure tool, better land map, launch spots, tides/currents. Served at https://f
 - BlueTopo GeoTIFFs carry a compound CRS (NAD83 / UTM 10N + NAVD88): rasterio's `crs.to_epsg()` returns None; use the WKT.
 - MapLibre GL JS 6: no default export (use named imports), and the worker URL must be set (`setWorkerUrl(workerUrl)` with `?url` import) or Vite breaks it. Generate icons with `map.setMissingStyleImageResolver`, not the `styleimagemissing` event (too late: icons stay missing).
 - Installing GDAL via Homebrew upgraded `simdjson` and broke Homebrew `node` (dyld error) on 2026-12-10; `brew upgrade node` fixed it (now Node 26). If `node` fails with a missing dylib after a `brew install`, upgrade node.
-- The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out.
+- The smoke test taps a fixed point (−122.515, 37.600); with `--center`/`--zoom` keep it on screen and clear of the top-left panel, or the readout wait times out. The full area opens at z6.8, too far out for that tap: pass `--zoom 13 --center=-122.5175,37.5975` (also for `?region=` copies of other stages).
 - The Mac sleeps after a minute idle, also mid-build: run long builds under `caffeinate -is`.
 - Don't edit `pipeline/src` or `config.yaml` during a build: spawned workers import the code as it is then. Changing a file that shapes the merge (`cache.MERGE_CODE`) also re-merges every block.
 - Overpass can take ~1 min (and sometimes returns 502: retry); the coastline is cached per region **name** in `data/raw/osm/` and never refetched: delete the file when a region's bbox grows, or the land polygon misses the new coast.
