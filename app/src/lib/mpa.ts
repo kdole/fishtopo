@@ -15,33 +15,40 @@ export interface MpaProps {
   rules_checked?: string; // YYYY-MM-DD: when the regulation's text was last read
 }
 
-export interface MpaRules {
-  allowed: string[];
-  other: string[];
-  /** Terms in `allowed` an angler needs explained. */
+/** Rules as the regulation words them, and its definitions of the terms they use. */
+export interface TakeRules {
+  items: string[];
   notes: string[];
+}
+
+export interface MpaRules {
+  allowed: TakeRules; // recreational, or both
+  commercial: TakeRules; // commercial only: folded away, most users fish for fun
+  other: string[];
   checked: string;
 }
 
-/** §632(a)(2) and (3), and CDFW's MPA pages for abalone (read 2026-12-20). */
+/** Definitions from §632(a)(2) and (3) (read 2026-12-20). Only what the regulation says: no comments of ours. */
 const NOTES: [RegExp, string][] = [
   [
     /pelagic finfish/i,
     "Pelagic finfish: anchovy, barracuda, billfishes (no commercial marlin), dorado, herring, jack and Pacific mackerel, " +
-      "salmon, sardine, blue, salmon, shortfin mako and thresher sharks, swordfish, tunas, bonito, yellowtail. " +
-      "Not rockfish, lingcod or halibut.",
+      "salmon, sardine, blue, salmon, shortfin mako and thresher sharks, swordfish, tunas, bonito, yellowtail.",
   ],
   [/(?<!pelagic )finfish/i, "Finfish: any bony fish, shark, skate or ray."],
-  [/abalone/i, "Abalone: the fishery is closed statewide until at least 2036."],
 ];
 
 export function mpaRules(p: MpaProps): MpaRules | null {
   if (!p.allowed || !p.other || !p.rules_checked) return null;
-  const text = p.allowed.join(" ");
+  const commercialOnly = (t: string) => /\bcommercial take\b/i.test(t) && !/recreational/i.test(t);
+  const take = (items: string[]): TakeRules => ({
+    items,
+    notes: NOTES.filter(([re]) => re.test(items.join(" "))).map(([, note]) => note),
+  });
   return {
-    allowed: p.allowed,
+    allowed: take(p.allowed.filter((t) => !commercialOnly(t))),
+    commercial: take(p.allowed.filter(commercialOnly)),
     other: p.other,
-    notes: NOTES.filter(([re]) => re.test(text)).map(([, note]) => note),
     checked: p.rules_checked,
   };
 }
@@ -68,7 +75,7 @@ export const MPA_TYPES: Record<string, TypeInfo> = {
   FMCA: { color: LIMITED, meaning: "Federal: limited take" },
   SMP: { color: LIMITED, meaning: "No commercial take; some recreational take allowed" },
   SMRMA: { color: LIMITED, meaning: "Limited recreational and commercial take" },
-  GEA: { color: LIMITED, meaning: "Federal closure: no rockfish, lingcod or other groundfish" },
+  GEA: { color: LIMITED, meaning: "Federal closure: no groundfish fishing" },
   "Special Closure": {
     color: CLOSURE,
     meaning: "Entry or boating restricted (seabird or marine mammal site)",

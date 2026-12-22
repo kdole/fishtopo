@@ -661,7 +661,7 @@ function navaidLines(map: MlMap, ll: LngLat): HTMLElement[] {
   });
 }
 
-/** Each protected area under the tap: name, what may be taken, its other rules folded away, a link to CDFW. */
+/** Each protected area under the tap: name, what may be taken, its commercial and other rules folded away, a link to CDFW. */
 function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
   if (!map.getLayer("mpa-fill") || map.getLayoutProperty("mpa-fill", "visibility") === "none") return [];
   const hits = map.queryRenderedFeatures(map.project(ll), { layers: ["mpa-fill"] });
@@ -672,7 +672,8 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
     seen.add(p.name);
     const rules = mpaRules(p);
     const list = (items: string[]) => h("ul", {}, ...items.map((t) => h("li", {}, t)));
-    const intro = rules?.allowed.length ? allowedIntro(p.type) : typeInfo(p.type).meaning;
+    const terms = (notes: string[]) => notes.map((t) => h("div", { className: "term" }, t));
+    const intro = p.allowed?.length && rules ? allowedIntro(p.type) : typeInfo(p.type).meaning;
     const link = h(
       "a",
       { href: p.rules_url ?? rulesUrl(p.study_region), target: "_blank", rel: "noopener" },
@@ -684,12 +685,14 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
         { className: "mpa" },
         h("b", {}, p.label),
         ` · ${intro}`,
-        ...(rules?.allowed.length ? [list(rules.allowed)] : []),
-        ...(rules?.notes ?? []).map((t) => h("div", { className: "term" }, t)),
+        ...(rules?.allowed.items.length ? [list(rules.allowed.items), ...terms(rules.allowed.notes)] : []),
+        ...(rules?.commercial.items.length
+          ? [h("details", {}, h("summary", {}, "Commercial take"), list(rules.commercial.items), ...terms(rules.commercial.notes.filter((t) => !rules.allowed.notes.includes(t))))]
+          : []),
         ...(rules?.other.length
           ? [h("details", {}, h("summary", {}, ["Special Closure", "GEA"].includes(p.type) ? "Restrictions" : "Other rules here"), list(rules.other))]
           : []),
-        h("div", { className: "term" }, ...(rules ? [`Checked ${rules.checked}; seasons and limits still apply. `] : []), link),
+        h("div", { className: "term" }, ...(rules ? [`Checked ${rules.checked}. `] : []), link),
       ),
     ];
   });

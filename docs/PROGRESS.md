@@ -12,9 +12,10 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 145, app 54. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
+- **Tests:** pipeline 145, app 59. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
 ## Recent (2026-12-21)
+- 2026-12-21: MPA readout shows only the regulation's words, commercial-only rules folded (ADR-055 update).
 - 2026-12-21: **full area published** (Cape Mendocino → Point Sur, 100+ nm out, SF Bay; ADR-063, ADR-064): CSUMB grids off Big Sur and San Gregorio, relief from z6 so the opening view shows depths. Point Delgada YRCAs: not in effect (50 CFR 660.360; may return in season), so not drawn.
 - 2026-12-21: dragging no longer stalls while land tiles fill in (cut in a worker), county lines gone (ADR-066).
 - 2026-12-21: the manifest is fetched fresh on every load (Safari kept an old build until quit; ADR-065 update). Krishna's phone needs one more Safari quit to get the fixed page.

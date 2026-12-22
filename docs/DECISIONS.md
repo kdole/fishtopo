@@ -547,6 +547,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - The `mpa` step joins them by the §632(b) number and checks the name too, so a renumbering drops an area's rules (with a warning) rather than showing another area's.
 - The readout lists what's allowed, explains "pelagic finfish", "finfish" and the abalone closure, folds the rest under "Other rules here" / "Restrictions", and shows the date checked beside the CDFW link.
 **Consequences:** The rules are as fresh as the last hand check. The Commission granted seven MPA petition actions in October 2026; they take effect only after CEQA review and rulemaking. Recheck then, and at least once a year. Federal areas (Channel Islands) have no rules here and keep the general line.
+**Update 2026-12-21** (Krishna: don't editorialize the regulations; almost all users fish recreationally): our own comments are gone from the readout ("Not rockfish, lingcod or halibut", the abalone closure, "seasons and limits still apply"); only the regulation's definitions of "pelagic finfish" and "finfish" stay. Rules for commercial take alone fold under "Commercial take"; a rule covering both stays in view.
 
 ## ADR-056 — A 16 m level for deep water; fills start from the data on their own level
 **2026-12-20 · Accepted** (Krishna: OK to set the final grid with it). Answers ADR-031's open question; amends ADR-031 and ADR-052.
