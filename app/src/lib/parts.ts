@@ -52,6 +52,31 @@ export class PartsSource implements Source {
   }
 }
 
+/** A file whose ranges must come back whole. Now and then Chrome and Safari hand back a cut-off body for
+ * a range request (2,116 of a photo tile's 12,094 bytes, 2026-12-21; the server sent them all), likely a
+ * cache entry left by a request cancelled mid-download. A short answer is asked for once more under
+ * another URL (a query string), which no cache holds. Reads from the start may be short (a small file). */
+export class WholeSource implements Source {
+  constructor(
+    private url: string,
+    private src: Source = new FetchSource(url),
+    private retry: (url: string) => Source = (u) => new FetchSource(u),
+  ) {}
+
+  getKey() {
+    return this.src.getKey();
+  }
+
+  async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse> {
+    const r = await this.src.getBytes(offset, length, signal, etag);
+    if (offset === 0 || r.data.byteLength >= length) return r;
+    console.warn(`${this.url} ${offset}+${length}: ${r.data.byteLength} bytes; asking again`);
+    const again = await this.retry(`${this.url}?whole=${Date.now()}`).getBytes(offset, length, signal);
+    if (again.data.byteLength < length) throw new Error(`${this.url} ${offset}+${length}: ${again.data.byteLength} bytes, twice`);
+    return { ...r, data: again.data };
+  }
+}
+
 /** Reads the first `bytes` of a file in one request, at once, and answers from them (ADR-065). A PMTiles
  * file starts with its directories and its lowest zooms: all the first view needs, else dozens of requests,
  * one after another in Chrome (it does one request per URL at a time). */
@@ -83,7 +108,7 @@ export class HeadSource implements Source {
  * `head`: bytes to read ahead from the start (`HeadSource`). */
 export function openTiles(url: string, base: string, parts?: Parts, head = 0): PMTiles {
   const src = parts
-    ? new PartsSource(url, parts.bytes, parts.paths.map((p) => new FetchSource(base + p)))
-    : new FetchSource(url);
+    ? new PartsSource(url, parts.bytes, parts.paths.map((p) => new WholeSource(base + p)))
+    : new WholeSource(url);
   return new PMTiles(head ? new HeadSource(src, head) : src);
 }
