@@ -32,6 +32,7 @@ RASTER_STEPS = ("merge", "relief", "dem", "contours")
 LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-046)
 STEPS = (*RASTER_STEPS, *LAYER_STEPS)
 OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
+CSUMB_ATTRIBUTION = "Seafloor off San Gregorio and Big Sur: Seafloor Mapping Lab, California State University Monterey Bay."
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), USACE JALBTCX lidar, NOAA BlueTopo. Not for navigation."
 SFBAY_ATTRIBUTION = (
     "SF Bay: U.S. Geological Survey (Fregoso, Jaffe and Foxgrover 2021)."
@@ -297,7 +298,11 @@ def extra_layers(out) -> dict[str, str]:
 
 
 def bathy_attribution(sources) -> str:
-    extra = [("usgs_sfbay", SFBAY_ATTRIBUTION), ("gmrt", GMRT_ATTRIBUTION)]
+    extra = [
+        ("usgs_sfbay", SFBAY_ATTRIBUTION),
+        ("csumb_bigsur", CSUMB_ATTRIBUTION),
+        ("gmrt", GMRT_ATTRIBUTION),
+    ]
     return " ".join([*(a for n, a in extra if n in sources), BATHY_ATTRIBUTION])
 
 

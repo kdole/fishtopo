@@ -653,4 +653,4 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - `app/src/ui/landworker.ts`, one module worker, loads the coastline and does all of that cutting and drawing; the page only fetches tile bytes (PMTiles and the hosted photos stay on the page) and gets finished images back. For a tile with land the worker asks the page for its bytes, so all-sea tiles still fetch nothing.
 - The base map's `boundary_3` layer (state and county lines) is removed: the map is all California, and OSM's county lines run 3 nm out to sea.
 **Consequences:** The same drags spend no time in our land code on the main thread. Needs module workers with OffscreenCanvas (Safari 16.4+, as before for OffscreenCanvas); without them the land stays plain.
-
+**Update 2026-12-21:** The full area opens at zoom 6.8 (the whole region on a phone), but the relief started at z10, so a first visit showed no depths. `norcal`'s `min_zoom` is now 6: 77 more relief tiles, 850 KB.

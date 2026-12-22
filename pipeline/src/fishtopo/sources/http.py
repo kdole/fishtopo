@@ -37,6 +37,9 @@ def download(url: str, dest: Path, sha: str | None = None) -> Path:
         with tmp.open("wb") as f:
             for chunk in r.iter_bytes(1 << 20):
                 f.write(chunk)
+    if not tmp.stat().st_size:  # GMRT's server did this with status 200
+        tmp.unlink()
+        raise ValueError(f"empty file from {url}")
     if sha is not None and (got := sha256(tmp)) != sha:
         tmp.unlink()
         raise ValueError(f"checksum mismatch for {url}: {got} != {sha}")

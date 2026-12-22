@@ -3,8 +3,8 @@
 _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
-- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **SF Bay stage** of the larger map (ADR-057…059), Bodega Head → Pigeon Point with SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, 1.9 GB. The old region `duxbury-pigeonpt` (552 MB) is still on R2 for open or cached copies of the old app: delete it later.
-- The published files are `data/out/norcal-sfbay` (config: `data/scratch/config-stage1.yaml`), since `data/out/norcal` is already the next stage.
+- **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-21, ~4.5 GB. The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
+- The published files are `data/out/norcal` (config: `pipeline/config.yaml`; `final_polygon` reached). Copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`.
 - **Bathymetry:** NOAA BAG over CSMP over USACE lidar over USGS bay models over BlueTopo, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
 - **Layers:** MPAs with take rules (ADR-045, ADR-055), Cordell Bank's federal groundfish closure (ADR-062), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
@@ -16,6 +16,7 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 - **Tests:** pipeline 143, app 52. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site.
 
 ## Recent (2026-12-19 → 20)
+- 2026-12-21: **full area published** (Cape Mendocino → Point Sur, 100+ nm out, SF Bay; ADR-063, ADR-064): CSUMB grids off Big Sur and San Gregorio, relief from z6 so the opening view shows depths. Point Delgada YRCAs: not in effect (50 CFR 660.360; may return in season), so not drawn.
 - 2026-12-21: dragging no longer stalls while land tiles fill in (cut in a worker), county lines gone (ADR-066).
 - Ready for the larger extent: tile steps in parallel (relief 18 → 4 min on the live area), 16 m level (ADR-056), 3 km blocks and 8 workers from timings (ADR-051), one fixed grid that grows without rebuilding (ADR-057), VDatum and USGS models in SF Bay (ADR-058).
 - Found on the way: part of Pillar Point Harbor was ~3 m too shallow on the live map (a few lidar pixels at the breakwater). Fixed; live since 2026-12-21.
@@ -29,12 +30,9 @@ _Last updated: 2026-12-21. The dated log up to this day is in [archive/progress-
 
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
-0. Larger map (ADR-057): finish and publish the south stage, then north to Cape Mendocino, then deep water (depth colours past 3,000 ft: options for Krishna to pick from).
-   - Queued to run on their own, one after the other (Krishna, 2026-12-21: keep building until the full planned area is done): south → north (`data/scratch/config-north.yaml`) → full area (`config-deep.yaml`), by `data/scratch/run_stage.sh`. Each finished stage is kept as `data/out/norcal-<stage>`. ADR-063's code is applied from `data/scratch/deep.patch` between south and north.
-   - South stage **live** since 2026-12-21 (build `20261221T191314Z`, commit `2b24d69`; `data/out/norcal-south`). Stripes on the Monterey Canyon walls are in USGS's 5 m survey, not ours.
-   - Carmel → Point Sur inshore is interpolated soundings in the south and north stages; CSUMB's 2005–06 grids and CC-07 / 08 (ADR-064) go in with the full-area build (`data/scratch/bigsur.patch`, applied by `run_stage.sh`).
-   - Lag on Krishna's phone was the busy Mac's dev server; fishtopo.com is fine. First visit on an iPhone 13 took ~7 s: fixed in ADR-065 and live (commit after `2b24d69`): ~1 s on the Mac. To hear: how long on that iPhone now. The start-up crash behind the post-deploy smoke failures is fixed too (ADR-065 update).
-   - Before publishing the north: are the Yelloweye Rockfish Conservation Areas off Point Delgada in force (ADR-062)?
+0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; base map style unavailable → our layers don't load; coastline (7 MB raw) as vector tiles?
+   - One WebKit smoke run on the live site, right after publishing the full area, logged "The source image could not be decoded" (depths drew; the next three runs were clean). Cold cache, or the land-tile worker (ADR-066)? Watch for it.
+   - First visit on an iPhone 13: ~7 s before ADR-065; to hear back from Krishna after the fixes.
 1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
 2. Launch spots (PLAN Phase 7).
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.
