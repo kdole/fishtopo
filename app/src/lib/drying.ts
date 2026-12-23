@@ -12,6 +12,19 @@ export function decodeElevations(rgba: Uint8ClampedArray): Float32Array {
   return out;
 }
 
+/** Marks squares of the part of `elev` (w across) at x0, y0, `size` pixels wide, as no data.
+ * `gaps`: row-major, a square number of them. */
+export function blank(elev: Float32Array, w: number, x0: number, y0: number, size: number, gaps: boolean[]): void {
+  const across = Math.sqrt(gaps.length);
+  const side = size / across;
+  gaps.forEach((gap, i) => {
+    if (!gap) return;
+    const left = x0 + (i % across) * side;
+    const top = y0 + Math.floor(i / across) * side;
+    for (let y = top; y < top + side; y++) elev.fill(NaN, y * w + left, y * w + left + side);
+  });
+}
+
 /**
  * Alpha (0–255) of a `size` px output tile: 255 where the ground is above MLLW, 0 below, a soft edge
  * of ±`softM` across the line. Each output pixel samples `elev` (w × h, row-major) bilinearly at

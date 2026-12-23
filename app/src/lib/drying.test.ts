@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeElevations, dryingAlpha } from "./drying";
+import { blank, decodeElevations, dryingAlpha } from "./drying";
 
 describe("decodeElevations", () => {
   it("decodes Terrarium and marks transparent pixels as no data", () => {
@@ -30,5 +30,14 @@ describe("dryingAlpha", () => {
   it("gives half alpha at exactly 0 m", () => {
     const a = dryingAlpha(new Float32Array([0]), 1, 1, 0, 0, 1, 1);
     expect(a[0]).toBe(128);
+  });
+});
+
+describe("blank", () => {
+  it("clears the marked squares of the tile's part only", () => {
+    // 4 × 4 grid, the tile in its lower right 2 × 2: its second and third squares go.
+    const e = new Float32Array(16);
+    blank(e, 4, 2, 2, 2, [false, true, true, false]);
+    expect([...e.keys()].filter((i) => Number.isNaN(e[i]))).toEqual([11, 14]);
   });
 });

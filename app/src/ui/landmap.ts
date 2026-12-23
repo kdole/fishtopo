@@ -2,9 +2,11 @@
  * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import type { PMTiles } from "pmtiles";
+import { hasTile, shareTiles, type TileBytes } from "../lib/tilebytes";
 import { reliefTileSize } from "../lib/zoom";
 import { addCredits } from "./about";
 import { button, h } from "./dom";
+import type { DemParts } from "./landworker";
 
 const MODES = [
   ["plain", "Plain"],
@@ -38,8 +40,7 @@ export function landMode(): Mode {
 /** Raster sources `land://<name>/{z}/{x}/{y}`: the tile with everything seaward of our coastline cut away,
  * so the photo or relief meets the bathymetry exactly where the plain land fill does. The cutting runs in
  * a worker (landworker.ts); here only the tile bytes are fetched. */
-type Fetch = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ArrayBuffer | null>;
-const tiles = new Map<string, Fetch>();
+const tiles = new Map<string, { get: TileBytes; pm?: PMTiles }>();
 
 /** The worker that cuts land tiles, started with the coastline's URL; null without workers or OffscreenCanvas. */
 export interface LandCutter {
@@ -88,17 +89,26 @@ function ask(cut: LandCutter, msg: object, signal: AbortSignal, bytes?: () => Pr
   });
 }
 
-/** The depth tiles (one zoom, `dem.zoom`) covering tile z/x/y; past the depth zoom, the ancestor tile. */
-let dem: { pm: PMTiles; zoom: number } | undefined;
-async function demParts(z: number, x: number, y: number, signal: AbortSignal) {
-  const { pm, zoom } = dem!;
-  const k = 2 ** Math.max(0, zoom - z); // depth tiles across (when the tile is coarser)
-  const up = 2 ** Math.max(0, z - zoom); // tiles per depth tile (when finer)
-  const [dx, dy] = [Math.floor((x * k) / up), Math.floor((y * k) / up)];
-  const parts = await Promise.all(
-    Array.from({ length: k * k }, (_, i) => pm.getZxy(zoom, dx + (i % k), dy + Math.floor(i / k), signal)),
-  );
-  return { parts: parts.map((t) => t?.data ?? null), k, up, x, y };
+/** The depth tiles: `zoom` where they say more than `coarse` (which has every tile, ADR-063). */
+let dem: { pm: PMTiles; get: TileBytes; zoom: number; coarse: number | undefined } | undefined;
+
+/** The depth tiles for tile z/x/y of the drying strip; null when it has none. Up to a zoom past the coarse
+ * depth tiles, one of those is sharp enough; the strip still stops where the fine ones do (`gaps`), since
+ * past the surveys the coarse ones say 0 m. Closer in, the fine ones; past their zoom, the ancestor tile. */
+async function demParts(z: number, x: number, y: number, signal: AbortSignal): Promise<DemParts | null> {
+  const { pm, get, zoom, coarse } = dem!;
+  const from = coarse !== undefined && z <= coarse + 1 ? coarse : zoom;
+  const under = (to: number) => {
+    const k = 2 ** Math.max(0, to - z); // tiles of zoom `to` across this one (when it is coarser)
+    const up = 2 ** Math.max(0, z - to); // tiles like this one across theirs (when finer)
+    const [tx, ty] = [Math.floor((x * k) / up), Math.floor((y * k) / up)];
+    return { k, up, tiles: Array.from({ length: k * k }, (_, i) => [to, tx + (i % k), ty + Math.floor(i / k)] as const) };
+  };
+  const fine = await Promise.all(under(zoom).tiles.map((t) => hasTile(pm, ...t, signal)));
+  if (!fine.includes(true)) return null;
+  const { k, up, tiles } = under(from);
+  const parts = await Promise.all(tiles.map((t) => get(...t, signal)));
+  return { parts, k, up, x, y, gaps: from === zoom ? undefined : fine.map((has) => !has) };
 }
 
 function hosted(service: string) {
@@ -118,17 +128,20 @@ export function wireLandMap(
   open: (layer: string) => PMTiles,
   has: (layer: string) => boolean,
   cut: LandCutter | null | undefined,
-  demZoom?: number,
+  demZooms?: { zoom: number; coarse_zoom?: number },
 ) {
   if (!has("land-topo") || !cut) return;
   addProtocol("land", async (req, abort) => {
     const [name, z, x, y] = req.url.replace("land://", "").split("/").map((v, i) => (i ? Number(v) : v)) as [string, number, number, number];
     const signal = abort.signal;
     if (name === "land-drying") {
-      const [d, photo] = await Promise.all([demParts(z, x, y, signal), tiles.get(z > 16 ? "land-photo-fine" : "land-photo")!(z, x, y, signal)]);
+      // The photos cover land and the drying strip: no photo, nothing to draw, no depths to ask for.
+      const photos = tiles.get(z > 16 ? "land-photo-fine" : "land-photo")!;
+      const d = (await hasTile(photos.pm!, z, x, y, signal)) ? await demParts(z, x, y, signal) : null;
+      const photo = d && (await photos.get(z, x, y, signal));
       return { data: await ask(cut, { type: "dry", dem: d, photo }, signal) };
     }
-    return { data: await ask(cut, { type: "clip", z, x, y }, signal, () => tiles.get(name)!(z, x, y, signal)) };
+    return { data: await ask(cut, { type: "clip", z, x, y }, signal, () => tiles.get(name)!.get(z, x, y, signal)) };
   });
 
   const base = map.getStyle().layers;
@@ -148,11 +161,9 @@ export function wireLandMap(
   };
   const own = (layer: string) => {
     const pm = open(layer);
-    tiles.set(layer, async (z, x, y, signal) => {
-      const t = await pm.getZxy(z, x, y, signal);
-      return t?.data ?? null;
-    });
+    tiles.set(layer, { get: shareTiles(bytesOf(pm)), pm }); // the photos: the drying strip asks for them too
   };
+  const bytesOf = (pm: PMTiles): TileBytes => async (z, x, y, signal) => (await pm.getZxy(z, x, y, signal))?.data ?? null;
   own("land-topo");
   addCredits(TOPO_CREDIT, has("land-photo") ? PHOTO_CREDIT : HOSTED_PHOTO_CREDIT);
   raster("topo", "land-topo", { minzoom: 8, maxzoom: 16 });
@@ -164,14 +175,15 @@ export function wireLandMap(
       raster("photo", "land-photo-fine", { minzoom: 17, maxzoom: 18 });
     }
     // Through the drying strip, over the bathymetry (under its contours, MPAs and our land fill).
-    if (demZoom !== undefined && has("bathy-dem")) {
-      dem = { pm: open("bathy-dem"), zoom: demZoom };
+    if (demZooms && has("bathy-dem")) {
+      const pm = open("bathy-dem");
+      dem = { pm, get: shareTiles(bytesOf(pm)), zoom: demZooms.zoom, coarse: demZooms.coarse_zoom };
       const maxzoom = has("land-photo-fine") ? 18 : 16;
       map.addSource("land-drying", { type: "raster", tiles: ["land://land-drying/{z}/{x}/{y}"], tileSize, minzoom: DRYING_MIN_ZOOM, maxzoom });
       add(["photo"], { id: "land-drying", type: "raster", source: "land-drying", paint: { "raster-opacity": DRYING_OPACITY, "raster-fade-duration": 0 } }, "fishtopo-outside");
     }
   } else {
-    tiles.set("land-photo", hosted("USGSImageryOnly"));
+    tiles.set("land-photo", { get: hosted("USGSImageryOnly") });
     raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM });
   }
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);

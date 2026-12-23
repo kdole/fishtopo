@@ -13,9 +13,10 @@ _Last updated: 2026-12-23. The dated log up to this day is in [archive/progress-
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 164, app 72. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
+- **Tests:** pipeline 164, app 78. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
-## Recent (2026-12-22)
+## Recent (2026-12-23)
+- 2026-12-23: Photo mode's excess depth-tile requests fixed (ADR-076): busiest 10 s of a restless phone user 3,968 → 890 requests (Topo ~800), the drying strip looks the same. Pushed; live once the deploy is approved.
 - 2026-12-22: low-confidence depths hatched to 100 ft, with a note on tap (ADR-073): live.
 - 2026-12-22: fewer rocks while zoomed out (ADR-074): crowded hazards appear as you zoom in, all from z16. Live.
 - 2026-12-22: ramp, parking and landmark labels were cut off by the base map's piers and the charted areas' outlines (Krishna, Pier 50): now drawn above both, below the hazard and aid icons (`ui/landmap.ts`). Live.
@@ -54,7 +55,6 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 **Security review, still open (2026-12-23):**
 - Part 3, data pipeline: not started. Downloads (hosts, plain-http CSUMB, which files have no checksum: `sources/http.py`, `config.yaml`), zip extraction, GDAL and other parsers on downloaded files, subprocess arguments, Python dependencies, R2 credentials and `publish`, sanity checks against wrong depths.
 - DNS, low: no CAA record. DMARC is strict (`p=reject`, 2026-12-23) because no mail is sent from fishtopo.com: loosen it before ever sending.
-- Photo mode's excess depth-tile requests (Details below): being fixed in a session of its own (2026-12-23).
 
 **Known flaws (not fixed):**
 - Boat-heave bars (~5 cm in southern Monterey Bay, 0.1–0.3 m south of Point Lobos) show again since the build of 2026-12-22 16:58: the filter also removed real ledges, so the config no longer uses it (ADR-069). **Come back to it:** adjust it so real detail stays; ideas and test spots are in the ADR.
@@ -67,7 +67,6 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 - The depth data puts part of the Pillar Point marina above MLLW, so the drying-strip red (and the photo overlay) covers it.
 
 **Details:**
-- Photo mode asks for far too many depth tiles: a simulated restless user on a phone made ~3,300 requests to `data.fishtopo.com` in 10 s, two thirds of all requests for `bathy-dem` (the drying strip, `demParts` in `ui/landmap.ts`), most cancelled; Topo made ~740. Costs phone data and R2 reads, and rules out a useful rate limit (found 2026-12-23).
 - Dev server: a range request past the end of a file being rebuilt throws instead of answering 416 (`app/vite.config.ts`); harmless, small fix.
 - North Farallones: one breaking patch in the 2024 photo (37.7655° N, 123.0985° W) is in no chart rock we use; the map shows ~60 ft.
 - 37° 36.077′ N, 122° 31.081′ W: Krishna says this charted rock is misplaced; it is kept out of the depths, but its symbol still shows. Hide it?

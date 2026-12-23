@@ -5,7 +5,7 @@
  * Messages in: `{type: "coast", url}` once; `{type: "clip", id, z, x, y}` (then, if the tile has land,
  * we ask for its bytes with `{id, want: true}` and get `{id, bytes}` back); `{type: "dry", id, z, x, y, dem, photo}`.
  * Out: `{id, bmp}` or `{id, error}`. */
-import { decodeElevations, dryingAlpha } from "../lib/drying";
+import { blank, decodeElevations, dryingAlpha } from "../lib/drying";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -17,6 +17,8 @@ export interface DemParts {
   up: number;
   x: number;
   y: number;
+  /** Squares of the land tile, row-major, that count as no data. */
+  gaps?: boolean[];
 }
 
 let rings: Promise<WorldRing[]> = Promise.reject(new Error("no coastline"));
@@ -68,7 +70,7 @@ async function clip(id: number, z: number, x: number, y: number): Promise<ImageB
 }
 
 /** The depth tiles as one elevation grid, with where the land tile sits in it. */
-async function elevations({ parts, k, up, x, y }: DemParts) {
+async function elevations({ parts, k, up, x, y, gaps }: DemParts) {
   const bmps = await Promise.all(parts.map((t, i) => (t ? decode(t, `depth tile ${i}`) : null)));
   let n = 0;
   for (const b of bmps) if (b) n = b.width;
@@ -82,14 +84,16 @@ async function elevations({ parts, k, up, x, y }: DemParts) {
   });
   const elev = decodeElevations(ctx.getImageData(0, 0, n * k, n * k).data);
   const step = (n * k) / up / 256; // the tile's pixel step in grid pixels
-  return { elev, w: n * k, x0: (x % up) * 256 * step, y0: (y % up) * 256 * step, step };
+  const [x0, y0] = [(x % up) * 256 * step, (y % up) * 256 * step];
+  if (gaps) blank(elev, n * k, x0, y0, 256 * step, gaps);
+  return { elev, w: n * k, x0, y0, step };
 }
 
 /** The photo where the ground dries at low water (above MLLW), clear elsewhere. */
-async function dry(dem: DemParts, photo: ArrayBuffer | null): Promise<ImageBitmap> {
+async function dry(dem: DemParts | null, photo: ArrayBuffer | null): Promise<ImageBitmap> {
   const canvas = new OffscreenCanvas(256, 256);
   const ctx = canvas.getContext("2d")!;
-  const g = photo ? await elevations(dem) : null;
+  const g = dem && photo ? await elevations(dem) : null;
   if (g && photo) {
     const a = dryingAlpha(g.elev, g.w, g.w, g.x0, g.y0, g.step, 256);
     if (a.some((v) => v)) {

@@ -739,3 +739,13 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Actions are pinned to commits, with the version in a comment.
 **Consequences:** One approval per deploy (Actions → the run → Review deployments); a waiting run holds up later ones, and lapses after 30 days. Tests finish before the approval is asked for. A bad package in the build could still change the site's files, but not take the token. Updating wrangler: change `app/deploy/package.json`, then `npm install --package-lock-only --ignore-scripts` there. Pinned actions don't update themselves.
 **Alternatives:** pull requests with required checks: more steps, and little gain for one developer.
+
+## ADR-076 — Photo mode: far fewer depth-tile requests for the drying strip
+**2026-12-23 · Accepted** (Krishna asked for the fix; Claude chose how). Updates ADR-050's drying strip.
+**Context:** A simulated restless phone user on Photo made 3,750–3,970 requests in the busiest 10 s, about 2,700 of them for `bathy-dem`; Topo made ~800. The strip read z15 depth tiles only, so a z13 map tile (what a phone shows at map zoom 11) took 16; it asked for depths where there was no photo to draw; and a tile wanted by two layers or by several closer-in tiles was fetched each time.
+**Decision:**
+- Map tiles z13–14 use one z13 depth tile (`dem.coarse_zoom`, ADR-063). Where there is no z15 tile the strip stays empty, as before: past the surveys the coarse tiles say exactly 0 m, which would draw as half drying.
+- The file's directory, already in memory for the depths, says whether a photo and depths exist before either is asked for (`hasTile`).
+- One request per tile however many ask for it, cancelled when all have given up, and the last 64 tiles per file kept in memory (`shareTiles`, `app/src/lib/tilebytes.ts`).
+**Consequences:** Photo's busiest 10 s: 3,968 → 890 requests (depths 2,864 → 102), 35 s in all 6,370 → 1,714 and 14.3 → 8.6 MB; Topo unchanged. Screenshots at 5 places: identical from map zoom 13.2; at 11.2 and 12.2 at most 0.03 % of pixels visibly differ, along the strip's edge. Measure again with `app/scripts/requests.mjs`.
+**Alternatives:** waiting a moment before each request, so passing tiles never ask: would cut the remaining cancelled ones on every layer, but slows every tile.
