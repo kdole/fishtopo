@@ -16,6 +16,7 @@ from shapely.geometry.polygon import orient
 from . import (
     bathy,
     build,
+    check,
     coast,
     confidence,
     contours,
@@ -353,12 +354,30 @@ def update_manifest(cfg: dict, out) -> None:
 def cmd_publish(args):
     cfg = load_config()
     reg = region(cfg, args.region)
-    out = dirs(cfg, reg.name)["out"]
+    if args.rollback is not None:
+        publish.rollback(cfg, reg.name, args.rollback)
+        return
+    d = dirs(cfg, reg.name)
+    out = d["out"]
     if not (out / "manifest.json").exists():
         raise SystemExit(
             f"nothing built for {reg.name}: run `fishtopo build --region {reg.name}`"
         )
-    publish.run(cfg, reg.name, out, args.dry_run, args.force, args.verify_only)
+
+    def check_depths() -> list[str]:
+        c = cfg["publish"]["check"]
+        pts = check.soundings(d["raw"], reg.area_lonlat(), c["min_band"])
+        return check.depths(out / "bathy-dem.pmtiles", pts, c)
+
+    publish.run(
+        cfg,
+        reg.name,
+        out,
+        args.dry_run,
+        args.force,
+        args.verify_only,
+        None if args.skip_checks else check_depths,
+    )
 
 
 def main():
@@ -397,6 +416,18 @@ def main():
         "--verify-only",
         action="store_true",
         help="only check the live build through the public URL (range requests, CORS)",
+    )
+    pb.add_argument(
+        "--skip-checks",
+        action="store_true",
+        help="publish although a layer shrank or depths are off the chart's (ADR-077)",
+    )
+    pb.add_argument(
+        "--rollback",
+        metavar="BUILD",
+        nargs="?",
+        const="",
+        help="make an earlier build live again; without BUILD, list them",
     )
     pb.set_defaults(func=cmd_publish)
     args = p.parse_args()

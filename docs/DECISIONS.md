@@ -749,3 +749,14 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - One request per tile however many ask for it, cancelled when all have given up, and the last 64 tiles per file kept in memory (`shareTiles`, `app/src/lib/tilebytes.ts`).
 **Consequences:** Photo's busiest 10 s: 3,968 → 890 requests (depths 2,864 → 102), 35 s in all 6,370 → 1,714 and 14.3 → 8.6 MB; Topo unchanged. Screenshots at 5 places: identical from map zoom 13.2; at 11.2 and 12.2 at most 0.03 % of pixels visibly differ, along the strip's edge. Measure again with `app/scripts/requests.mjs`.
 **Alternatives:** waiting a moment before each request, so passing tiles never ask: would cut the remaining cancelled ones on every layer, but slows every tile.
+
+## ADR-077 — A few checks before publishing, and a rollback command
+**2026-12-23 · Accepted** (Krishna: basic sanity checks against a failed or broken source; keep the pipeline simple and fast).
+**Context:** `fishtopo publish` checked that the uploaded bytes were the local ones, not that they made sense. A source that fails or changes (an empty answer, other units, a flipped sign, nodata without its tag) could have reached the map.
+**Decision:** before uploading, `publish` stops (`check.py`, numbers in `config.yaml` `publish.check`) if:
+- a layer of the live build is missing, or much smaller than there;
+- the depth tiles changed and, in any 0.1° square, their median is off the charts' soundings (ENC cells already downloaded) by more than 25 %, or any depth is past the deepest water here. In the build of 2026-12-22 the worst square is off by 17 %; the same build in feet or with the sign flipped fails in nearly every square.
+
+`--skip-checks` publishes anyway. `--rollback BUILD` makes an earlier build live again (without BUILD: lists them), after checking that all its files are there.
+**Consequences:** ~12 s more per publish that changes depths, nothing otherwise; builds are untouched. It doesn't catch small errors (1–2 m), a fault that covers less than about half of a square's soundings, or squares with under 20 soundings (~40 % of those that have any, mostly offshore).
+**Alternatives:** checksums for every download, limits on file formats and per source: more to maintain than the risk is worth.

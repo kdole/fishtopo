@@ -828,3 +828,10 @@ publish:                      # `fishtopo publish` (ADR-042); credentials: macOS
   manifest_max_age_s: 60      # Cache-Control on the pointer manifest: how long until a new build shows
   keychain_service: fishtopo-r2
   cors_check_origin: https://fishtopo.com  # verify reads as a browser on this origin would
+  check:                      # stops a publish when a source looks broken (ADR-077); --skip-checks overrides
+    min_layer_share: 0.7      # a layer smaller than this share of its live size
+    max_depth_error: 0.25     # median (map − chart) / (chart + 5 m) in a square; 0.17 at most in the build of 2026-12-22
+    square_deg: 0.1
+    min_soundings: 20         # squares with fewer aren't judged
+    min_band: 4               # charts used: approach and harbour
+    deepest_m: 5000           # the deepest water here is ~4,440 m

@@ -20,10 +20,13 @@ import re
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+
+from . import check
 
 log = logging.getLogger("fishtopo.publish")
 
@@ -247,9 +250,12 @@ def run(
     dry_run: bool = False,
     force: bool = False,
     verify_only: bool = False,
+    check_depths: Callable[[], list[str]] | None = None,
 ) -> None:
+    """`check_depths`: problems with the depth tiles, asked only when they changed; None skips every
+    check (ADR-077)."""
     with tempfile.TemporaryDirectory(dir=out_dir.parent, prefix=".publish-") as tmp:
-        _run(cfg, region, out_dir, Path(tmp), dry_run, force, verify_only)
+        _run(cfg, region, out_dir, Path(tmp), dry_run, force, verify_only, check_depths)
 
 
 def _run(
@@ -260,6 +266,7 @@ def _run(
     dry_run: bool,
     force: bool,
     verify_only: bool,
+    check_depths: Callable[[], list[str]] | None,
 ) -> None:
     pc = cfg["publish"]
     part_bytes = int(pc["max_file_mb"] * 1e6)
@@ -309,6 +316,21 @@ def _run(
         )
         verify(pc, prefix, live, out_dir, files)
         return
+    if check_depths:
+        sizes = {
+            k: (out_dir / v).stat().st_size for k, v in local_manifest["layers"].items()
+        }
+        problems = check.layers(sizes, live, pc["check"]["min_layer_share"])
+        dem = local_manifest["layers"].get("bathy-dem")
+        if dem is None or set(parts.get(dem, [dem])) & set(uploads):
+            problems += check_depths()
+        if problems:
+            raise SystemExit(
+                "not published:\n  "
+                + "\n  ".join(problems)
+                + "\nIf this is right, publish with --skip-checks."
+            )
+        log.info("checks passed")
     if dry_run:
         log.info(
             "dry run: would publish build %s (%d files to upload)", bid, len(uploads)
@@ -361,6 +383,30 @@ def _run(
         )
     log.info("published %s build %s (previous: %s)", region, bid, live_build or "none")
     verify(pc, prefix, manifest, out_dir, files)
+
+
+def rollback(cfg: dict, region: str, bid: str, s3=None) -> None:
+    """Point the region at an earlier build again: its kept manifest over the live one. Without a
+    build id, lists them."""
+    pc = cfg["publish"]
+    prefix, bucket = region_prefix(pc["prefix"], region), pc["bucket"]
+    s3 = s3 or s3_client(credentials(pc["keychain_service"]))
+    got = s3.list_objects_v2(Bucket=bucket, Prefix=prefix, Delimiter="/")
+    builds = [p["Prefix"][len(prefix) : -1] for p in got.get("CommonPrefixes", [])]
+    if bid not in builds:
+        raise SystemExit(f"builds of {region}: {', '.join(builds) or 'none'}")
+    body = s3.get_object(Bucket=bucket, Key=f"{prefix}{bid}/manifest.json")["Body"].read()  # fmt: skip
+    for f in json.loads(body)["files"].values():
+        if _head_size(s3, bucket, prefix + f["path"]) != f["bytes"]:
+            raise SystemExit(f"build {bid} is incomplete: {f['path']}")
+    s3.put_object(
+        Bucket=bucket,
+        Key=prefix + "manifest.json",
+        Body=body,
+        ContentType="application/json",
+        CacheControl=cache_control("manifest.json", pc["manifest_max_age_s"]),
+    )
+    log.info("%s is back on build %s; pages already open need a reload", region, bid)
 
 
 def _head_size(s3, bucket: str, key: str) -> int | None:
