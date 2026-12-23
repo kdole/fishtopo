@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
+_Last updated: 2026-12-23. The dated log up to this day is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
 - **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-22 16:58 (build `20261223T005055Z`) with the relief fixes of ADR-067 and ADR-068, no boat-heave filter (ADR-069) and NOAA's BlueTopo updates of September and December, ~4.5 GB in 25 MB pieces (ADR-070). The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
@@ -19,8 +19,8 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
 - 2026-12-22: low-confidence depths hatched to 100 ft, with a note on tap (ADR-073): live.
 - 2026-12-22: fewer rocks while zoomed out (ADR-074): crowded hazards appear as you zoom in, all from z16. Live.
 - 2026-12-22: ramp, parking and landmark labels were cut off by the base map's piers and the charted areas' outlines (Krishna, Pier 50): now drawn above both, below the hazard and aid icons (`ui/landmap.ts`). Live.
-- 2026-12-22: getting ready for a wider launch (ADR-072), live: the map keeps working when OpenFreeMap is down, About panel with a privacy note, contact address and data sources (out of the ⓘ popup), first-visit "Not for navigation", icons and link preview. Still to do before launch: security review part 2 with usage alerts, a check on real phones (iPhone and Android, mobile data).
-- 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Part 2 (infrastructure), 2026-12-23: deploys need approval, build and deploy jobs apart, all pinned (ADR-075; the first real deploy with it is still to be watched). Cloudflare budget alert set (2026-12-23): query strings and made-up file names get past the edge cache to R2, billed per read, and the Free plan can't ignore query strings, so the alert is the safeguard. Cloudflare settings checked by Krishna (domain auto-renew included), minimum TLS 1.2 on; DNSSEC switched on 2026-12-23, its DS record not at the registry yet (check `dig +short fishtopo.com DS`). Next: part 3, data pipeline.
+- 2026-12-22: getting ready for a wider launch (ADR-072), live: the map keeps working when OpenFreeMap is down, About panel with a privacy note, contact address and data sources (out of the ⓘ popup), first-visit "Not for navigation", icons and link preview. Still to do before launch: security review part 3, a check on real phones (iPhone and Android, mobile data).
+- 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Part 2 (infrastructure), 2026-12-23: deploys need approval, build and deploy jobs apart, all pinned (ADR-075; first deploy through it 2026-12-23, all smoke tests pass on the live site). Cloudflare budget alert set (2026-12-23): query strings and made-up file names get past the edge cache to R2, billed per read, and the Free plan can't ignore query strings, so the alert is the safeguard. Cloudflare settings checked by Krishna (domain auto-renew included), minimum TLS 1.2 on; DNSSEC active. Next: part 3, data pipeline (list below).
 - 2026-12-22: slow depth on tap, reported by a user (ADR-070): one request per tap instead of three, readout at once, files in 25 MB pieces; live. An uncached tile deep in a piece takes 0.6–1.3 s, was 5–13 s.
 - 2026-12-22: relief artifacts from Krishna's list fixed, rebuilt and published (ADR-067, ADR-068): waffle in the south bay and flat facets in deep water (Krishna confirmed both gone), and the staggered bars around the Monterey Peninsula: USGS's grid had been resampled twice, now undone (`sources/regrid.py`). In the finished tiles the bars are gone at both of Krishna's spots.
 - 2026-12-22: boat-heave filter dropped from the config, since it wore down real ledges (ADR-069).
@@ -50,6 +50,11 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 0. Is the privacy note in About right (ADR-072)?
 1. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015)?
 2. Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
+
+**Security review, still open (2026-12-23):**
+- Part 3, data pipeline: not started. Downloads (hosts, plain-http CSUMB, which files have no checksum: `sources/http.py`, `config.yaml`), zip extraction, GDAL and other parsers on downloaded files, subprocess arguments, Python dependencies, R2 credentials and `publish`, sanity checks against wrong depths.
+- DNS, low: no CAA record. DMARC is strict (`p=reject`, 2026-12-23) because no mail is sent from fishtopo.com: loosen it before ever sending.
+- Photo mode's excess depth-tile requests (Details below): being fixed in a session of its own (2026-12-23).
 
 **Known flaws (not fixed):**
 - Boat-heave bars (~5 cm in southern Monterey Bay, 0.1–0.3 m south of Point Lobos) show again since the build of 2026-12-22 16:58: the filter also removed real ledges, so the config no longer uses it (ADR-069). **Come back to it:** adjust it so real detail stays; ideas and test spots are in the ADR.
