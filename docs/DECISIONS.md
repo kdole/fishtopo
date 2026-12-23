@@ -691,8 +691,8 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Decision:**
 - `HeadSource` reads the first 96 KB of the depth file at the start (all its directories: 61 KB for the full area), so a tap needs one request.
 - The readout opens at once with position, hazards and MPA rules, and "Depth …" until the tile is in.
-- `publish.max_file_mb` 400 → 25, from the next publish on (the config changes once the rebuild of 2026-12-22 has ended).
-**Consequences:** First tap ~0.22 s instead of ~0.56 s on the same slowed connection, when cached. The uncached wait stays until the pieces are smaller; that should help the relief and photos too, which are read the same way. Smaller pieces: ~180 files instead of a dozen, and the photo files go up once more though they haven't changed. `app/scripts/tap-time.mjs` times taps.
+- `publish.max_file_mb` 400 → 25, from the publish of 2026-12-22 16:58 on.
+**Consequences:** First tap ~0.22 s instead of ~0.56 s on the same slowed connection, when cached. Uncached, 24 MB into a 25 MB piece: 0.6–1.3 s (6 pieces, after publishing), was 5–13 s near the end of a 400 MB one; the relief and photos are read the same way. ~190 files instead of about twenty; the photo files went up once more though they hadn't changed. `app/scripts/tap-time.mjs` times taps.
 
 ## ADR-071 — The live site takes no data address from the URL; content policy and other headers
 **2026-12-22 · Accepted** (Krishna; from the security review, application part).

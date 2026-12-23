@@ -815,7 +815,7 @@ publish:                      # `fishtopo publish` (ADR-042); credentials: macOS
   bucket: fishtopo-data
   public_url: https://data.fishtopo.com   # R2 custom domain; the app's production VITE_DATA_URL is <public_url>/<prefix>/
   prefix: tiles               # keys <prefix>/<region>/<build-id>/<file> (immutable) and <prefix>/<region>/manifest.json
-  max_file_mb: 400            # bigger files go up in pieces of this size: Cloudflare caches files up to 512 MB (ADR-061)
+  max_file_mb: 25             # bigger files go up in pieces of this size: an uncached read waits for the piece from its start (ADR-061, ADR-070)
   manifest_max_age_s: 60      # Cache-Control on the pointer manifest: how long until a new build shows
   keychain_service: fishtopo-r2
   cors_check_origin: https://fishtopo.com  # verify reads as a browser on this origin would
