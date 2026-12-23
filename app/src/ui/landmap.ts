@@ -223,6 +223,8 @@ export function wireLandMap(
   if (has("land-places")) {
     map.addSource("land-places", { type: "geojson", data: url("land-places") });
     const kind = ["get", "kind"];
+    // Over the base map's piers and the charted areas' outlines (ramps lie among them), under the hazard and aid icons.
+    const abovePiers = map.getLayer("navaids-light-ring") ? "navaids-light-ring" : firstLabel;
     // Text glyphs the label font has, so the test needs no icon set.
     const glyph = ["match", kind, "peak", "▲", "tower", "┻", "tank", "●", "lighthouse", "★", "ramp", "RAMP", "parking", "P", "•"];
     vec(["topo", "photo"], {
@@ -246,7 +248,7 @@ export function wireLandMap(
         "symbol-sort-key": ["match", kind, "peak", 0, "lighthouse", 0, "beach", 1, "ramp", 1, "cape", 2, "tower", 3, 4],
       },
       paint: {},
-    });
+    }, abovePiers);
   }
 
   // --- The base map's own land layers and labels, per option. ---

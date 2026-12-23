@@ -16,6 +16,7 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
 - **Tests:** pipeline 159, app 72. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
 ## Recent (2026-12-22)
+- 2026-12-22: ramp, parking and landmark labels were cut off by the base map's piers and the charted areas' outlines (Krishna, Pier 50): now drawn above both, below the hazard and aid icons (`ui/landmap.ts`). Committed, not pushed.
 - 2026-12-22: getting ready for a wider launch (ADR-072), live: the map keeps working when OpenFreeMap is down, About panel with a privacy note, contact address and data sources (out of the ⓘ popup), first-visit "Not for navigation", icons and link preview. Still to do before launch: security review part 2 with usage alerts, a check on real phones (iPhone and Android, mobile data).
 - 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Next: part 2 infrastructure, then part 3 data pipeline (after the rebuild).
 - 2026-12-22: slow depth on tap, reported by a user (ADR-070): one request per tap instead of three, readout at once, files in 25 MB pieces; live. An uncached tile deep in a piece takes 0.6–1.3 s, was 5–13 s.
