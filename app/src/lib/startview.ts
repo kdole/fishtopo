@@ -7,7 +7,8 @@ const mercX = (lon: number) => (lon + 180) / 360; // world = 0…1, y down, as M
 const mercY = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
 
 /**
- * Largest screen-shaped rectangle inside the region, as a map centre and zoom. The region's outline
+ * Largest screen-shaped rectangle inside the region and centred on its middle (north to south), as a
+ * map centre and zoom. The region's outline
  * follows the coast on its east side, where the base map has land to show, so there the rectangle may
  * reach the outline's easternmost point; on the other sides it stays inside the outline.
  */
@@ -30,17 +31,16 @@ export function startView(outline: LonLat[], widthPx: number, heightPx: number):
     return x;
   });
 
-  // Every run of rows: the rectangle it allows is limited by its height or by its narrowest row.
+  // Grow from the middle row: the rectangle is limited by its height or by its narrowest row.
   const aspect = widthPx / heightPx;
-  let best = { h: 0, x: 0, y: 0 };
-  for (let i = 0; i < ROWS; i++) {
-    let w = -Infinity;
-    for (let j = i; j < ROWS; j++) {
-      w = Math.max(w, west[j]!);
-      const h = Math.min((j - i + 1) * step, (east - w) / aspect);
-      if (h > best.h) best = { h, x: (w + east) / 2, y: top + ((i + j + 1) / 2) * step };
-    }
+  let best = { h: 0, x: 0 };
+  let w = -Infinity;
+  for (let i = ROWS / 2 - 1; i >= 0; i--) {
+    w = Math.max(w, west[i]!, west[ROWS - 1 - i]!);
+    const h = Math.min((ROWS - 2 * i) * step, (east - w) / aspect);
+    if (h > best.h) best = { h, x: (w + east) / 2 };
   }
-  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * best.y))) * 180) / Math.PI;
+  const y = top + (ROWS / 2) * step;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
   return { center: [best.x * 360 - 180, lat], zoom: Math.log2(heightPx / (best.h * 512)) };
 }

@@ -37,3 +37,8 @@ test("a slanted seaward side stays off screen", () => {
     expect(e.north).toBeLessThan(1.01);
   }
 });
+
+test("a wide screen opens on the middle of the region, not where the sea is widest", () => {
+  const slanted: LonLat[] = [[0, 1], [2, 1], [2, -1], [1, -1], [0, 1]];
+  expect(startView(slanted, 1440, 800).center[1]).toBeCloseTo(0, 2);
+});
