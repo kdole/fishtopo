@@ -148,6 +148,39 @@ await page.click(".mark-form >> text=Save");
 errors.splice(before); // the console error is expected here
 check((await page.evaluate(() => localStorage.getItem("fishtopo.marks"))) === "damaged", "unreadable stored marks are left alone");
 
+// Share: a view with a pin, Photo and hazards off opens the same in a fresh profile
+await page.evaluate(() => localStorage.removeItem("fishtopo.marks"));
+await page.reload();
+await ready();
+await page.click("#land-switch >> text=Photo");
+await page.click("#navaids-row");
+await tap(-122.517, 37.602);
+const pinned = await readout();
+await page.click("#readout >> text=Share");
+const link = await page.inputValue('#sheet input[aria-label="Link"]');
+check(/#map=14\/37\.6\/-122\.52&pin=37\.60\d*,-122\.51\d*&land=photo&off=navaids$/.test(link), `link: ${link}`);
+await shot("share");
+const friend = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
+friend.on("pageerror", (e) => errors.push(String(e)));
+await friend.addInitScript(() => localStorage.setItem("fishtopo.notice", "1"));
+const opened = async () => {
+  await friend.waitForSelector("#readout:not([hidden])", { timeout: 30_000 });
+  await friend.waitForFunction(() => !document.getElementById("readout-body").textContent.startsWith("Depth …"));
+};
+await friend.goto(link);
+await opened();
+const there = await friend.evaluate(() => {
+  const m = window.__fishtopoMap;
+  const { lat, lng } = m.getCenter();
+  return { view: [m.getZoom(), +lat.toFixed(3), +lng.toFixed(3)].join(), land: document.querySelector('#land-switch [aria-pressed="true"]').textContent, nav: m.getLayoutProperty("navaids-icon", "visibility"), mpa: m.getLayoutProperty("mpa-fill", "visibility"), saved: localStorage.getItem("fishtopo-land") };
+});
+check(JSON.stringify(there) === JSON.stringify({ view: "14,37.6,-122.52", land: "Photo", nav: "none", mpa: "visible", saved: null }), `opened: ${JSON.stringify(there)}`);
+check((await friend.textContent("#readout-body")).split("·")[0] === pinned.split("·")[0], "same depth at the pin");
+await friend.goto(link.replace(/#.*/, "#pin=37.59,-122.53")); // another link in the same tab
+await friend.waitForFunction(() => window.__fishtopoMap?.getZoom() === 15);
+await opened();
+check(/37° 35\.400′ N, 122° 31\.800′ W/.test(await friend.textContent("#readout-body")), "a second link in the same tab");
+
 await browser.close();
 if (errors.length) {
   console.error("FAIL\n" + errors.join("\n"));

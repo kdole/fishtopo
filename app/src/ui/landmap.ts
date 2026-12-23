@@ -2,6 +2,7 @@
  * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import type { PMTiles } from "pmtiles";
+import { parseView } from "../lib/viewlink";
 import { hasTile, shareTiles, type TileBytes } from "../lib/tilebytes";
 import { reliefTileSize } from "../lib/zoom";
 import { addCredits } from "./about";
@@ -14,6 +15,9 @@ const MODES = [
   ["photo", "Photo"],
 ] as const;
 type Mode = (typeof MODES)[number][0];
+let shown: Mode | undefined;
+/** The option on the map now; undefined without a land map. */
+export const landShown = () => shown;
 
 const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services";
 const HOSTED_MAX_ZOOM = 16; // the caches answer 404 past it
@@ -25,7 +29,7 @@ const DRYING_OPACITY = 0.5; // photo over the drying strip: the red still says i
 const DRYING_MIN_ZOOM = 13; // tile zoom; narrower than a pixel or two before
 const VEC = { source: "openmaptiles" };
 
-/** The option to start with: the address's, the last one chosen here, or topo. */
+/** The option to start with: the address's (`?land=`, or a shared view's), the last one chosen here, or topo. */
 export function landMode(): Mode {
   let saved: string | null = null;
   try {
@@ -33,7 +37,7 @@ export function landMode(): Mode {
   } catch {
     // storage blocked: the default
   }
-  const want = new URLSearchParams(location.search).get("land") || saved;
+  const want = new URLSearchParams(location.search).get("land") || parseView(location.hash)?.land || saved;
   return MODES.find(([m]) => m === want)?.[0] ?? "topo";
 }
 
@@ -274,6 +278,7 @@ export function wireLandMap(
 
   const buttons = new Map(MODES.map(([m, text]) => [m, button(text, () => choose(m))]));
   const show = (mode: Mode) => {
+    shown = mode;
     for (const [m, b] of buttons) b.setAttribute("aria-pressed", String(m === mode));
     const on = new Set(layers[mode]);
     for (const id of new Set(Object.values(layers).flat())) map.setLayoutProperty(id, "visibility", on.has(id) ? "visible" : "none");

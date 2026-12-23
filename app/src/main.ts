@@ -25,13 +25,15 @@ import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type
 import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
+import { parseView, viewLink } from "./lib/viewlink";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { addCredits, openAbout, showNotice, toggleAbout } from "./ui/about";
 import { button, h, svg } from "./ui/dom";
 import { confidenceLayers, confidenceNote } from "./ui/hatch";
-import { landMode, loadCoast, wireLandMap } from "./ui/landmap";
+import { landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
+import { openShare } from "./ui/share";
 import { closeSheet, sheetOpen } from "./ui/sheet";
 import { openSun } from "./ui/sun";
 import "./style.css";
@@ -119,11 +121,14 @@ async function main() {
   await styles;
   const container = document.getElementById("map")!;
   const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
+  const view = parseView(location.hash); // a shared view (ADR-078)
+  for (const k of view?.off ?? []) if (PANEL_LAYERS.includes(k)) (document.getElementById(`t-${k}`) as HTMLInputElement).checked = false;
+  addEventListener("hashchange", () => parseView(location.hash) && location.reload()); // another link opened in this tab
   const map = new MlMap({
     container,
     style: basemapStyle(location.href),
     transformRequest: (url, type) => ({ url: type === "Glyphs" ? glyphUrl(url, location.href) : url }),
-    ...startView(outline, container.clientWidth, container.clientHeight),
+    ...(view ? { center: toLngLat(view.center), zoom: view.zoom } : startView(outline, container.clientWidth, container.clientHeight)),
     maxPitch: 0,
     dragRotate: false,
     touchPitch: false,
@@ -148,6 +153,7 @@ async function main() {
     tools.marks = wireMarks(map, readout.show, readout.goTo);
     const measure = (tools.measure = wireMeasure(map));
     const { openList } = tools.marks;
+    if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
     map.addControl(
       toolbar([
         ["Measure", ICON_MEASURE, () => (measure.active() ? measure.stop() : readout.measure())],
@@ -160,6 +166,7 @@ async function main() {
             openSun(lat, lng);
           },
         ],
+        ["Share this view", ICON_SHARE, readout.share],
       ]),
       "top-right",
     );
@@ -451,6 +458,9 @@ function setVis(map: MlMap, ids: string[], on: boolean) {
   for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
 
+/** The panel's switches, `t-<name>`; the names are used in shared links. */
+const PANEL_LAYERS = ["mpa", "navaids"];
+const toLngLat = (p: { lat: number; lon: number }) => new LngLat(p.lon, p.lat);
 const MPA_LAYERS = ["mpa-fill", "mpa-line", "mpa-line-closure", "mpa-label"];
 const NAV_LAYERS = ["navaids-area-fill", "navaids-area-line", "navaids-light-ring", "navaids-icon", "navaids-label"];
 
@@ -506,6 +516,8 @@ const ICON_SUN = svg(
   '<circle cx="10" cy="10" r="3.5"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/>',
 );
 
+const ICON_SHARE = svg('<path d="M10 12.5V2.5M6.5 5.5L10 2l3.5 3.5M6.5 8.5h-2v9h11v-9h-2"/>');
+
 /** Buttons under the zoom and location controls: [name, icon, action]. */
 function toolbar(items: [string, string, () => void][]): IControl {
   const el = h("div", { className: "maplibregl-ctrl maplibregl-ctrl-group tools" });
@@ -546,6 +558,12 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     closeSheet();
     tools.measure?.start(from);
   };
+  const share = () => {
+    const { lat, lng: lon } = map.getCenter();
+    const off = PANEL_LAYERS.filter((k) => !(document.getElementById(`t-${k}`) as HTMLInputElement).checked);
+    const pin = spot ? { lat: spot.lat, lon: spot.lng } : undefined;
+    openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off }), !!pin);
+  };
   const show = (at: LngLat) => {
     const id = ++tap;
     const saved = tools.marks?.at(map.project(at)) ?? null;
@@ -570,6 +588,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
       ...(tools.measure ? [button("Measure", () => measure(ll))] : []),
       button("Sun, weather", () => openSun(ll.lat, ll.lng)),
+      button("Share", share),
     );
     out.hidden = false;
     // A tap low on the map can land under the readout: slide the map up until the mark clears it.
@@ -595,23 +614,28 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     else if (tools.measure?.active()) tools.measure.stop();
     else dismiss();
   });
+  /** Mark a spot, and show its readout once its tiles are drawn (the readout looks at them). */
+  const showWhenDrawn = (ll: LngLat) => {
+    dismiss();
+    const id = tap;
+    spot = ll;
+    mark.setLngLat(ll).addTo(map);
+    const ready = () => {
+      clearTimeout(timer);
+      map.off("idle", ready);
+      if (id === tap) show(ll);
+    };
+    const timer = setTimeout(ready, 4000); // slow connection: the depth is worth more than the wait
+    map.on("idle", ready);
+  };
   return {
     show,
-    /** Move to a spot, then show it once its tiles are drawn (the readout looks at them). */
+    showWhenDrawn,
+    share,
     goTo(ll: LngLat) {
       tools.measure?.stop();
-      dismiss();
-      const id = tap;
-      spot = ll;
-      mark.setLngLat(ll).addTo(map);
+      showWhenDrawn(ll);
       map.jumpTo({ center: ll, zoom: Math.max(map.getZoom(), 13) });
-      const ready = () => {
-        clearTimeout(timer);
-        map.off("idle", ready);
-        if (id === tap) show(ll);
-      };
-      const timer = setTimeout(ready, 4000); // slow connection: the depth is worth more than the wait
-      map.on("idle", ready);
     },
     measure,
     spot: () => spot,

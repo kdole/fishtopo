@@ -760,3 +760,10 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 `--skip-checks` publishes anyway. `--rollback BUILD` makes an earlier build live again (without BUILD: lists them), after checking that all its files are there.
 **Consequences:** ~12 s more per publish that changes depths, nothing otherwise; builds are untouched. It doesn't catch small errors (1–2 m), a fault that covers less than about half of a square's soundings, or squares with under 20 soundings (~40 % of those that have any, mostly offshore).
 **Alternatives:** checksums for every download, limits on file formats and per source: more to maintain than the risk is worth.
+
+## ADR-078 — Links to a view of the map
+**2026-12-23 · Accepted** (Krishna asked for it).
+**Decision:** "Share this view" (toolbar, and "Share" in the readout) gives a link such as `https://fishtopo.com/#map=15/37.5368/-122.5291&pin=37.5368,-122.5291&land=photo&off=mpa,navaids`: zoom and centre, the tapped spot, the land map, the panel's switched-off layers (`lib/viewlink.ts`, `ui/share.ts`). `#pin=<lat>,<lon>` alone works too (zoom 15). Opening one shows the pin with its readout. The land map from a link isn't stored as the recipient's own choice.
+- Everything is after the `#`: browsers don't send that part to a server, so shared spots reach neither our logs nor the referrer.
+- A link holds only numbers and layer names, nothing that says where data comes from (ADR-071); what doesn't parse is ignored.
+**Consequences:** the same centre and zoom show more or less around them on another screen size. The address bar doesn't follow the map. Names and notes of marks aren't shared. A new switch in the panel belongs in `PANEL_LAYERS` (`main.ts`).

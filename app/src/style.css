@@ -18,19 +18,19 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
-  background: rgba(20,40,70,0.9); color: #fff; padding: 6px 4px 6px 12px; border-radius: 14px; font-size: 14px;
+  background: rgba(20,40,70,0.9); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 14px;
   white-space: nowrap; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
-  display: flex; align-items: flex-start;
 }
 #readout[hidden] { display: none; }
-#readout-main { min-width: 0; }
-#readout-body { line-height: 18px; max-height: 45vh; overflow-y: auto; }
+/* the text keeps clear of the ×; the buttons below it use the whole width */
+#readout-body { padding-right: 30px; line-height: 18px; max-height: 45vh; overflow-y: auto; }
 #readout .note { white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
-#readout-actions { display: flex; gap: 6px; margin: 8px 0 2px; }
+#readout-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
 #readout-actions button, #measure button {
   font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,0.16); border: 0; border-radius: 8px;
   min-height: 36px; padding: 0 10px; cursor: pointer;
 }
+#readout-actions button { padding: 0 8px; } /* four in a row on a 360 px phone */
 #measure button:disabled { opacity: 0.4; cursor: default; }
 #measure {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
@@ -94,7 +94,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 /* 40 px touch target; the negative margins make it one 18 px text line high, so the × (drawn, not a
    font glyph, which sits off centre) is level with the depth */
 #readout-close {
-  flex: none; width: 40px; height: 40px; margin: -11px 0; padding: 0; border: 0; background: none;
+  position: absolute; top: -3px; right: -3px; width: 40px; height: 37px; padding: 0; border: 0; background: none;
   display: grid; place-items: center; cursor: pointer;
 }
 #readout-close path { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
