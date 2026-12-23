@@ -16,7 +16,7 @@ _Last updated: 2026-12-23. The dated log up to this day is in [archive/progress-
 - **Tests:** pipeline 164, app 78. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
 ## Recent (2026-12-23)
-- 2026-12-23: Photo mode's excess depth-tile requests fixed (ADR-076): busiest 10 s of a restless phone user 3,968 → 890 requests (Topo ~800), the drying strip looks the same. Pushed; live once the deploy is approved.
+- 2026-12-23: Photo mode's excess depth-tile requests fixed (ADR-076): busiest 10 s of a restless phone user 3,968 → 890 requests (Topo ~800), the drying strip looks the same. Live, measured there: 895 (Topo 800). All four smoke tests pass on the live site (run `smoke:security` and `smoke:launch` on their own: they timed out with six runs at once).
 - 2026-12-22: low-confidence depths hatched to 100 ft, with a note on tap (ADR-073): live.
 - 2026-12-22: fewer rocks while zoomed out (ADR-074): crowded hazards appear as you zoom in, all from z16. Live.
 - 2026-12-22: ramp, parking and landmark labels were cut off by the base map's piers and the charted areas' outlines (Krishna, Pier 50): now drawn above both, below the hazard and aid icons (`ui/landmap.ts`). Live.
