@@ -1,4 +1,4 @@
-"""`fishtopo build --region <name> [--steps merge relief dem contours mpa navaids land-topo land-photo] [--workers N] [--force]`."""
+"""`fishtopo build --region <name> [--steps merge relief dem contours confidence mpa navaids land-topo land-photo] [--workers N] [--force]`."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from . import (
     bathy,
     build,
     coast,
+    confidence,
     contours,
     landmap,
     mpa,
@@ -30,7 +31,11 @@ from .config import REPO_DIR, dirs, grid_on, levels, load_config, region
 
 RASTER_STEPS = ("merge", "relief", "dem", "contours")
 LAYER_STEPS = ("mpa", "navaids")  # need only the region outline (ADR-045, ADR-046)
-STEPS = (*RASTER_STEPS, *LAYER_STEPS)
+STEPS = (
+    *RASTER_STEPS,
+    "confidence",
+    *LAYER_STEPS,
+)  # confidence: needs the merge (ADR-073)
 OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
 CSUMB_ATTRIBUTION = "Seafloor off San Gregorio and Big Sur: Seafloor Mapping Lab, California State University Monterey Bay."
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), USACE JALBTCX lidar, NOAA BlueTopo. Not for navigation."
@@ -65,6 +70,8 @@ def cmd_build(args):
     if "land-photo" in steps:
         landmap.build_photo(cfg, reg.name, reg.area_lonlat(), d)
     if not set(steps) & set(RASTER_STEPS):
+        if "confidence" in steps:
+            build_confidence(cfg, reg, d, args.workers)
         update_manifest(cfg, d["out"])
         log.info("done in %.1f s → %s", time.time() - t0, d["out"])
         return
@@ -235,6 +242,9 @@ def cmd_build(args):
             build.region_blocks(cfg, reg, land)[0],
         )
 
+    if "confidence" in steps:
+        build_confidence(cfg, reg, d, args.workers)
+
     # Land polygon for the app to draw above the bathymetry (ADR-011): the coast matches the mask exactly.
     (d["out"] / "land.geojson").write_text(coast.geojson(shore))
     (d["out"] / "manifest.json").write_text(
@@ -281,7 +291,18 @@ def cmd_build(args):
     log.info("done in %.1f s → %s", time.time() - t0, d["out"])
 
 
+def build_confidence(cfg: dict, reg, d: dict, workers: int | None) -> None:
+    confidence.build(
+        cfg,
+        reg,
+        d["work"],
+        d["out"] / "confidence.pmtiles",
+        workers or cfg["blocks"]["workers"],
+    )
+
+
 EXTRA_LAYERS = {
+    "confidence": "confidence.pmtiles",
     "mpa": "mpa.geojson",
     "navaids": "navaids.pmtiles",
     "land-topo": "land-topo.pmtiles",

@@ -36,7 +36,7 @@ export function openAbout(sources = false) {
       ),
       section(
         "Where to be careful",
-        ["Detail varies. Some places were last surveyed in the 1930s, and gaps, often in the surf and close to rocks, are filled in by estimate. Where the map looks smooth, the real bottom may not be."],
+        ["Diagonal lines mark shallow water (to 100 ft) known only from old surveys or chart soundings: where it looks smooth, the real bottom may not be. Deeper, tap to see if a depth is low confidence. Water without lines can be wrong too."],
         ["Some marks aren't real: parallel bars, straight edges where surveys meet, small lumps along beaches. Sandbars and channels move, and not every rock is shown."],
         ["Fishing rules change. Check the official rules before you fish; each protected area links to them."],
       ),

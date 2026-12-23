@@ -727,6 +727,15 @@ land:
   dry_cell_m: 2.0           # traced on this grid
   dry_min_area_m2: 50       # smaller dry pieces and holes are dropped (speckle, spikes)
 
+confidence:                 # where the depths are chart soundings or old surveys (ADR-073): `fishtopo build --steps confidence`, after the merge
+  hatch_ft: 100             # the app hatches these areas down to here; deeper, half the water would be hatched: only a note on tap
+  cell_m: 8                 # traced on this grid (about a screen pixel at z14); areas with only coarser levels on the second
+  deep_cell_m: 16
+  min_area_m2: 1000         # smaller areas and holes are dropped
+  min_zoom: 8               # vector tile zooms (the app overzooms past max_zoom)
+  hatch_min_zoom: 11
+  max_zoom: 13
+
 mpa:                        # California marine protected areas (ADR-045): `fishtopo build --steps mpa`, every region
   service_url: https://services2.arcgis.com/Uq9r85Potqm3MfRV/ArcGIS/rest/services/biosds582_fpu/FeatureServer/0
   attribution: "MPAs: California Department of Fish and Wildlife (CC BY 4.0). Federal closures: NOAA Fisheries."

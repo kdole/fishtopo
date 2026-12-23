@@ -60,7 +60,7 @@ How it works: ARCHITECTURE.md.
 - [x] USACE NCMP 2010 / 2014 topobathy lidar (ADR-053)
 - [x] Charted rocks and islets in low-confidence water (ADR-054)
 - [ ] Other inshore sources where nothing better exists (data-sources.md §Candidates)
-- [ ] Mark low-confidence areas (pre-1990 / interpolated / chart-derived) in the app
+- [x] Mark low-confidence areas (pre-1990 / interpolated / chart-derived) in the app (ADR-073)
 - [ ] Known processing problems: Pillar Point Harbor facets, drying strip next to the coast, survey-line streaks in sand, unsurveyed strip against the rocks (PROGRESS.md §Open questions)
 - [ ] Seafloor character (rock / sediment, CSMP) as a "where's the reef" layer
 - [ ] Tuning: ramp, hillshade exaggeration, contour smoothing per zoom

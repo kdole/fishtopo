@@ -104,6 +104,26 @@ await page
 await page.keyboard.press("Escape");
 if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("Escape didn't clear the readout and mark");
 
+// Low-confidence depths (ADR-073): the chart-sounding shallows inside Duxbury Reef are hatched and say so on tap; the surveyed reef isn't.
+if (await page.evaluate(() => !!window.__fishtopoMap.getLayer("confidence-hatch"))) {
+  const was = await page.evaluate(() => [window.__fishtopoMap.getCenter().toArray(), window.__fishtopoMap.getZoom()]);
+  await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.7, 37.888], zoom: 13.6 }));
+  await idle();
+  for (const [at, low] of [[[-122.6915, 37.89], true], [[-122.705, 37.8825], false]]) {
+    const { x, y, hatched } = await page.evaluate((ll) => {
+      const p = window.__fishtopoMap.project(ll);
+      return { x: p.x, y: p.y, hatched: window.__fishtopoMap.queryRenderedFeatures(p, { layers: ["confidence-hatch"] }).length > 0 };
+    }, at);
+    await page.mouse.click(x, y);
+    await page.waitForFunction(hasDepth, null, { timeout: 10_000 });
+    const said = (await page.textContent("#readout-body")).includes("Low confidence");
+    if (hatched !== low || said !== low) errors.push(`low confidence at ${at}: hatched ${hatched}, said ${said}, expected ${low}`);
+    await page.keyboard.press("Escape");
+  }
+  await page.evaluate(([center, zoom]) => window.__fishtopoMap.jumpTo({ center, zoom }), was);
+  await idle();
+}
+
 // Land map (ADR-050): topo first, each option switches and draws, and the choice survives a reload.
 const landLayers = () =>
   page.evaluate(() => {

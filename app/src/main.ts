@@ -28,6 +28,7 @@ import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { addCredits, openAbout, showNotice, toggleAbout } from "./ui/about";
 import { button, h, svg } from "./ui/dom";
+import { confidenceLayers, confidenceNote } from "./ui/hatch";
 import { landMode, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
@@ -247,6 +248,7 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
         }) as LayerSpecification,
     ),
     { id: "fishtopo-outside", type: "fill", source: "outside", paint: { "fill-color": water } },
+    ...("confidence" in m.layers ? confidenceLayers(map, url("confidence")) : []),
     {
       id: "contours-line",
       type: "line",
@@ -562,7 +564,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       });
     const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
-    body.replaceChildren(line, ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll));
+    body.replaceChildren(line, ...confidenceNote(map, ll), ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll));
     const { marks } = tools;
     actions.replaceChildren(
       ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
