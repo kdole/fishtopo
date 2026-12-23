@@ -5,7 +5,8 @@ beacons, lights and fog signals. Where cells of different bands overlap, only th
 objects are kept (each band's `M_COVR` coverage minus that of finer bands). Lights and fog signals are
 attached to the buoy or beacon they stand on; the rest stay as lights (lighthouses, lights on land).
 S-57 codes are decoded here into plain-language text, so the app only displays it. Depths: S-57
-`VALSOU` is metres below chart datum (MLLW for NOAA); stored as `elev_m` (positive up, ADR-005)."""
+`VALSOU` is metres below chart datum (MLLW for NOAA); stored as `elev_m` (positive up, ADR-005). Crowded
+hazards get a zoom to appear at (`show_z`, ADR-074)."""
 
 from __future__ import annotations
 
@@ -24,6 +25,9 @@ from .sources import noaa_enc
 log = logging.getLogger(__name__)
 
 HAZARDS = ("UWTROC", "OBSTRN", "WRECKS")
+THIN_ORDER = ("wreck", "obstruction", "rock")  # who gets the room first (ADR-074)
+THIN_PX = 20  # least distance between hazards drawn while zoomed out
+THIN_ZOOMS = range(12, 16)  # hazards are drawn from z12, all of them from z16
 BUOYS = ("BOYLAT", "BOYSAW", "BOYSPP", "BOYCAR", "BOYISD")
 BEACONS = ("BCNLAT", "BCNSPP", "BCNCAR", "BCNISD", "BCNSAW")
 STRUCTURES = (
@@ -343,6 +347,51 @@ def attach_lights(
     return others + list(merged.values())
 
 
+def thin(
+    feats: list[dict], px: float = THIN_PX, zooms: range = THIN_ZOOMS
+) -> list[dict]:
+    """Gives each hazard point `show_z`, the first map zoom it is drawn at (ADR-074), so that at
+    every zoom in `zooms` those drawn are at least `px` screen pixels apart; past them all are. A
+    hazard still hidden always has a drawn one within `px`, so none on its own is ever left out.
+    Wrecks first, then obstructions, then rocks; the highest charted first within each."""
+    pts = [
+        f
+        for f in feats
+        if f["geometry"]["type"] == "Point" and f["properties"]["kind"] in THIN_ORDER
+    ]
+    xy = []  # Web Mercator as a fraction of the world's width
+    for f in pts:
+        lon, lat = f["geometry"]["coordinates"]
+        xy.append((lon / 360, math.asinh(math.tan(math.radians(lat))) / (2 * math.pi)))
+
+    def rank(i: int):
+        p = pts[i]["properties"]
+        return THIN_ORDER.index(p["kind"]), -p.get("elev_m", -math.inf), xy[i]
+
+    order = sorted(range(len(pts)), key=rank)
+    shown: dict[int, int] = {}
+    for z in zooms:
+        d = px / (512 * 2**z)  # MapLibre's zoom: a world 512 px wide at z0
+        cells: dict[tuple[int, int], list[int]] = {}
+        # those of the zooms before stay, then as many more as fit
+        for i in [*shown, *(i for i in order if i not in shown)]:
+            cx, cy = int(xy[i][0] // d), int(xy[i][1] // d)
+            if i not in shown:
+                near = (
+                    j
+                    for a in (-1, 0, 1)
+                    for b in (-1, 0, 1)
+                    for j in cells.get((cx + a, cy + b), ())
+                )
+                if any(math.dist(xy[i], xy[j]) < d for j in near):
+                    continue
+                shown[i] = z
+            cells.setdefault((cx, cy), []).append(i)
+    for i, f in enumerate(pts):
+        f["properties"]["show_z"] = shown.get(i, zooms.stop)
+    return feats
+
+
 def _rounded(geo: dict, nd: int = 7) -> dict:
     def r(c):
         return (
@@ -382,7 +431,7 @@ def features(cells: list[tuple[noaa_enc.Cell, Path]], area: BaseGeometry) -> lis
         for f in out
         if f["geometry"]["type"] != "Point" and f["properties"]["kind"] != "structure"
     ]
-    return attach_lights(pts) + rest
+    return thin(attach_lights(pts)) + rest
 
 
 def build(ecfg: dict, raw: Path, work: Path, area: BaseGeometry, dest: Path) -> int:

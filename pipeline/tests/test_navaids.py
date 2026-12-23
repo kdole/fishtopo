@@ -1,3 +1,5 @@
+from itertools import pairwise
+
 from shapely.geometry import LineString, Point, box, shape
 
 from fishtopo import navaids
@@ -107,3 +109,28 @@ def test_attach_lights_to_buoys_and_name_lighthouses():
     assert by_kind["light"]["name"] == "Test Point Light"
     assert by_kind["light"]["light"] == "Fl W 15s; F R"
     assert shape(out[1]["geometry"]).equals(Point(-122.4, 37.6))
+
+
+def test_thin_spaces_hazards_out_and_leaves_none_alone():
+    px = lambda z, n: (
+        n * 360 / (512 * 2**z)
+    )  # n screen pixels at zoom z, in degrees of longitude
+    row = [_pt(-122 + px(16, 9 * i), 38, kind="rock") for i in range(200)]
+    alone = _pt(-121, 38, kind="rock")
+    wreck = _pt(-122 + px(16, 4), 38, kind="wreck")
+    buoy = _pt(-122, 38, kind="buoy")
+    navaids.thin([*row, alone, wreck, buoy], px=40, zooms=range(12, 16))
+    z_of = lambda f: f["properties"]["show_z"]
+    assert z_of(alone) == z_of(wreck) == 12
+    assert "show_z" not in buoy["properties"]
+    x = lambda f: f["geometry"]["coordinates"][0]
+    hazards = [*row, alone, wreck]
+    last = 0
+    for z in range(12, 16):
+        on = sorted(x(f) for f in hazards if z_of(f) <= z)
+        assert len(on) > last
+        last = len(on)
+        d = px(z, 40)
+        assert min(b - a for a, b in pairwise(on)) >= d * 0.999
+        assert all(min(abs(x(f) - o) for o in on) < d for f in hazards)
+    assert max(map(z_of, hazards)) == 16  # all drawn from here on

@@ -211,6 +211,8 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   const isPoint = ["==", ["geometry-type"], "Point"];
   const isAid = ["in", kind, ["literal", ["buoy", "beacon"]]];
   const isHazard = ["in", kind, ["literal", ["rock", "obstruction", "wreck"]]];
+  // Crowded hazards wait for a closer zoom (ADR-074); tiles from before that have no show_z.
+  const hazardShown = [">=", ["zoom"], ["coalesce", ["get", "show_z"], 12]];
   const nav = { source: "navaids", "source-layer": "navaids" };
   // Outside the region there are no tiles: cover it with the base map's water. The hole must wind
   // opposite to the outer ring (clockwise), or MapLibre reads it as a second polygon.
@@ -365,13 +367,13 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
                 ["==", kind, "light"],
                 ["all", isAid, [">=", ["zoom"], 10]],
                 ["all", ["==", kind, "kelp"], [">=", ["zoom"], 11]],
-                ["all", isHazard, [">=", ["zoom"], 12]],
+                ["all", isHazard, hazardShown],
               ],
             ],
             layout: {
               "icon-image": ICON_ID_EXPRESSION,
               "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 15, 0.9],
-              "icon-allow-overlap": true, // never hide a hazard to make room
+              "icon-allow-overlap": true, // never hide a hazard for a label
               "icon-ignore-placement": true,
             },
           },
@@ -380,7 +382,7 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
             type: "symbol",
             ...nav,
             minzoom: 13,
-            filter: ["all", isPoint, ["any", ["has", "light"], ["all", isHazard, ["has", "elev_m"], [">=", ["zoom"], 14]]]],
+            filter: ["all", isPoint, ["any", ["has", "light"], ["all", isHazard, ["has", "elev_m"], [">=", ["zoom"], 14], hazardShown]]],
             layout: {
               // light characteristics, or a hazard's depth in ft ("(2)" = dries 2 ft, as on charts)
               "text-field": [

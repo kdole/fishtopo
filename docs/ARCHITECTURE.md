@@ -48,7 +48,7 @@ fishtopo/
 │   │   ├── tiles.py            per-zoom raster pyramids → PMTiles; tile stats
 │   │   ├── contours.py         per block on its finest level: smoothed DEM in ft → gdal_contour → clip; join → tippecanoe → PMTiles
 │   │   ├── mpa.py              CDFW marine protected areas → region-cut GeoJSON with label points (ADR-045)
-│   │   └── navaids.py          ENC hazards and aids: decode S-57, finest band per spot, lights onto buoys → PMTiles (ADR-046)
+│   │   └── navaids.py          ENC hazards and aids: decode S-57, finest band per spot, lights onto buoys, crowded hazards by zoom (`show_z`) → PMTiles (ADR-046, ADR-074)
 │   ├── data/                   gitignored: raw/<source>/, work/<region>/, out/<region>/
 │   ├── notebooks/              phase0_sources.py (coverage plot), preview.py (mosaic a PMTiles zoom), compare_dem.py (diff two merge outputs, levels stacked), compare_tiles.py (diff two builds' tiles), block_seams.py (steps along block edges), merge_trial.py (timings), make_stage_polygon.py (`norcal`'s outlines)
 │   └── tests/
