@@ -1,0 +1,8 @@
+{
+  "name": "fishtopo-deploy",
+  "private": true,
+  "description": "Only the deploy tool, locked with everything it depends on: the deploy job installs this and nothing else (ADR-075)",
+  "dependencies": {
+    "wrangler": "4.176.0"
+  }
+}

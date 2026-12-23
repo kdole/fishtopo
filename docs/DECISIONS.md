@@ -729,3 +729,13 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - App (`ui/hatch.ts`): thin diagonal lines over `shallow`, fading in over z11.5–13, under the contours; a tap in `all` adds "Low confidence: old survey or chart soundings". About explains the lines. No switch in the panel.
 **Consequences:** 2 min 39 s for `norcal`, 1.8 MB; 15,426 km² in all, 314 km² hatched. No lines doesn't mean accurate: sand moves, USGS's bay models mix survey dates and GMRT mixes sonar with estimates, and neither is marked. The tracing takes most of the time, per pixel: 4 m cells took over 6 min.
 **Alternatives:** a note on tap only (nobody taps what looks fine); weaker shading there (rejected in ADR-040).
+
+## ADR-075 — Deploys wait for approval; separate build and deploy jobs, everything pinned
+**2026-12-23 · Accepted** (Krishna; from the security review, infrastructure part). Builds on ADR-043.
+**Context:** Whoever could push to main could change the live site with nobody looking, and a changed workflow could read the Cloudflare token. The build tools ran in the same job as the deploy, before the step that holds that token; `npx wrangler@4.176.0` fixed wrangler's own version but not everything it depends on; the actions were named by tags, which can be moved to other code.
+**Decision:**
+- GitHub settings (Krishna, 2026-12-23): the `production` environment needs Krishna's approval, administrators can't bypass it; ruleset `protect main` blocks deleting main and force pushes. Direct pushes stay allowed.
+- `deploy-app.yml` has two jobs. `build` (no secrets) installs, tests, builds and checks, and hands over `dist` as an artifact. `deploy` waits for the approval, then uploads that artifact with wrangler from `app/deploy/`, a package of its own with its own lockfile, installed without install scripts and without a cache. It doesn't check out the app's code.
+- Actions are pinned to commits, with the version in a comment.
+**Consequences:** One approval per deploy (Actions → the run → Review deployments); a waiting run holds up later ones, and lapses after 30 days. Tests finish before the approval is asked for. A bad package in the build could still change the site's files, but not take the token. Updating wrangler: change `app/deploy/package.json`, then `npm install --package-lock-only --ignore-scripts` there. Pinned actions don't update themselves.
+**Alternatives:** pull requests with required checks: more steps, and little gain for one developer.

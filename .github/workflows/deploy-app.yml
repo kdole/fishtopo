@@ -1,8 +1,13 @@
 # Build, test and deploy the app to Cloudflare (Worker with static assets, ADR-043) on push to main.
+# Two jobs (ADR-075): `build` runs the app's packages and has no secrets; `deploy` waits for Krishna's
+# approval (required reviewer of the `production` environment), then uploads what `build` made, with
+# nothing installed but wrangler, locked in app/deploy/package-lock.json.
 # Secrets live in the `production` environment, whose deployment branches are main only, so a
 # workflow on any other branch can't read them: CLOUDFLARE_API_TOKEN (fishtopo-deploy: Workers
 # Scripts Edit, this account only) and CLOUDFLARE_ACCOUNT_ID. Run by hand from the Actions tab
 # (workflow_dispatch, on main) to redeploy.
+# Actions are pinned to commits: a tag can be moved to other code. To update one, take the new
+# release's commit from its repository and change the comment with it.
 name: Deploy app
 on:
   push:
@@ -15,17 +20,17 @@ concurrency:
   group: deploy-app
   cancel-in-progress: false
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://fishtopo.com
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -38,7 +43,40 @@ jobs:
       - run: npm run build # reads app/.env.production: tiles from https://data.fishtopo.com/tiles/
       - run: node scripts/check-build.mjs # no ?data= / ?region=, content policy intact (ADR-071)
       - run: grep -rq "Not for navigation" dist/assets # in the info (ⓘ) popup
-      - run: npx --yes wrangler@4.176.0 deploy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: app/dist
+          if-no-files-found: error
+          retention-days: 30 # as long as an approval can wait
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://fishtopo.com
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: | # what the deploy needs; the app's own code comes built
+            app/deploy
+            app/wrangler.jsonc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false # nothing from a cache another job could have written
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: app/dist
+      - run: npm ci --ignore-scripts --prefix deploy
+      - run: ./deploy/node_modules/.bin/wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
