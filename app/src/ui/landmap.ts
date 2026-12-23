@@ -3,6 +3,7 @@
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import type { PMTiles } from "pmtiles";
 import { reliefTileSize } from "../lib/zoom";
+import { addCredits } from "./about";
 import { button, h } from "./dom";
 
 const MODES = [
@@ -153,10 +154,11 @@ export function wireLandMap(
     });
   };
   own("land-topo");
-  raster("topo", "land-topo", { minzoom: 8, maxzoom: 16, attribution: TOPO_CREDIT });
+  addCredits(TOPO_CREDIT, has("land-photo") ? PHOTO_CREDIT : HOSTED_PHOTO_CREDIT);
+  raster("topo", "land-topo", { minzoom: 8, maxzoom: 16 });
   if (has("land-photo")) {
     own("land-photo");
-    raster("photo", "land-photo", { minzoom: 8, maxzoom: 16, attribution: PHOTO_CREDIT });
+    raster("photo", "land-photo", { minzoom: 8, maxzoom: 16 });
     if (has("land-photo-fine")) {
       own("land-photo-fine"); // near the sea and over the drying strip only; elsewhere z16 shows through
       raster("photo", "land-photo-fine", { minzoom: 17, maxzoom: 18 });
@@ -170,7 +172,7 @@ export function wireLandMap(
     }
   } else {
     tiles.set("land-photo", hosted("USGSImageryOnly"));
-    raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM, attribution: HOSTED_PHOTO_CREDIT });
+    raster("photo", "land-photo", { maxzoom: HOSTED_MAX_ZOOM });
   }
   const vec = (modes: Mode[], l: object, before = aboveLand) => add(modes, l as LayerSpecification, before);
 

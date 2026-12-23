@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>FishTopo</title>
+    <title>FishTopo: seafloor maps for fishing the California coast</title>
+    <meta name="description" content="Free, high-resolution seafloor maps for fishing from Cape Mendocino to Point Sur, including San Francisco Bay: reefs, ledges and depths, hazards and protected areas. Not for navigation." />
+    <meta name="theme-color" content="#14406e" />
+    <meta name="apple-mobile-web-app-title" content="FishTopo" />
+    <link rel="canonical" href="https://fishtopo.com/" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FishTopo" />
+    <meta property="og:url" content="https://fishtopo.com/" />
+    <meta property="og:title" content="FishTopo: seafloor maps for fishing the California coast" />
+    <meta property="og:description" content="Free, high-resolution seafloor maps from Cape Mendocino to Point Sur, including San Francisco Bay. Not for navigation." />
+    <meta property="og:image" content="https://fishtopo.com/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Shaded-relief map of reefs on the seafloor off the California coast" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- The map has its size even if the stylesheet fails: MapLibre throws on an empty one. -->
     <style>
       #map { position: fixed; inset: 0; height: 100%; }
@@ -12,7 +29,7 @@
   <body>
     <div id="map"></div>
     <div id="panel">
-      <div class="title">FishTopo</div>
+      <div class="title">FishTopo <button id="about" type="button">About</button></div>
       <label id="mpa-row"><input type="checkbox" id="t-mpa" checked /> Protected areas (MPA)</label>
       <div id="mpa-key" hidden></div>
       <label id="navaids-row"><input type="checkbox" id="t-navaids" checked /> Hazards and nav aids</label>

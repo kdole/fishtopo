@@ -14,7 +14,9 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type PMTiles, Protocol } from "pmtiles";
+import { basemapStyle, glyphUrl } from "./lib/basemap";
 import { formatLatLon } from "./lib/coords";
+import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
@@ -24,6 +26,7 @@ import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
+import { addCredits, openAbout, showNotice, toggleAbout } from "./ui/about";
 import { button, h, svg } from "./ui/dom";
 import { landMode, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
@@ -31,8 +34,6 @@ import { type Measure, wireMeasure } from "./ui/measure";
 import { closeSheet, sheetOpen } from "./ui/sheet";
 import { openSun } from "./ui/sun";
 import "./style.css";
-
-const BASEMAP = "https://tiles.openfreemap.org/styles/positron"; // ADR-013
 
 interface Manifest {
   region: string;
@@ -100,6 +101,7 @@ async function main() {
     );
   }
   const manifest = (await res.json()) as Manifest;
+  addCredits(...splitCredits(manifest.attribution));
   const url = (k: string) => base + manifest.layers[k];
   const opened = new Map<string, PMTiles>();
   const open = (k: string) => {
@@ -118,12 +120,13 @@ async function main() {
   const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
   const map = new MlMap({
     container,
-    style: BASEMAP,
+    style: basemapStyle(location.href),
+    transformRequest: (url, type) => ({ url: type === "Glyphs" ? glyphUrl(url, location.href) : url }),
     ...startView(outline, container.clientWidth, container.clientHeight),
     maxPitch: 0,
     dragRotate: false,
     touchPitch: false,
-    attributionControl: { compact: true, customAttribution: attributionHtml(manifest.attribution) },
+    attributionControl: { compact: true, customAttribution: ATTRIBUTION },
   });
   (window as unknown as { __fishtopoMap: MlMap }).__fishtopoMap = map; // for scripts/smoke.mjs
   autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
@@ -408,12 +411,13 @@ function addLayers(map: MlMap, m: Manifest, url: (k: string) => string) {
   for (const l of add) map.addLayer(l, l.id.startsWith("navaids-") ? firstLabel : before);
 }
 
-/** The app's own "Not for navigation" notice leads the info (ⓘ) popup; the manifest's copy at the end
- * of its attribution is dropped so it isn't said twice. */
-function attributionHtml(sources: string): string[] {
-  const rest = sources.replace(/\s*Not for navigation\.?\s*$/i, "").trim();
-  return ['<strong class="nfn">Not for navigation.</strong>', ...(rest ? [rest] : [])];
-}
+/** The base map's credit, word for word as OpenFreeMap sends it: MapLibre drops its copy when a longer entry
+ * contains it. OpenStreetMap wants it on the map. */
+const BASEMAP_CREDIT =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+/** The info (ⓘ) popup, as one entry since MapLibre sorts them by length. The other sources are listed in About. */
+const ATTRIBUTION = `<strong class="nfn">Not for navigation.</strong> | ${BASEMAP_CREDIT} | <a href="#sources">Other sources</a>`;
 
 /** How long the attribution stays expanded at start if the user doesn't move the map. */
 const ATTRIBUTION_SHOW_MS = 3000;
@@ -581,7 +585,9 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   document.getElementById("readout-close")!.addEventListener("click", dismiss);
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
+    const info = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
     if (sheetOpen()) closeSheet();
+    else if (info) info.classList.remove("maplibregl-compact-show"); // as MapLibre folds it
     else if (tools.measure?.active()) tools.measure.stop();
     else dismiss();
   });
@@ -693,6 +699,14 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
   });
 }
 
+document.getElementById("about")!.addEventListener("click", toggleAbout);
+// The link in the info popup, which MapLibre redraws.
+document.addEventListener("click", (ev) => {
+  if (!(ev.target as Element).closest?.('a[href="#sources"]')) return;
+  ev.preventDefault();
+  openAbout(true);
+});
+showNotice();
 main().catch((err: unknown) => {
   const div = document.createElement("div");
   div.style.cssText = "position:fixed;inset:auto 1rem 1rem 1rem;padding:.75rem;background:#fff;border:1px solid #c33;font:14px system-ui;z-index:10";

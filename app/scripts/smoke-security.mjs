@@ -28,6 +28,7 @@ async function run(type) {
     });
     page.on("console", (m) => /content.security.policy|refused to/i.test(m.text()) && seen.blocked.push(m.text()));
     await page.route(`${EVIL}/**`, (r) => r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }));
+    await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
     await page.goto(url + query);
     await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 });
     return { page, seen };

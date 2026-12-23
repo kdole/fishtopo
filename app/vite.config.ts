@@ -44,7 +44,7 @@ function localData(): Plugin {
   };
 }
 
-/** Production page: ask for the manifest and the base map's style with the page, not once the code runs (ADR-065).
+/** Production page: ask for the manifest with the page, not once the code runs (ADR-065).
  * The manifest is fetched by an inline script, with a query that differs on every load: Safari kept a
  * preloaded manifest in memory across reloads and new tabs, past its max-age, until it was quit.
  * The content policy in `_headers` lets that one inline script run, by its hash (ADR-071). */
@@ -64,10 +64,7 @@ function earlyHints(): Plugin {
       writeFileSync(headers, readFileSync(headers, "utf8").replace("'EARLY_SCRIPT_HASH'", `'sha256-${hash}'`));
     },
     transformIndexHtml() {
-      return [
-        { tag: "script", children: early, injectTo: "head-prepend" as const },
-        { tag: "link", attrs: { rel: "preload", as: "fetch", crossorigin: true, href: "https://tiles.openfreemap.org/styles/positron" }, injectTo: "head-prepend" as const },
-      ];
+      return [{ tag: "script", children: early, injectTo: "head-prepend" as const }];
     },
   };
 }

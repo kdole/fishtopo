@@ -1,0 +1,5 @@
+Copied 2026-12-22 from OpenFreeMap (https://openfreemap.org), so the map works when it is down (ADR-072).
+Style (bundled with the app) and icons: OpenMapTiles "Positron" (https://github.com/openmaptiles/positron-gl-style),
+  code BSD 3-Clause, design CC BY 4.0; based on Carto's Positron.
+Fonts: Noto Sans, SIL Open Font License 1.1 (https://openfontlicense.org), converted to map glyphs.
+Map data: OpenStreetMap contributors (ODbL), served by OpenFreeMap.

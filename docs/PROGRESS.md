@@ -4,8 +4,8 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
 
 ## Where things stand
 - **Live:** https://fishtopo.com (Worker, deployed on push to main, ADR-043) reading region `norcal` from https://data.fishtopo.com (R2, ADR-042): the **full planned area** (ADR-020, ADR-057): Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, topo and photos 10 miles inland; published 2026-12-22 16:58 (build `20261223T005055Z`) with the relief fixes of ADR-067 and ADR-068, no boat-heave filter (ADR-069) and NOAA's BlueTopo updates of September and December, ~4.5 GB in 25 MB pieces (ADR-070). The old region `duxbury-pigeonpt` (552 MB) and unused photo files are still on R2: delete them later (ask Krishna).
-- **Checks of that build** (against the one before it, `data/out/norcal-relief-fix3`): same tiles, most depths within 0.1–0.2 m; no charted rock lost (all 7,850 compared, `data/scratch/relief-fix/allrocks4.py`); no new steps along block edges; smoke tests pass on the live site in both browsers. The heave bars are plain to see again at z15 in southern Monterey Bay and south of Point Lobos (`data/scratch/relief-fix/rebuild4-heave.png`: filter on the left, off on the right). A few lumps in unsurveyed surf shrank or went (39.576° N, 123.779° W); nothing is charted there.
-- **Old builds to delete once Krishna is happy with the live one:** `data/out/norcal-before-relief-fix` (live 2026-12-21), its merged levels `data/scratch/work-norcal-before-relief-fix`, `data/out/norcal-relief-fix2`, `data/out/norcal-relief-fix3` (live until 2026-12-22 16:58). Copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`.
+- **Checks of that build** (against the one before it): same tiles, most depths within 0.1–0.2 m; no charted rock lost (all 7,850 compared, `data/scratch/relief-fix/allrocks4.py`); no new steps along block edges; smoke tests pass on the live site in both browsers. The heave bars are plain to see again at z15 in southern Monterey Bay and south of Point Lobos (`data/scratch/relief-fix/rebuild4-heave.png`: filter on the left, off on the right). A few lumps in unsurveyed surf shrank or went (39.576° N, 123.779° W); nothing is charted there.
+- The comparison builds from before 2026-12-22 16:58 are deleted (Krishna, 2026-12-22). Still on disk, copies of the earlier stages: `data/out/norcal-sfbay`, `-south`, `-north`; merged levels `data/scratch/work-norcal-south`, `-north`.
 - **Bathymetry:** NOAA BAG over CSMP and CSUMB grids over USACE lidar over USGS bay models over BlueTopo over GMRT, resolution ladder 1 / 2 / 4 / 16 m, per-pixel MLLW, low-confidence fills levelled and faded, raised at charted rocks (ADR-018…041, 052…059).
 - **Layers:** MPAs with take rules (ADR-045, ADR-055), Cordell Bank's federal groundfish closure (ADR-062), ENC hazards and aids (ADR-046).
 - **App tools:** tap for depth and position (ADR-047), measure, marks with GPX, sun times, windy.com link (ADR-049).
@@ -13,10 +13,11 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
   - Topo: tan shaded relief to z16 from 2 m lidar, contours, landmarks.
   - Photo: NAIP May 2024, z8–16, and z17–18 within 1 km of the sea. Over the drying strip the photo shows at 50 % through the red.
 - `pacifica-hmb` and `pedro-point` are local test regions inside `duxbury-pigeonpt`, not published.
-- **Tests:** pipeline 159, app 68. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
+- **Tests:** pipeline 159, app 72. `smoke` and `smoke:tools` pass in Chromium and WebKit, locally and on the live site (on the full area pass `--zoom 13 --center=-122.5175,37.5975`: the opening view is too far out for the fixed tap).
 
 ## Recent (2026-12-22)
-- 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Still open: a short privacy note in the app (Krishna to decide). Next: part 2 infrastructure, then part 3 data pipeline (after the rebuild).
+- 2026-12-22: getting ready for a wider launch (ADR-072), live: the map keeps working when OpenFreeMap is down, About panel with a privacy note, contact address and data sources (out of the ⓘ popup), first-visit "Not for navigation", icons and link preview. Still to do before launch: security review part 2 with usage alerts, a check on real phones (iPhone and Android, mobile data).
+- 2026-12-22: security review, part 1 of 3 (application): fixed and pushed (ADR-071): `?data=` / `?region=` only in development, https-only rules links, content policy and other headers. Next: part 2 infrastructure, then part 3 data pipeline (after the rebuild).
 - 2026-12-22: slow depth on tap, reported by a user (ADR-070): one request per tap instead of three, readout at once, files in 25 MB pieces; live. An uncached tile deep in a piece takes 0.6–1.3 s, was 5–13 s.
 - 2026-12-22: relief artifacts from Krishna's list fixed, rebuilt and published (ADR-067, ADR-068): waffle in the south bay and flat facets in deep water (Krishna confirmed both gone), and the staggered bars around the Monterey Peninsula: USGS's grid had been resampled twice, now undone (`sources/regrid.py`). In the finished tiles the bars are gone at both of Krishna's spots.
 - 2026-12-22: boat-heave filter dropped from the config, since it wore down real ledges (ADR-069).
@@ -28,7 +29,7 @@ _Last updated: 2026-12-22. The dated log up to this day is in [archive/progress-
 
 ## Next
 PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
-0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; base map style unavailable → our layers don't load; coastline (7 MB raw) as vector tiles?
+0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; coastline (7 MB raw) as vector tiles?
    - Smoke on the live site failed ~1 run in 3 (Chromium and WebKit): "The source image could not be decoded". Cause: the browser handed back a cut-off range (2,116 of a photo tile's 12,094 bytes; R2 sends them all), likely from a cache entry of a request cancelled while the test flips Photo/Topo. Fixed with `WholeSource` (ADR-066 update), live: 6/6 smoke runs pass on a local build against live data. The console warns `… asking again` when it happens.
    - First visit on an iPhone 13: ~7 s before ADR-065; to hear back from Krishna after the fixes.
    - Local state: scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
@@ -43,6 +44,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 
 ## Open questions
 **Main:**
+0. Is the privacy note in About right (ADR-072)?
 1. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015)?
 2. Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
 
@@ -70,7 +72,7 @@ PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
 - Offline size: z17–18 relief and photos make the full-region download big. Online only, lower quality, or optional (ADR-015)?
 
 ## Setup
-All done (2026-12-17/18): Cloudflare zone with Always Use HTTPS; R2 bucket `fishtopo-data` on `data.fishtopo.com` with CORS (`pipeline/r2-cors.json`) and a cache rule; Worker `fishtopo` on `fishtopo.com`; GitHub environment `production` with the Cloudflare secrets (ADR-043); repo public (ADR-014). Toolchain: GDAL 3.13, tippecanoe 2.79, pmtiles 1.31 (Homebrew), Node 26, uv 0.13, Playwright Chromium + WebKit.
+All done (2026-12-17/18): Cloudflare zone with Always Use HTTPS; `www` → `https://fishtopo.com` (proxied CNAME + 301 redirect rule, 2026-12-22); Email Routing for hello@fishtopo.com (2026-12-22); R2 bucket `fishtopo-data` on `data.fishtopo.com` with CORS (`pipeline/r2-cors.json`) and a cache rule; Worker `fishtopo` on `fishtopo.com`; GitHub environment `production` with the Cloudflare secrets (ADR-043); repo public (ADR-014). Toolchain: GDAL 3.13, tippecanoe 2.79, pmtiles 1.31 (Homebrew), Node 26, uv 0.13, Playwright Chromium + WebKit.
 
 ## Credentials expiry log
 | Credential | Expires |

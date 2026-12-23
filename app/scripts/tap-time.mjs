@@ -21,6 +21,7 @@ await cdp.send("Network.emulateNetworkConditions", {
 await cdp.send("Emulation.setCPUThrottlingRate", { rate: +o.cpu });
 let reqs = [];
 page.on("request", (r) => /bathy-dem/.test(r.url()) && reqs.push(r.headers().range ?? "whole"));
+await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(o.url);
 await page.waitForFunction(() => window.__fishtopoMap?.getLayer("relief-baked"), null, { timeout: 60_000 });
 

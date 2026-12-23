@@ -47,6 +47,7 @@ const readout = async () => {
   return page.textContent("#readout-body");
 };
 
+await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(o.url);
 await ready();
 

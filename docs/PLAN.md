@@ -73,7 +73,8 @@ How it works: ARCHITECTURE.md.
 - [ ] App: one large region, or several regions shown together
 
 ### Phase 3 — On the water (offline)
-- [ ] GPS position and heading on the map
+- [x] GPS position on the map (geolocate button; to check on real phones)
+- [ ] Heading
 - [ ] Capacitor apps for iOS and Android beside the web app (ADR-048); PMTiles stored on-device
 - [ ] Offline areas: draw a box and see its size, or keep what was looked at (ADR-015)
 - [ ] Offline base map (ADR-013)

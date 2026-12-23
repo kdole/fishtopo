@@ -33,6 +33,7 @@ page.on("requestfailed", (r) => {
   if (!why.includes("ERR_ABORTED") && why !== "cancelled") errors.push(`request failed: ${r.url()} ${why}`);
 });
 
+await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(o.url);
 await page.waitForFunction(() => document.querySelector(".maplibregl-canvas"), null, { timeout: 30_000 });
 // Expose the map for the test via the canvas container's internal handle.

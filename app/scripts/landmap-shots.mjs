@@ -33,6 +33,7 @@ const errors = [];
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(`${o.url}?land=plain`);
 await page.waitForSelector("#land-switch", { timeout: 60_000 });
 for (const [name, [center, zoom]] of Object.entries(VIEWS)) {

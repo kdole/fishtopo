@@ -5,7 +5,16 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,0.25);
   display: flex; flex-direction: column; gap: 4px; max-width: 240px;
 }
-#panel .title { font-weight: 600; }
+#panel .title { font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+/* 40 px touch target in the panel's top right corner */
+#about {
+  font: inherit; font-weight: 400; color: #14406e; text-decoration: underline; background: none; border: 0;
+  min-height: 40px; padding: 0 10px; margin: -11px -10px -11px 0; cursor: pointer;
+}
+#notice { max-width: 320px; box-sizing: border-box; border: 0; border-radius: 14px; padding: 16px; color: #222; font-size: 15px; line-height: 1.4; }
+#notice::backdrop { background: rgba(0,0,0,0.4); }
+#notice h2 { font-size: 18px; margin: 0; color: #a33; }
+#notice p { margin: 8px 0 14px; }
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -44,14 +53,20 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 .sheet-body { padding: 0 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .sheet-body .hint { font-size: 13px; color: #666; }
 .sheet-body .message { background: #eaf1fb; border-radius: 8px; padding: 8px 10px; }
-.sheet-body .row { display: flex; gap: 8px; align-items: center; }
-.sheet-body .row button {
+.about { line-height: 1.4; }
+.about p { margin: 0 0 8px; }
+.about h3 { font-size: 15px; margin: 12px 0 4px; }
+.about ul { margin: 0; padding-left: 18px; font-size: 13px; color: #555; }
+.about li { margin-bottom: 4px; }
+.about .nfn { color: #a33; }
+.sheet-body .row, #notice .row { display: flex; gap: 8px; align-items: center; }
+.sheet-body .row button, #notice .row button {
   font: inherit; min-height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid #bbb; border-radius: 8px;
   background: #fff; color: #222; cursor: pointer;
 }
 .sheet-body .row button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
 .sheet-body .row button:disabled { opacity: 0.45; cursor: default; }
-.sheet-body .row button.primary { background: #14406e; border-color: #14406e; color: #fff; }
+.sheet-body .row button.primary, #notice .row button.primary { background: #14406e; border-color: #14406e; color: #fff; }
 .sheet-body .row button.danger { color: #b3121a; margin-left: auto; }
 /* 16 px text: iOS zooms the page into smaller fields */
 .sheet-body input[type="text"], .sheet-body input[type="date"], .sheet-body textarea {
