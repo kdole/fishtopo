@@ -1,5 +1,6 @@
 import {
   addProtocol,
+  type GeoJSONSource,
   GeolocateControl,
   type IControl,
   type LayerSpecification,
@@ -25,6 +26,9 @@ import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
+import { inRing } from "./lib/geo";
+import { readPixels } from "./lib/pixels";
+import { passing, retrying } from "./lib/retry";
 import { startView } from "./lib/startview";
 import { parseView, viewLink } from "./lib/viewlink";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
@@ -65,7 +69,28 @@ setMaxParallelImageRequests(64);
  * For the depths, all the directories (61 KB for the full area), so a tap asks for one tile and nothing else. */
 const HEAD: Record<string, number> = { "bathy-relief": 512 * 1024, "land-topo": 256 * 1024, navaids: 64 * 1024, "bathy-dem": 96 * 1024 };
 const protocol = new Protocol();
-addProtocol("pmtiles", protocol.tile);
+// A source asks for its header ("json") once, and stays blank if that fails: ask until it's here (ADR-081).
+addProtocol("pmtiles", (req, abort) =>
+  req.type === "json" ? retrying(() => protocol.tile(req, abort), { signal: abort.signal, forever: true }) : protocol.tile(req, abort),
+);
+
+/** GeoJSON layers whose download failed and is being asked for again: MapLibre asks once (ADR-081). */
+const missing = new Set<string>();
+function retryGeojson(map: MlMap) {
+  const tries = new Map<string, number>();
+  map.on("error", (ev) => {
+    const id = (ev as { sourceId?: string }).sourceId;
+    const source = id && map.getSource(id);
+    if (!source || source.type !== "geojson" || !passing(ev.error)) return;
+    const data = (source as GeoJSONSource).serialize().data;
+    if (typeof data !== "string") return;
+    const n = tries.get(id) ?? 0;
+    tries.set(id, n + 1);
+    missing.add(id);
+    setTimeout(() => (map.getSource(id) as GeoJSONSource | undefined)?.setData(data), Math.min(500 * 4 ** n, 8000));
+  });
+  map.on("sourcedata", (ev) => ev.sourceDataType === "content" && missing.delete(ev.sourceId));
+}
 
 /** Resolves once the page's stylesheets are in (or failed). Safari may run this script first, and a map
  * without its size throws on the first scale bar: no depth layers at all. */
@@ -134,6 +159,7 @@ async function main() {
     attributionControl: { compact: true, customAttribution: ATTRIBUTION },
   });
   (window as unknown as { __fishtopoMap: MlMap }).__fishtopoMap = map; // for scripts/smoke.mjs
+  retryGeojson(map);
   autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
@@ -510,8 +536,8 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     tools.measure?.start(from);
   };
   const share = (at: LngLat) => {
-    const { lat, lng: lon } = map.getCenter();
-    const pin = { lat: at.lat, lon: at.lng };
+    const { lat, lng: lon } = map.getCenter().wrap();
+    const pin = { lat: at.lat, lon: at.wrap().lng };
     openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off: layersOff() }));
   };
   const show = (at: LngLat) => {
@@ -531,7 +557,20 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       });
     const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
-    body.replaceChildren(line, ...confidenceNote(map, ll), ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll));
+    const found = () => [...confidenceNote(map, ll), ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll)];
+    let shown = found();
+    body.replaceChildren(line, ...shown);
+    // Tapped before all of it was in: a hazard or protected area must not stay unsaid.
+    const lookAgain = () =>
+      setTimeout(() => {
+        if (id !== tap) return;
+        const loading = !answersLoaded(map);
+        const now = map.getBounds().contains(ll) ? found() : [];
+        const text = (els: HTMLElement[]) => els.map((e) => e.textContent).join("\n");
+        if (now.length >= shown.length && text(now) !== text(shown)) body.replaceChildren(line, ...(shown = now));
+        if (loading) lookAgain(); // else that was the last look, with everything drawn
+      }, 700);
+    if (!answersLoaded(map)) lookAgain();
     const { marks } = tools;
     actions.replaceChildren(
       ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
@@ -585,6 +624,11 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   };
 }
 
+/** Whether what the readout looks up on the map is in. */
+function answersLoaded(map: MlMap): boolean {
+  return !missing.has("mpa") && ["land", "confidence", "navaids", "mpa"].every((s) => !map.getSource(s) || map.isSourceLoaded(s));
+}
+
 /** Depth at a point from the DEM tiles (one zoom: manifest `dem.zoom`), or why there is none. */
 async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Promise<string> {
   const at = (z: number) => {
@@ -592,6 +636,11 @@ async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Pro
     const latR = (ll.lat * Math.PI) / 180;
     return [((ll.lng + 180) / 360) * n, ((1 - Math.asinh(Math.tan(latR)) / Math.PI) / 2) * n] as const;
   };
+  // Asked now, while the spot is on screen, and again at the end: our land may have come in meanwhile.
+  const onLand = () => map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
+  if (map.getLayer("fishtopo-land") && onLand()) return "Land";
+  // Tiles along the region's edge reach past it, with 0 m there.
+  if (m.polygon && !inRing([ll.lng, ll.lat], m.polygon)) return "No depth data here";
   let [x, y] = at(m.dem.zoom);
   let resp = await dem.getZxy(m.dem.zoom, Math.floor(x), Math.floor(y));
   if (!resp && m.dem.coarse_zoom !== undefined) {
@@ -599,16 +648,13 @@ async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Pro
     resp = await dem.getZxy(m.dem.coarse_zoom, Math.floor(x), Math.floor(y));
   }
   const [tx, ty] = [Math.floor(x), Math.floor(y)];
-  const onLand = map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
-  if (onLand) return "Land";
+  if (onLand()) return "Land";
   if (!resp) return "No depth data here";
   const bmp = await createImageBitmap(new Blob([resp.data]));
-  const c = new OffscreenCanvas(bmp.width, bmp.height);
-  const ctx = c.getContext("2d")!;
-  ctx.drawImage(bmp, 0, 0);
+  const pixels = await readPixels(bmp);
   const px = Math.min(bmp.width - 1, Math.floor((x - tx) * bmp.width));
   const py = Math.min(bmp.height - 1, Math.floor((y - ty) * bmp.height));
-  const [r, g, b] = ctx.getImageData(px, py, 1, 1).data;
+  const [r, g, b] = pixels.subarray(4 * (py * bmp.width + px));
   return formatDepth(decodeTerrarium(r!, g!, b!));
 }
 
@@ -636,9 +682,11 @@ function navaidLines(map: MlMap, ll: LngLat): HTMLElement[] {
   });
 }
 
-/** Each protected area under the tap: name, what may be taken, its commercial and other rules folded away, a link to CDFW. */
+/** Each protected area under the tap (an SMRMA's rules unfolded: all it has is a ban on take): name, what may be taken, its commercial and other rules folded away, a link to CDFW. */
 function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
   if (!map.getLayer("mpa-fill") || map.getLayoutProperty("mpa-fill", "visibility") === "none") return [];
+  // Silence would read as "no protected area here".
+  if (missing.has("mpa")) return [h("div", { className: "nav" }, "Protected areas haven't loaded yet")];
   const hits = map.queryRenderedFeatures(map.project(ll), { layers: ["mpa-fill"] });
   const seen = new Set<string>();
   return hits.flatMap((f) => {
@@ -662,7 +710,7 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
           ? [h("details", {}, h("summary", {}, "Commercial take"), list(rules.commercial.items), ...terms(rules.commercial.notes.filter((t) => !rules.allowed.notes.includes(t))))]
           : []),
         ...(rules?.other.length
-          ? [h("details", {}, h("summary", {}, ["Special Closure", "GEA"].includes(p.type) ? "Restrictions" : "Other rules here"), list(rules.other))]
+          ? [h("details", { open: p.type === "SMRMA" }, h("summary", {}, ["Special Closure", "GEA", "SMRMA"].includes(p.type) ? "Restrictions" : "Other rules here"), list(rules.other))]
           : []),
         h("div", { className: "term" }, ...(rules ? [`Checked ${rules.checked}. `] : []), link),
       ),

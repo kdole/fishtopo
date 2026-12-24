@@ -6,6 +6,8 @@
  * we ask for its bytes with `{id, want: true}` and get `{id, bytes}` back); `{type: "dry", id, z, x, y, dem, photo}`.
  * Out: `{id, bmp}` or `{id, error}`. */
 import { blank, decodeElevations, dryingAlpha } from "../lib/drying";
+import { readPixels } from "../lib/pixels";
+import { retrying } from "../lib/retry";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -75,14 +77,14 @@ async function elevations({ parts, k, up, x, y, gaps }: DemParts) {
   let n = 0;
   for (const b of bmps) if (b) n = b.width;
   if (!n) return null;
-  const c = new OffscreenCanvas(n * k, n * k);
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  bmps.forEach((b, i) => {
-    if (!b) return;
-    ctx.drawImage(b, (i % k) * n, Math.floor(i / k) * n);
+  const elev = new Float32Array((n * k) ** 2).fill(NaN);
+  for (const [i, b] of bmps.entries()) {
+    if (!b) continue;
+    const part = decodeElevations(await readPixels(b));
     b.close();
-  });
-  const elev = decodeElevations(ctx.getImageData(0, 0, n * k, n * k).data);
+    const at = Math.floor(i / k) * n * n * k + (i % k) * n; // its first pixel in the grid
+    for (let y = 0; y < n; y++) elev.set(part.subarray(y * n, (y + 1) * n), at + y * n * k);
+  }
   const step = (n * k) / up / 256; // the tile's pixel step in grid pixels
   const [x0, y0] = [(x % up) * 256 * step, (y % up) * 256 * step];
   if (gaps) blank(elev, n * k, x0, y0, 256 * step, gaps);
@@ -111,11 +113,13 @@ async function dry(dem: DemParts | null, photo: ArrayBuffer | null): Promise<Ima
 
 self.onmessage = async ({ data: m }) => {
   if (m.type === "coast") {
-    rings = fetch(m.url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`coastline: HTTP ${r.status}`);
-        return r.json();
-      })
+    // No land tile shows without it: asked for until it's here (ADR-081).
+    const get = async () => {
+      const r = await fetch(m.url);
+      if (!r.ok) throw Object.assign(new Error(`coastline: HTTP ${r.status}`), { status: r.status });
+      return r.json();
+    };
+    rings = retrying(get, { forever: true })
       .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
         worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
       );

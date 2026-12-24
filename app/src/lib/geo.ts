@@ -23,6 +23,16 @@ export function leg(a: LonLat, b: LonLat): { m: number; course: number } {
   };
 }
 
+/** Whether a point lies inside a ring (even-odd rule). */
+export function inRing([x, y]: LonLat, ring: LonLat[]): boolean {
+  let inside = false;
+  ring.forEach(([x1, y1], i) => {
+    const [x2, y2] = ring[(i + 1) % ring.length]!;
+    if (y1 > y !== y2 > y && x < x1 + ((y - y1) / (y2 - y1)) * (x2 - x1)) inside = !inside;
+  });
+  return inside;
+}
+
 /** "180 yd", "0.42 nm", "12.3 nm" */
 export function formatDistance(m: number): string {
   const nm = m / M_PER_NM;

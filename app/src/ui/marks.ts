@@ -69,6 +69,7 @@ export interface Marks {
 /** `show(ll)` puts the readout on a spot that's on screen; `goTo(ll)` moves the map there first. */
 export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: LngLat) => void): Marks {
   let marks: Mark[] = [];
+  let unreadable = false;
   map.addSource("marks", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
     id: "marks",
@@ -91,9 +92,11 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
   const refresh = () => {
     try {
       marks = load();
+      unreadable = false;
     } catch (e) {
       console.error("stored marks can't be read", e); // left as they are; change() refuses to overwrite them
       marks = [];
+      unreadable = true;
     }
     (map.getSource("marks") as GeoJSONSource).setData({
       type: "FeatureCollection",
@@ -186,7 +189,7 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
       ...(message ? [h("div", { className: "message", role: "status" }, message)] : []),
       rows.length
         ? h("ul", { className: "mark-list" }, ...rows)
-        : h("div", {}, "No marks yet. Tap the map, then Save mark."),
+        : h("div", {}, unreadable ? "Your marks can't be read in this browser. What is stored was left as it is." : "No marks yet. Tap the map, then Save mark."),
       h("div", { className: "row" }, out, button("Import GPX", () => file.click()), file),
       h("div", { className: "hint" }, "Marks are kept only in this browser. Export them now and then as a backup."),
     );

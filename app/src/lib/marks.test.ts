@@ -28,6 +28,10 @@ describe("marks", () => {
     const b = mark({ id: "b", name: "Reef" });
     expect(newMarks([mark()], [mark({ id: "x" }), b, { ...b, id: "c" }])).toEqual([b]);
   });
+  it("know our own backup again, whatever the rounding", () => {
+    const m = mark({ lat: 37.12345499996, lon: -122.51234500004 }); // 7 decimals carry both to the next 5th
+    expect(newMarks([m], [mark({ id: "x", lat: +m.lat.toFixed(7), lon: +m.lon.toFixed(7) })])).toEqual([]);
+  });
   it("escape GPX text and drop characters XML can't hold", () => {
     const g = toGpx([mark({ name: "Tom & <Jo>\u0007", note: "20 ft" })]);
     expect(g).toContain("<name>Tom &amp; &lt;Jo&gt;</name>");

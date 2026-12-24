@@ -786,3 +786,15 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Scale bar label 14 px, was 10, on a bar up to 140 px, was 100.
 
 **Consequences:** Changing a layer takes one more tap. The colour key of the protected areas is no longer always in view; a tap on an area still says what it is. Shared links (ADR-078) work as before; a new switch belongs in `SWITCHES` (`ui/layers.ts`), which replaces `PANEL_LAYERS`.
+
+## ADR-081 — Audit before launch: exact depth pixels, and downloads that recover
+**2026-12-23 · Accepted** (Claude, from the audit Krishna asked for). Extends ADR-079 to the other files.
+**Context:** Reproduced in Chromium and WebKit:
+- Browsers with anti-tracking noise (Brave, some private modes) change canvas pixels by one step when they are read. One step of red in a depth tile is 256 m: 23 ft read as 866 ft in a simulation.
+- MapLibre asks once for a source's header and for a GeoJSON file, and PMTiles keeps a failed header or directory: 1.5 s without a connection left the relief, or the protected areas, off the map until a reload, without a word.
+- A tap before the hazards, protected areas and low-confidence tiles were in never mentioned them.
+**Decision:**
+- `lib/pixels.ts` tests whether canvas reads are exact, and if not reads through `VideoFrame` (as MapLibre does for terrain). Where neither works: "Couldn't load the depth", never a wrong one.
+- `lib/retry.ts`: tile ranges are asked for up to four times (0.5, 2 and 5 s apart); tile headers, GeoJSON layers and the coastline until they arrive. A 404 isn't asked for again. `FreshCache` (`lib/parts.ts`) drops failed headers and directories from PMTiles' cache.
+- The readout looks again until those layers are in, and says "Protected areas haven't loaded yet" while they are being asked for again.
+**Consequences:** `FreshCache` relies on how PMTiles 4.5 names its cache entries: check it when updating. The noise was simulated, not seen in Brave itself. A tile that fails four times stays blank until it leaves the screen and comes back.

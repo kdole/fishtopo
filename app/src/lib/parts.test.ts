@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HeadSource, PartsSource, ranges, WholeSource } from "./parts";
+import { FreshCache, HeadSource, PartsSource, ranges, WholeSource } from "./parts";
 
 describe("ranges", () => {
   it("stays in one piece or crosses into the next", () => {
@@ -93,5 +93,22 @@ describe("WholeSource", () => {
     const { asked, src } = fake(2);
     expect((await src.getBytes(0, 10)).data.byteLength).toBe(2);
     expect(asked).toEqual(["first 0+10"]);
+  });
+});
+
+describe("FreshCache", () => {
+  it("asks again for a header or directory that failed to arrive", async () => {
+    let asked = 0;
+    const src = { getKey: () => "k", getBytes: async () => (asked++, Promise.reject(new Error("offline"))) };
+    const c = new FreshCache();
+    for (const n of [1, 2]) {
+      await expect(c.getHeader(src)).rejects.toThrow("offline");
+      expect(asked).toBe(n);
+    }
+    for (const n of [3, 4]) {
+      await expect(c.getDirectory(src, 100, 10, { etag: "e" } as never)).rejects.toThrow("offline");
+      expect(asked).toBe(n);
+    }
+    expect(c.cache.size + c.pendingFetches.size).toBe(0);
   });
 });

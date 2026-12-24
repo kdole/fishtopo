@@ -46,9 +46,10 @@ export function nextName(marks: Mark[]): string {
   return `Mark ${Math.max(0, ...used) + 1}`;
 }
 
-/** Imported marks that aren't here yet: same name within ~1 m counts as the same mark. */
+/** Imported marks that aren't here yet: same name within ~1 m counts as the same mark.
+ * Rounded to 7 decimals first, as GPX has them: else 1 in 100 marks of our own backup came back as new. */
 export function newMarks(have: Mark[], incoming: Mark[]): Mark[] {
-  const key = (m: Mark) => `${m.lat.toFixed(5)},${m.lon.toFixed(5)},${m.name}`;
+  const key = (m: Mark) => `${(+m.lat.toFixed(7)).toFixed(5)},${(+m.lon.toFixed(7)).toFixed(5)},${m.name}`;
   const seen = new Set(have.map(key));
   return incoming.filter((m) => !seen.has(key(m)) && seen.add(key(m)));
 }

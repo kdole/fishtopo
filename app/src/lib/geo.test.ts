@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCourse, formatDistance, leg } from "./geo";
+import { formatCourse, formatDistance, leg, inRing } from "./geo";
 
 describe("rhumb-line legs", () => {
   it("a minute of latitude is a nautical mile, due north and south", () => {
@@ -30,5 +30,16 @@ describe("formats", () => {
   it("three-digit true courses, 360 as 000", () => {
     expect(formatCourse(44.6)).toBe("045°\u00a0T");
     expect(formatCourse(359.7)).toBe("000°\u00a0T");
+  });
+});
+
+describe("inRing", () => {
+  it("tells inside from outside, also in a notch, whether or not the ring is closed", () => {
+    const ring: [number, number][] = [[0, 0], [0, 4], [2, 1], [4, 4], [4, 0]];
+    for (const r of [ring, [...ring, ring[0]!]]) {
+      expect(inRing([1, 1], r)).toBe(true);
+      expect(inRing([2, 3], r)).toBe(false);
+      expect(inRing([5, 1], r)).toBe(false);
+    }
   });
 });

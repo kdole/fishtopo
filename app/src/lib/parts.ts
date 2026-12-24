@@ -1,7 +1,8 @@
 /** A PMTiles file published in pieces (ADR-061: Cloudflare doesn't cache files over 512 MB): byte ranges
  * read across the pieces, so the rest of the app sees one file. */
 
-import { FetchSource, PMTiles, type RangeResponse, type Source } from "pmtiles";
+import { FetchSource, type Header, PMTiles, type RangeResponse, SharedPromiseCache, type Source } from "pmtiles";
+import { retrying } from "./retry";
 
 /** A manifest's `parts` entry: every piece is `bytes` long but the last. */
 export interface Parts {
@@ -55,7 +56,8 @@ export class PartsSource implements Source {
 /** A file whose ranges must come back whole. Now and then Chrome and Safari hand back a cut-off body for
  * a range request (2,116 of a photo tile's 12,094 bytes, 2026-12-21; the server sent them all), likely a
  * cache entry left by a request cancelled mid-download. A short answer is asked for once more under
- * another URL (a query string), which no cache holds. Reads from the start may be short (a small file). */
+ * another URL (a query string), which no cache holds. Reads from the start may be short (a small file).
+ * A dropped connection is asked again too (ADR-081). */
 export class WholeSource implements Source {
   constructor(
     private url: string,
@@ -68,7 +70,7 @@ export class WholeSource implements Source {
   }
 
   async getBytes(offset: number, length: number, signal?: AbortSignal, etag?: string): Promise<RangeResponse> {
-    const r = await this.src.getBytes(offset, length, signal, etag);
+    const r = await retrying(() => this.src.getBytes(offset, length, signal, etag), { signal });
     if (offset === 0 || r.data.byteLength >= length) return r;
     console.warn(`${this.url} ${offset}+${length}: ${r.data.byteLength} bytes; asking again`);
     const again = await this.retry(`${this.url}?whole=${Date.now()}`).getBytes(offset, length, signal);
@@ -104,11 +106,37 @@ export class HeadSource implements Source {
   }
 }
 
+/** PMTiles' cache of headers and directories, without what failed to arrive: it keeps those failures, so one
+ * dropped request would blank a layer, or an area of it, until the page is reloaded (ADR-081). */
+export class FreshCache extends SharedPromiseCache {
+  private async forget<T>(key: string, asked: Promise<T>): Promise<T> {
+    const entry = this.cache.get(key); // set by the call that made `asked`
+    try {
+      return await asked;
+    } catch (e) {
+      if (entry && this.cache.get(key) === entry) {
+        this.cache.delete(key);
+        this.pendingFetches.delete(key);
+      }
+      throw e;
+    }
+  }
+
+  override getHeader(source: Source) {
+    return this.forget(source.getKey(), super.getHeader(source));
+  }
+
+  override getDirectory(source: Source, offset: number, length: number, header: Header, signal?: AbortSignal) {
+    const key = `${source.getKey()}|${header.etag || ""}|${offset}|${length}`; // as PMTiles makes it
+    return this.forget(key, super.getDirectory(source, offset, length, header, signal));
+  }
+}
+
 /** The file at `url`, or its pieces read as one. `base`: what the pieces' paths are relative to;
  * `head`: bytes to read ahead from the start (`HeadSource`). */
 export function openTiles(url: string, base: string, parts?: Parts, head = 0): PMTiles {
   const src = parts
     ? new PartsSource(url, parts.bytes, parts.paths.map((p) => new WholeSource(base + p)))
     : new WholeSource(url);
-  return new PMTiles(head ? new HeadSource(src, head) : src);
+  return new PMTiles(head ? new HeadSource(src, head) : src, new FreshCache());
 }

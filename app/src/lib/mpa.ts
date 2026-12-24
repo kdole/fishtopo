@@ -74,7 +74,7 @@ export const MPA_TYPES: Record<string, TypeInfo> = {
   SMCA: { color: LIMITED, meaning: "Limited take: some fishing allowed, rules differ for each area" },
   FMCA: { color: LIMITED, meaning: "Federal: limited take" },
   SMP: { color: LIMITED, meaning: "No commercial take; some recreational take allowed" },
-  SMRMA: { color: LIMITED, meaning: "Limited recreational and commercial take" },
+  SMRMA: { color: LIMITED, meaning: "Recreational management area, with its own rules" },
   GEA: { color: LIMITED, meaning: "Federal closure: no groundfish fishing" },
   "Special Closure": {
     color: CLOSURE,
