@@ -1,7 +1,7 @@
 /** Live location sharing (ADR-082): links, encryption and what is sent. The link's secret is after the `#`,
  * which browsers don't send, and the group's name on the server is derived from it one way: the server
  * passes on positions it can't read. */
-import { leg } from "./geo";
+import { formatDistance, leg } from "./geo";
 
 export interface LiveLink {
   secret: string; // 128 bits, base64url
@@ -16,6 +16,7 @@ export interface Position {
   t: number; // ms, the sender's clock
   speed: number | null; // m/s
   course: number | null; // over ground, degrees true
+  accuracy: number | null; // m; null from an app that doesn't say
 }
 
 export interface Keys {
@@ -91,11 +92,11 @@ export async function unseal(key: CryptoKey, text: string, member: string): Prom
 
 export function readPosition(v: unknown): Position | null {
   if (typeof v !== "object" || v === null) return null;
-  const { id, name, lat, lon, t, speed, course } = v as Record<string, unknown>;
+  const { id, name, lat, lon, t, speed, course, accuracy } = v as Record<string, unknown>;
   const num = (n: unknown, min: number, max: number): n is number => typeof n === "number" && n >= min && n <= max;
   if (typeof id !== "string" || typeof name !== "string" || !cleanName(name)) return null;
   if (!num(lat, -85, 85) || !num(lon, -180, 180) || !num(t, 0, 8.64e15)) return null;
-  return { id, name: cleanName(name), lat, lon, t, speed: num(speed, 0, 200) ? speed : null, course: num(course, 0, 360) ? course : null };
+  return { id, name: cleanName(name), lat, lon, t, speed: num(speed, 0, 200) ? speed : null, course: num(course, 0, 360) ? course : null, accuracy: num(accuracy, 0, 1e8) ? accuracy : null };
 }
 
 /** Without control and text-direction characters, at most MAX_NAME characters. */
@@ -141,6 +142,11 @@ export function speedAndCourse(own: { speed: number | null; heading: number | nu
 export const steadyCourse = (p: { speed: number | null; course: number | null }) => (p.speed !== null && p.speed >= MIN_COURSE_MS ? p.course : null);
 
 export const formatSpeed = (ms: number) => `${(ms / MS_PER_KN).toFixed(1)} kn`;
+
+const ROUGH_M = 100; // GPS is good to 5–30 m; phones without "precise location" and laptops only to kilometres
+
+/** "± 2.70 nm" for a position too rough to be taken for the spot it's drawn at, else "". */
+export const roughness = (p: { accuracy: number | null }) => (p.accuracy !== null && p.accuracy > ROUGH_M ? `± ${formatDistance(p.accuracy)}` : "");
 
 export const FRESH_MS = 60_000;
 

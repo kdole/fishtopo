@@ -727,7 +727,7 @@ document.addEventListener("click", (ev) => {
   ev.preventDefault();
   openAbout(true);
 });
-showNotice();
+showNotice(!location.hash.startsWith("#live="));
 main().catch((err: unknown) => {
   const div = document.createElement("div");
   div.style.cssText = "position:fixed;inset:auto 1rem 1rem 1rem;padding:.75rem;background:#fff;border:1px solid #c33;font:14px system-ui;z-index:10";

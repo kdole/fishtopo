@@ -3,7 +3,7 @@ import { formatLatLon } from "../lib/coords";
 import { formatCourse, formatDistance, leg } from "../lib/geo";
 import {
   cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, type Member as Identity, memberColor, newLink, newMember,
-  parseLink, type Position, speedAndCourse, steadyCourse,
+  parseLink, type Position, roughness, speedAndCourse, steadyCourse,
 } from "../lib/live";
 import { button, h } from "./dom";
 import { type LiveEvents, openLive } from "./livesocket";
@@ -101,26 +101,30 @@ function followGps(onFix: (f: Fix & { speed: number | null; course: number | nul
   const options = { enableHighAccuracy: true, maximumAge: 0 };
   let recent: Fix[] = [];
   let last = Date.now();
+  let stopped = false; // an answer asked for by `ask` can still come after that
   const got = ({ coords: c }: GeolocationPosition) => {
+    if (stopped) return;
     const f: Fix = { lat: c.latitude, lon: c.longitude, t: Date.now(), accuracy: c.accuracy };
     last = f.t;
     recent = recent.filter((r) => f.t - r.t < 30_000);
     onFix({ ...f, ...speedAndCourse(c, recent, f) });
     recent.push(f);
   };
-  let watch = navigator.geolocation.watchPosition(got, onError, options);
+  const failed = (e: GeolocationPositionError) => void (stopped || onError(e));
+  let watch = navigator.geolocation.watchPosition(got, failed, options);
   // Some browsers report only changes: ask, so that someone at anchor doesn't look lost.
   const ask = setInterval(() => {
-    if (Date.now() - last >= SEND_STILL_MS - SEND_MS) navigator.geolocation.getCurrentPosition(got, onError, { ...options, timeout: 20_000 });
+    if (Date.now() - last >= SEND_STILL_MS - SEND_MS) navigator.geolocation.getCurrentPosition(got, failed, { ...options, timeout: 20_000 });
   }, SEND_MS);
   // iOS can leave a watch dead after the phone was locked.
   const onVisible = () => {
     if (document.visibilityState !== "visible") return;
     navigator.geolocation.clearWatch(watch);
-    watch = navigator.geolocation.watchPosition(got, onError, options);
+    watch = navigator.geolocation.watchPosition(got, failed, options);
   };
   document.addEventListener("visibilitychange", onVisible);
   return () => {
+    stopped = true;
     navigator.geolocation.clearWatch(watch);
     clearInterval(ask);
     document.removeEventListener("visibilitychange", onVisible);
@@ -175,7 +179,7 @@ function memberIcon(id: string, mine: boolean, onclick: () => void) {
       face.textContent = initials(p.name);
       arrow.hidden = course === null;
       arrow.style.transform = `rotate(${course ?? 0}deg)`;
-      label.textContent = !fresh ? formatAge(age) : p.speed === null ? "" : formatSpeed(p.speed);
+      label.textContent = [!fresh ? formatAge(age) : p.speed === null ? "" : formatSpeed(p.speed), roughness(p)].filter(Boolean).join(" · ");
       el.dataset.age = fresh ? "fresh" : age < 5 * FRESH_MS ? "old" : "stale";
       el.ariaLabel = [p.name, label.textContent].filter(Boolean).join(", ");
     },
@@ -206,7 +210,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
     const course = steadyCourse(p);
     const me = members.get(s.id);
     const away = me && p.id !== s.id ? [`${formatDistance(leg([me.lon, me.lat], [p.lon, p.lat]).m)} away`] : [];
-    return [...(age < FRESH_MS ? [...(p.speed !== null ? [formatSpeed(p.speed)] : []), ...(course !== null ? [formatCourse(course)] : [])] : [formatAge(age)]), ...away].join(" · ");
+    return [...(age < FRESH_MS ? [...(p.speed !== null ? [formatSpeed(p.speed)] : []), ...(course !== null ? [formatCourse(course)] : [])] : [formatAge(age)]), ...away, roughness(p)].filter(Boolean).join(" · ");
   };
   const displayName = (p: Member) => (p.id === s.id ? `${p.name} (you)` : p.name);
 
@@ -245,9 +249,11 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
     const silent = new Set([...on, ...unreadable].filter((id) => id !== s.id && !members.has(id))).size;
     pill.textContent = `Live · ${!connected ? "connecting…" : `${gpsLost ? "no GPS" : members.size}${silent ? ` · ${silent} not sharing` : ""}`}`;
     pill.dataset.ok = String(connected && !gpsLost);
+    const rough = latest ? roughness(latest) : "";
     status.textContent = [
       ...(!connected ? ["No connection: trying again. Others see your last position."] : []),
       ...(gpsLost ? ["No GPS position. Check that location is allowed for this site."] : []),
+      ...(rough ? [`Your position is only good to ${rough}, and the others see that. On a phone, allow precise location for this browser.`] : []),
       ...(silent ? [`${silent} in the group without showing a position.`] : []),
       `Ends ${formatEnd(s.until)}, or for you when you stop.`,
     ].join(" ");
@@ -266,6 +272,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
       ["Speed", p.speed === null ? "Unknown" : formatSpeed(p.speed)],
       ["Course over ground", course === null ? "–" : formatCourse(course)],
       ["Position", formatLatLon(p.lat, p.lon)],
+      ...(roughness(p) ? ([["Accuracy", `Only ${roughness(p)}`]] as [string, string][]) : []),
       ...(way ? ([["From you", `${formatDistance(way.m)} · ${formatCourse(way.course)}`]] as [string, string][]) : []),
       ["Updated", age < FRESH_MS ? "Less than a minute ago" : formatAge(age)],
     ];
@@ -392,6 +399,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   let onStop = () => {};
   return {
     link: s as LiveLink,
+    token: s.token,
     openList,
     close,
     stop,
@@ -417,6 +425,7 @@ const toPosition = (s: Session, f: Fix & { speed: number | null; course: number 
     t: f.t,
     speed: f.speed === null ? null : round(f.speed, 2),
     course: f.course === null ? null : round(f.course, 0),
+    accuracy: Number.isFinite(f.accuracy) ? Math.ceil(f.accuracy) : null,
   };
 };
 
@@ -439,30 +448,45 @@ function firstFix(): Promise<Fix & { speed: number | null; course: number | null
 export function wireLive(map: MlMap): () => void {
   let running: ReturnType<typeof runSession> | null = null;
 
-  const forget = () => {
+  /** The saved group may be another by now, joined in another tab: that one stays. */
+  const forget = (s: Session) => {
     running = null;
-    save("localStorage", SESSION_KEY, null);
+    if ((savedSession() ?? s).token === s.token) save("localStorage", SESSION_KEY, null);
     save("sessionStorage", HERE_KEY, null);
   };
+  /** Another tab took over: as the same member, or by joining another group or leaving this one. */
+  const takenOver = (token: string) => {
+    running = null;
+    save("sessionStorage", HERE_KEY, null);
+    const goesOn = savedSession()?.token === token;
+    openSheet("Live location", h("p", {}, goesOn ? "Sharing goes on in another tab or window." : "This tab stopped sharing: you left this group in another tab or window."));
+  };
+  /** One group per device. A tab that slept through the change would otherwise go back to sharing with the old group. */
+  const checkTaken = (leftToo: boolean) => {
+    const now = savedSession();
+    if (!running || now?.token === running.token || (!now && !leftToo)) return; // none saved: storage may be blocked
+    const { token } = running;
+    running.close();
+    takenOver(token);
+  };
+  window.addEventListener("storage", (ev) => ev.key === SESSION_KEY && checkTaken(true));
+  document.addEventListener("visibilitychange", () => checkTaken(false));
+
   const run = (s: Session, first: Position | null) => {
     running?.close();
     save("localStorage", SESSION_KEY, JSON.stringify(s));
     save("sessionStorage", HERE_KEY, s.secret);
     running = runSession(map, s, first, (why) => {
-      if (why === "replaced") {
-        // The same member in another tab: the group stays saved for that one.
-        running = null;
-        save("sessionStorage", HERE_KEY, null);
-        return openSheet("Live location", h("p", {}, "Sharing goes on in another tab or window."));
-      }
-      forget();
+      if (why === "replaced") return takenOver(s.token);
+      forget(s);
       openSheet("Live location", h("p", {}, why === "full" ? "This group is full (20 people)." : "The group's time is up. Nobody sees your location any more."));
     });
-    running.onStop = forget;
+    running.onStop = () => forget(s);
   };
 
   /** The form to start a group, or to join the one of a link. */
   const openForm = (link: LiveLink | null) => {
+    const current = savedSession(); // maybe in another tab
     const name = h("input", { type: "text", maxLength: MAX_NAME, value: load("localStorage", NAME_KEY) ?? "", required: true });
     name.setAttribute("autocomplete", "nickname");
     const hours = HOURS.map((n) => h("input", { type: "radio", name: "hours", value: String(n), checked: n === 8 }));
@@ -480,9 +504,9 @@ export function wireLive(map: MlMap): () => void {
         : "Friends who open your link see you live on the map, and you see them."),
       h("label", {}, "Your name or handle", name),
       ...(link ? [] : [h("div", { className: "types", role: "radiogroup", ariaLabel: "How long" }, ...hours.map((i) => h("label", {}, i, `${i.value} hours`)))]),
-      ...(link && running ? [h("div", { className: "message" }, "You'll leave the group you're in now.")] : []),
+      ...(link && (running || (current && current.secret !== link.secret)) ? [h("div", { className: "message" }, "You'll leave the group you're in now.")] : []),
       message,
-      h("div", { className: "row" }, go, button(link ? "Not now" : "Cancel", closeSheet)),
+      h("div", { className: "row" }, go, button(link ? "Not now" : "Cancel", () => (link && clearHash(), closeSheet()))),
       h("div", { className: "hint" }, "Everyone with the link sees your name, position and speed. They're encrypted: we can't read them. Sharing works while this page is open and the screen is on. Not a safety device."),
     );
     form.onsubmit = async (ev) => {
@@ -503,7 +527,7 @@ export function wireLive(map: MlMap): () => void {
         const same = before?.secret === to.secret && before.until === to.until;
         const s: Session = { secret: to.secret, until: to.until, ...(same ? { id: before.id, token: before.token } : await newMember()), name: as };
         if (running) await running.stop();
-        else if (before && !same) void takeBack(before); // left by closing the page
+        else if (before && !same) void takeBack(before); // closed, or in another tab
         run(s, toPosition(s, fix));
         if (link) {
           clearHash();
@@ -544,6 +568,8 @@ export function wireLive(map: MlMap): () => void {
 
   return () => {
     if (running) return running.openList();
+    // The form for a link was closed without an answer: this button must not start another group instead.
+    if (parseLink(location.hash)) return void fromAddress();
     // Sharing was on when the page was closed: going on takes a tap.
     const last = savedSession();
     if (!last) return openForm(null);
@@ -555,7 +581,7 @@ export function wireLive(map: MlMap): () => void {
   };
 
   async function leaveSaved(last: Session) {
-    forget();
+    forget(last);
     const text = h("p", {}, "Taking your position off the map…");
     openSheet("Live location", text);
     const slow = setTimeout(() => {

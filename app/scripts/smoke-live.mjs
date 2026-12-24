@@ -114,11 +114,11 @@ async function boats(type) {
   const ok = (v, what) => check(v, `${name}: ${what}`);
   const browser = await type.launch(name === "chromium" ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } : {});
   const errors = [];
-  const boat = async (latitude, longitude, granted = true) => {
+  const boat = async (latitude, longitude, { granted = true, seen = true, accuracy = 5 } = {}) => {
     const ctx = await browser.newContext({
-      viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, geolocation: { latitude, longitude, accuracy: 5 }, permissions: granted ? ["geolocation"] : [],
+      viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, geolocation: { latitude, longitude, accuracy }, permissions: granted ? ["geolocation"] : [],
     });
-    await ctx.addInitScript(() => location.protocol.startsWith("http") && localStorage.setItem("fishtopo.notice", "1"));
+    if (seen) await ctx.addInitScript(() => location.protocol.startsWith("http") && localStorage.setItem("fishtopo.notice", "1"));
     // Lets the test cut one page's connection: with __cut, new ones go to an address the relay refuses.
     await ctx.addInitScript(() => {
       window.WebSocket = class extends WebSocket {
@@ -253,8 +253,51 @@ async function boats(type) {
     ok((await leaving()) === null && !(await b.page.$("#live-pill")), "and made good at the next visit, without sharing again");
   }
 
+  // A first visit by link, the form closed unanswered; then a laptop's rough position.
+  const d = await boat(37.61, -122.54, { seen: false, accuracy: 5000 });
+  const heading = (page, text) => page.waitForSelector(`#sheet.open h2:text-is('${text}')`);
+  const live = 'button[title="Live location"]';
+  await d.page.goto(link);
+  await heading(d.page, "Join live location");
+  ok(!(await d.page.$("#notice >> text=More about the map")), "the notice offers nothing that would replace the form");
+  await d.page.click("#notice >> text=OK");
+  await d.page.click("#sheet .close");
+  await d.page.waitForSelector("#sheet", { state: "hidden" });
+  await d.page.click(live);
+  await heading(d.page, "Join live location");
+  ok(true, "the Live button asks again about a link not answered");
+  await d.page.click("text=Not now");
+  await d.page.waitForSelector("#sheet", { state: "hidden" });
+  await d.page.click(live);
+  await heading(d.page, "Share live location");
+  ok(!d.page.url().includes("live="), "and not after Not now");
+  await d.page.fill('.mark-form input[type="text"]', "Dee");
+  await d.page.click("text=Start sharing");
+  await pill(d.page, "Live · 1");
+  const link2 = await d.page.inputValue('#sheet input[aria-label="Link"], #sheet input[readonly]');
+
+  // Bob is in Ann's group in one tab, and opens the link to Dee's in another.
+  await b.page.goto(link);
+  await b.page.click("text=Join and share");
+  await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
+  const tab2 = await b.ctx.newPage();
+  await tab2.goto(link2);
+  await tab2.waitForSelector("text=You'll leave the group you're in now.");
+  await tab2.click("text=Join and share");
+  await Promise.all([pill(tab2, "Live · 2"), pill(d.page, "Live · 2"), pill(a.page, "Live · 1")]);
+  await b.page.waitForSelector("text=you left this group in another tab");
+  ok(!(await b.page.$("#live-pill")) && !(await b.page.$(".member")), "joining a group in another tab leaves the first one");
+  await b.page.reload();
+  await b.page.waitForFunction(() => window.__fishtopoMap);
+  await tab2.reload();
+  await pill(tab2, "Live · 2");
+  ok(!(await b.page.$("#live-pill")), "and only the new one goes on after a reload");
+  ok((await names(tab2)).some((n) => /Dee.*± 2\.70 nm/.test(n)), "a rough position says so on the map");
+  await d.page.waitForSelector("text=Your position is only good to ± 2.70 nm");
+  ok(true, "and to whoever sends it");
+
   if (name === "chromium") {
-    const c = await boat(37.6, -122.5, false);
+    const c = await boat(37.6, -122.5, { granted: false });
     await c.ctx.clearPermissions();
     await c.page.addInitScript(() => (navigator.geolocation.watchPosition = (_, fail) => (setTimeout(() => fail({ code: 1, PERMISSION_DENIED: 1 })), 1)));
     await c.page.goto(link);

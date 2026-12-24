@@ -82,8 +82,8 @@ export function openLive(link: LiveLink, token: string, events: LiveEvents) {
       if (ev.data !== "pong") queue = queue.then(() => handle(ev.data)).catch((e: unknown) => console.error(e));
     };
     s.onclose = (ev) => {
+      if (s !== ws) return; // an older connection, which can take long to close
       if (left) return left(ev.code === BYE);
-      if (s !== ws) return;
       drop();
       const why = OVER[ev.code];
       if (!why) return again();

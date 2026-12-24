@@ -828,3 +828,12 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Connections are counted per address, IPv6 per /64.
 - A group we left without being able to say so is remembered on the device (`fishtopo.live.leaving`) and told as soon as the app is open with a connection. The relay keeps the numbers of those who left until the group ends, and repeats them to members who reconnect, so whoever left meanwhile goes from their map. (Not a list of who is there: after a restart the relay doesn't know that until everyone is back.)
 **Consequences:** Pages opened before the deploy can't reconnect until reloaded, and then have to join again; their last positions stay until the group ends. Whoever has the link can still join and see everyone, visibly, or with a made-up position. The limits slow down someone who wants to use up the free plan's requests, but don't stop them: a Cloudflare rate limiting rule for `/live/` (10 requests per 10 s per address, block 10 s; the free plan has one rule and only these periods) keeps reconnecting from using up the Worker's.
+
+## ADR-084 — Live sharing: rough positions say so, one group per device
+**2026-12-24 · Accepted** (from a bug check before the announcement; details my call). Adds to ADR-082 and ADR-083.
+**Context:** A position good only to kilometres (laptops, phones without "precise location") looked like an exact spot. Someone invited who closed the join form, or took "More about the map" in the first notice, then got the form to start a group of their own from the Live button. Since ADR-083, joining a second group from another tab takes the device out of the first, but the first tab said sharing went on, could go back to the old group when it woke, and stopping it could forget the new one.
+**Decision:**
+- Positions carry their accuracy, encrypted with the rest. Past 100 m it shows on the map, in the list and in the details ("± 2.70 nm"), and the sender is told.
+- While a link's group is in the address, the Live button asks about joining it; "Not now" takes the link out. The notice doesn't offer About over a waiting link.
+- One group per device: a tab that sees another group saved stops sharing and says so. A tab only clears the saved group if it is its own.
+**Consequences:** Pages from before this send no accuracy; nothing is shown for them.

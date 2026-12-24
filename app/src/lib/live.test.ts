@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, deriveKeys, formatAge, formatSpeed, initials, linkUrl, motion, newLink, newMember, parseLink, type Position, readPosition, seal, speedAndCourse, steadyCourse, unseal } from "./live";
+import { cleanName, deriveKeys, formatAge, formatSpeed, initials, linkUrl, motion, newLink, newMember, parseLink, type Position, readPosition, roughness, seal, speedAndCourse, steadyCourse, unseal } from "./live";
 
 const NOW = Date.UTC(2026, 11, 23, 18, 0, 30);
-const pos = (id: string): Position => ({ id, name: "Ann", lat: 37.6, lon: -122.5, t: NOW, speed: 2, course: 45 });
+const pos = (id: string): Position => ({ id, name: "Ann", lat: 37.6, lon: -122.5, t: NOW, speed: 2, course: 45, accuracy: 5 });
 
 describe("live links", () => {
   it("come back from the address as they were", () => {
@@ -49,6 +49,13 @@ it("drops positions that make no sense", () => {
     expect(readPosition(bad)).toBeNull();
   }
   expect(readPosition({ ...pos("a"), speed: -1, course: "x" })).toMatchObject({ speed: null, course: null });
+});
+
+it("says how good a position is only when it's rough", () => {
+  const { accuracy: _, ...old } = pos("a"); // from a page opened before accuracy was sent
+  expect(readPosition(old)).toMatchObject({ accuracy: null });
+  expect([null, 5, 100].map((accuracy) => roughness({ accuracy }))).toEqual(["", "", ""]);
+  expect([200, 5000].map((accuracy) => roughness({ accuracy }))).toEqual(["± 219 yd", "± 2.70 nm"]);
 });
 
 it("names and initials", () => {

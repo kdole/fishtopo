@@ -52,8 +52,9 @@ export function openAbout(sources = false) {
   if (sources) sourcesHeading.scrollIntoView();
 }
 
-/** "Not for navigation", once per device: it stays until answered. */
-export function showNotice() {
+/** "Not for navigation", once per device: it stays until answered.
+ * @param more offer About; not over a form that waits below, which About would replace */
+export function showNotice(more = true) {
   try {
     if (localStorage.getItem(NOTICE_KEY)) return;
   } catch {
@@ -68,7 +69,7 @@ export function showNotice() {
       "div",
       { className: "row" },
       button("OK", () => dialog.close(), "primary"),
-      button("More about the map", () => (dialog.close(), openAbout())),
+      ...(more ? [button("More about the map", () => (dialog.close(), openAbout()))] : []),
     ),
   );
   dialog.addEventListener("close", () => {
