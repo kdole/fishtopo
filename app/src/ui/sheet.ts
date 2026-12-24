@@ -4,7 +4,7 @@ import { closeButton, h } from "./dom";
  * behind it stays usable. Closed by its ×, Escape, a tap on the map or a swipe down. While it's open the
  * readout and the measure bar are hidden (style.css, `body.sheet-open`). */
 const title = h("h2", { id: "sheet-title" });
-const body = h("div", { className: "sheet-body" });
+let body = h("div", { className: "sheet-body" });
 const close = closeButton("Close", () => closeSheet());
 const header = h("header", {}, title, close);
 const sheet = h("section", { id: "sheet", hidden: true }, header, body);
@@ -19,12 +19,17 @@ export const sheetOpen = () => open;
 
 export function openSheet(heading: string, ...content: Node[]) {
   title.textContent = heading;
-  body.replaceChildren(...content);
-  body.scrollTop = 0;
+  // A new element each time: iOS can keep the last content's `touch-action`, and then a long text wouldn't scroll.
+  const next = h("div", { className: "sheet-body" }, ...content);
+  body.replaceWith(next);
+  body = next;
+  sheet.hidden = false;
+  fit(); // before it's drawn
+  resized.disconnect();
+  resized.observe(body);
   if (open) return;
   open = true;
   changes++;
-  sheet.hidden = false;
   sheet.inert = false;
   sheet.getBoundingClientRect(); // laid out below the screen first, so that it slides
   sheet.classList.add("open");
@@ -49,8 +54,8 @@ export function closeSheet() {
 }
 
 // Swipe down to close: from the header, and by touch from anywhere if the content has nothing to scroll.
-const fit = () => body.classList.toggle("fits", body.scrollHeight <= body.clientHeight);
-new ResizeObserver(fit).observe(body);
+const fit = () => body.classList.toggle("fits", body.clientHeight > 0 && body.scrollHeight <= body.clientHeight);
+const resized = new ResizeObserver(fit); // the screen turned, a layer's key shown
 
 const START_PX = 6; // less is a tap
 const FLICK = 0.5; // px per ms

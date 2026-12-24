@@ -206,7 +206,12 @@ await page.click("#land-switch >> text=Photo");
 await page.click("#navaids-row");
 await shot("layers");
 await targets("layers");
-await page.click("#about");
+const scrolls = await page.evaluate(() => {
+  document.getElementById("about").click();
+  const { touchAction, overscrollBehaviorY } = getComputedStyle(document.querySelector(".sheet-body"));
+  return `${touchAction} ${overscrollBehaviorY}`; // before anything is drawn
+});
+check(scrolls === "auto contain", `About scrolls by touch from the first moment, and only itself: ${scrolls}`);
 await targets("about");
 await shot("about");
 await page.click("#sheet .close");

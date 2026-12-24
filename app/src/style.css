@@ -1,4 +1,5 @@
-html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
+/* No bouncing of the page itself: on iOS the sheets don't scroll while it settles */
+html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: system-ui, -apple-system, sans-serif; }
 #map { position: absolute; inset: 0; }
 #notice { max-width: 320px; box-sizing: border-box; border: 0; border-radius: 14px; padding: 16px; color: #222; font-size: 15px; line-height: 1.4; }
 #notice::backdrop { background: rgba(0,0,0,0.4); }
@@ -24,7 +25,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 }
 #readout[hidden] { display: none; }
 /* the first line is level with the ×, and the text keeps clear of it; the buttons below use the whole width */
-#readout-body { padding: 9px 36px 0 0; line-height: 18px; max-height: 45vh; overflow-y: auto; }
+#readout-body { padding: 9px 36px 0 0; line-height: 18px; max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; }
 #readout .note { white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
 #readout-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
 #readout-actions button, #measure button {
@@ -70,7 +71,7 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 }
 #sheet header { display: flex; align-items: center; height: 48px; flex: none; padding: 0 48px 0 16px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 #sheet h2 { font-size: 16px; margin: 0; }
-.sheet-body { padding: 0 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.sheet-body { padding: 0 16px 16px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; }
 .sheet-body.fits { touch-action: none; } /* nothing to scroll: a swipe down closes the sheet (sheet.ts) */
 .sheet-body .hint { font-size: 13px; color: #666; }
 .sheet-body .message { background: #eaf1fb; border-radius: 8px; padding: 8px 10px; }
