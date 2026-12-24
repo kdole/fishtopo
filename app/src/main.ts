@@ -38,6 +38,7 @@ import { confidenceLayers, confidenceNote } from "./ui/hatch";
 import { layersOff, switchOff, toggleLayers, wireLayers } from "./ui/layers";
 import { landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
+import { wireLive } from "./ui/live";
 import { type Measure, wireMeasure } from "./ui/measure";
 import { openShare } from "./ui/share";
 import { closeSheet, sheetOpen } from "./ui/sheet";
@@ -170,6 +171,7 @@ async function main() {
     new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
     "top-right",
   );
+  map.addControl(toolbar([["Live location", ICON_LIVE, wireLive(map)]]), "top-right");
 
   // Not "load": that waits for the base map's tiles first.
   map.once("style.load", () => {
@@ -496,6 +498,7 @@ function scaleControl(): IControl {
 }
 
 const ICON_LAYERS = svg('<path d="M10 2.5l7.5 4.2L10 10.9 2.5 6.7zM2.5 10.2l7.5 4.2 7.5-4.2M2.5 13.6l7.5 4.2 7.5-4.2"/>');
+const ICON_LIVE = svg('<circle cx="10" cy="10" r="2"/><path d="M6.5 13.5a5 5 0 0 1 0-7M13.5 6.5a5 5 0 0 1 0 7M3.9 16.1a8.6 8.6 0 0 1 0-12.2M16.1 3.9a8.6 8.6 0 0 1 0 12.2"/>');
 const ICON_MARKS = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10z"/><circle cx="10" cy="8" r="1.8"/>');
 
 /** A group of buttons on the right edge: [name, icon, action]. */

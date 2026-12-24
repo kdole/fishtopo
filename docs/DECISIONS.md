@@ -798,3 +798,21 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - `lib/retry.ts`: tile ranges are asked for up to four times (0.5, 2 and 5 s apart); tile headers, GeoJSON layers and the coastline until they arrive. A 404 isn't asked for again. `FreshCache` (`lib/parts.ts`) drops failed headers and directories from PMTiles' cache.
 - The readout looks again until those layers are in, and says "Protected areas haven't loaded yet" while they are being asked for again.
 **Consequences:** `FreshCache` relies on how PMTiles 4.5 names its cache entries: check it when updating. The noise was simulated, not seen in Brave itself. A tile that fails four times stays blank until it leaves the screen and comes back.
+
+## ADR-082 — Live location sharing: groups by link, encrypted between the devices
+**2026-12-23 · Accepted** (Krishna's idea and draft; sharing is mutual, 8 h by default, on the web first; details my call). Adds to ADR-043, ADR-075 and ADR-080.
+**Context:** Friends on the water want to see each other on the map. Until now nobody's position left their device, there are no accounts (ADR-048), and the site was static files only.
+**Decision:**
+- A group is a link, `#live=<secret>.<end>`: 128 random bits and the time it ends (2, 8 or 24 h). Opening it only asks; nothing connects before "Join and share" and a first position. To see others you share too.
+- Names and positions are encrypted on the device (AES-GCM; key and group name derived from the secret and the end with HKDF). The secret is after the `#`, so it reaches no server. The relay sees IP addresses, timing, a random member number and when the group ends.
+- The relay is a Durable Object per group in the existing Worker (`app/worker/live.ts`), over WebSockets that let it sleep in between. It keeps each member's last encrypted position until they stop or the group ends, so newcomers see everyone at once and a lost connection doesn't take someone off the map. No logs. Limits: 20 members, 24 h, 800 characters and 0.8 s per message, 60 connections a minute per address, only our own site as origin.
+- Mutual sharing is a rule of the app. The relay tells everyone who is connected, so someone who only watches with a changed app shows up as "connected without sharing a position".
+- Sent every 5 s when moving, every ~30 s when not. The arrow is the course over ground, not where the bow points; hidden below 0.5 kn. Speed and arrow go after a minute without news, and the age shows instead.
+- A reload goes on sharing; a new visit asks first.
+- A fourth button on the right edge (ADR-080 had three) and a "Live" pill for as long as you share.
+**Consequences:**
+- Browsers stop giving positions when the phone locks or the app is switched; the page keeps the screen on, which costs battery. Pocket use needs the native apps.
+- Whoever has the link can join until the group ends, and nobody can be put out: start a new group. Stopping without a connection leaves the last position with the others until the end; the app says so.
+- On Cloudflare's free plan the message limit allows roughly 2,700 boat-hours a day. Past a limit sharing fails, the map doesn't. Requests for files that don't exist now run the Worker too, and count.
+- The deploy job checks out `app/worker` as well and wrangler bundles it; it uses no packages.
+**Alternatives:** a relay that can read positions (simpler, and could enforce mutual sharing, but we'd hold people's locations); connections straight between phones (unreliable on mobile networks, and they show each other's IP addresses). Later: watching only, e.g. for someone on shore.

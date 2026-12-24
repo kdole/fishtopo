@@ -1,8 +1,9 @@
 # Response headers of the static assets (ADR-042, ADR-071). Vite's /assets/* names carry a content hash.
 # The build puts the hash of index.html's inline script in place of EARLY_SCRIPT_HASH (vite.config.ts).
 # A new outside host (tiles, fonts, an API) must be added to connect-src, or browsers block it.
+# wss://fishtopo.com: live location sharing (ADR-082); older browsers don't count it as 'self'.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'EARLY_SCRIPT_HASH'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://data.fishtopo.com https://tiles.openfreemap.org https://basemap.nationalmap.gov; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'EARLY_SCRIPT_HASH'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' wss://fishtopo.com https://data.fishtopo.com https://tiles.openfreemap.org https://basemap.nationalmap.gov; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

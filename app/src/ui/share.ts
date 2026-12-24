@@ -1,8 +1,8 @@
 import { button, h } from "./dom";
 import { openSheet } from "./sheet";
 
-/** The link to a view (ADR-078), to copy or to hand to the phone's share menu. */
-export function openShare(link: string) {
+/** A link to copy or to hand to the phone's share menu: its field, and the row of buttons. */
+export function linkRow(link: string, ...more: Node[]): HTMLElement[] {
   const field = h("input", { type: "text", readOnly: true, value: link, ariaLabel: "Link", onfocus: () => field.select() });
   const copy = button("Copy link", async () => {
     try {
@@ -17,10 +17,15 @@ export function openShare(link: string) {
     // Rejects when the menu is closed without choosing: nothing to do then.
     row.append(button("Share…", () => void navigator.share({ title: "FishTopo", url: link }).catch(() => {})));
   }
+  row.append(...more);
+  return [field, row];
+}
+
+/** The link to a view (ADR-078). */
+export function openShare(link: string) {
   openSheet(
     "Share this view",
     h("div", { className: "hint" }, "Opens the map here, with the same zoom and layers, and a pin on the spot you tapped."),
-    field,
-    row,
+    ...linkRow(link),
   );
 }

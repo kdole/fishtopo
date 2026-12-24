@@ -71,5 +71,8 @@ function earlyHints(): Plugin {
 
 export default defineConfig({
   plugins: [localData(), earlyHints()],
-  server: { fs: { allow: [repo] } },
+  server: {
+    fs: { allow: [repo] },
+    proxy: { "/live/": { target: "ws://localhost:8787", ws: true } }, // `npm run live` (ADR-082)
+  },
 });

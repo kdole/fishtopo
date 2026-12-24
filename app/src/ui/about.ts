@@ -36,7 +36,8 @@ export function openAbout(sources = false) {
       ),
       section(
         "Privacy",
-        ["No accounts, ads or tracking. Your location and marks stay on this device and aren't sent to us. Clearing your browser's data deletes your marks, so export them to keep a copy."],
+        ["No accounts, ads or tracking. Your marks stay on this device, and so does your location unless you share it. Clearing your browser's data deletes your marks, so export them to keep a copy."],
+        ["Live location sharing runs only while you're in a group you started or joined. Everyone with the group's link sees your name, position and speed. They are encrypted between your devices, so we can't read them. Our server keeps your last position, encrypted, until you stop or the group ends."],
         ["As with any website, the companies that deliver the map (Cloudflare, and OpenFreeMap for the base map) can see your IP address and which map areas you load. The windy.com link sends Windy the spot you picked, only if you follow it. If you email us, we see your address and what you write."],
       ),
       section("Report a problem", [

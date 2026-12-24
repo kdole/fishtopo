@@ -1,7 +1,8 @@
 # Build, test and deploy the app to Cloudflare (Worker with static assets, ADR-043) on push to main.
 # Two jobs (ADR-075): `build` runs the app's packages and has no secrets; `deploy` waits for Krishna's
 # approval (required reviewer of the `production` environment), then uploads what `build` made, with
-# nothing installed but wrangler, locked in app/deploy/package-lock.json.
+# nothing installed but wrangler, locked in app/deploy/package-lock.json. The relay for live sharing
+# (app/worker, no packages, ADR-082) is bundled by wrangler there.
 # Secrets live in the `production` environment, whose deployment branches are main only, so a
 # workflow on any other branch can't read them: CLOUDFLARE_API_TOKEN (fishtopo-deploy: Workers
 # Scripts Edit, this account only) and CLOUDFLARE_ACCOUNT_ID. Run by hand from the Actions tab
@@ -65,6 +66,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: | # what the deploy needs; the app's own code comes built
             app/deploy
+            app/worker
             app/wrangler.jsonc
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

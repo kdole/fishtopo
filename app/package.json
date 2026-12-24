@@ -4,6 +4,7 @@
     "pmtiles": "^4.5.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26.6.12",
     "playwright": "^1.65.2",
     "typescript": "^7.0.2",
@@ -19,10 +20,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "live": "WRANGLER_SEND_METRICS=false ./deploy/node_modules/.bin/wrangler dev --port 8787",
     "smoke": "node scripts/smoke.mjs",
     "smoke:tools": "node scripts/smoke-tools.mjs",
     "smoke:security": "node scripts/smoke-security.mjs",
-    "smoke:launch": "node scripts/smoke-launch.mjs"
+    "smoke:launch": "node scripts/smoke-launch.mjs",
+    "smoke:live": "node scripts/smoke-live.mjs"
   }
 }
