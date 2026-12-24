@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, deriveKeys, formatAge, formatSpeed, initials, linkUrl, motion, newLink, newMember, parseLink, type Position, readPosition, seal, steadyCourse, unseal } from "./live";
+import { cleanName, deriveKeys, formatAge, formatSpeed, initials, linkUrl, motion, newLink, newMember, parseLink, type Position, readPosition, seal, speedAndCourse, steadyCourse, unseal } from "./live";
 
 const NOW = Date.UTC(2026, 11, 23, 18, 0, 30);
 const pos = (id: string): Position => ({ id, name: "Ann", lat: 37.6, lon: -122.5, t: NOW, speed: 2, course: 45 });
@@ -65,7 +65,23 @@ it("speed and course from two fixes", () => {
   expect(motion(a, { ...a, lat: 37.60002, t: 60_000 })).toBeNull(); // 2 m: GPS error
   expect(motion(a, { ...a, lat: 37.601, t: 1000 })).toBeNull();
   expect(steadyCourse({ speed: 0.1, course: 90 })).toBeNull();
+  expect(steadyCourse({ speed: 0.5, course: 90 })).toBeNull(); // just under 1 kn
   expect(steadyCourse({ speed: 1, course: 90 })).toBe(90);
+});
+
+it("fills in what the device leaves out", () => {
+  // North for 10 s, then east for 10 s, 20 m each
+  const at = (north: number, east: number, t: number) => ({ lat: 37.6 + north / 111_195, lon: -122.5 + east / 88_100, t, accuracy: 5 });
+  const earlier = [at(0, 0, 0), at(20, 0, 10_000)];
+  const now = at(20, 20, 20_000);
+  expect(speedAndCourse({ speed: 2, heading: 77 }, earlier, now)).toEqual({ speed: 2, course: 77 });
+  for (const heading of [null, NaN]) {
+    const m = speedAndCourse({ speed: 2, heading }, earlier, now);
+    expect(m.speed).toBe(2);
+    expect(m.course).toBeCloseTo(90, 0); // the last stretch, not the way from the start
+  }
+  expect(speedAndCourse({ speed: null, heading: null }, earlier, now).speed).toBeCloseTo(1.41, 1);
+  expect(speedAndCourse({ speed: null, heading: null }, [], now)).toEqual({ speed: null, course: null });
 });
 
 it("ages", () => {

@@ -2,8 +2,8 @@ import { LngLat, LngLatBounds, type Map as MlMap, Marker } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import { formatCourse, formatDistance, leg } from "../lib/geo";
 import {
-  cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, memberColor, motion, newLink, newMember,
-  parseLink, type Position, steadyCourse,
+  cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, memberColor, newLink, newMember,
+  parseLink, type Position, speedAndCourse, steadyCourse,
 } from "../lib/live";
 import { button, h } from "./dom";
 import { type LiveEvents, openLive } from "./livesocket";
@@ -68,10 +68,9 @@ function followGps(onFix: (f: Fix & { speed: number | null; course: number | nul
   const got = ({ coords: c }: GeolocationPosition) => {
     const f: Fix = { lat: c.latitude, lon: c.longitude, t: Date.now(), accuracy: c.accuracy };
     last = f.t;
-    recent = [...recent.filter((r) => f.t - r.t < 30_000), f];
-    const own = c.speed !== null && c.speed >= 0;
-    const m = own ? null : motion(recent[0]!, f);
-    onFix({ ...f, speed: own ? c.speed : (m?.speed ?? null), course: own ? (Number.isFinite(c.heading) ? c.heading : null) : (m?.course ?? null) });
+    recent = recent.filter((r) => f.t - r.t < 30_000);
+    onFix({ ...f, ...speedAndCourse(c, recent, f) });
+    recent.push(f);
   };
   let watch = navigator.geolocation.watchPosition(got, onError, options);
   // Some browsers report only changes: ask, so that someone at anchor doesn't look lost.
@@ -117,9 +116,12 @@ function keepScreenOn() {
 
 type Member = Position & { at: number }; // at: when it was so by our clock, never in the future
 
-/** A member on the map: initials on their colour, an arrow for the course, speed or age below. */
+/** The triangle for the course, tucked behind the face; its border is as wide as the face's (2.5 px). */
+const ARROW = '<svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M0-31.5L12-8H-12Z"/></svg>';
+
+/** A member on the map: initials on their colour, a triangle for the course, speed or age below. */
 function memberIcon(id: string, mine: boolean, onclick: () => void) {
-  const arrow = h("i", { className: "arrow" });
+  const arrow = h("i", { className: "arrow", innerHTML: ARROW });
   const face = h("span", { className: "face" });
   const label = h("span", { className: "label" });
   const el = h("button", { type: "button", className: `member${mine ? " mine" : ""}` }, h("span", { className: "body" }, arrow, face, label));

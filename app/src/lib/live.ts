@@ -24,8 +24,8 @@ export interface Keys {
 }
 
 export const MAX_NAME = 24;
-const MIN_COURSE_MS = 0.257; // 0.5 kn: below it a GPS course is noise
 const MS_PER_KN = 1852 / 3600;
+const MIN_COURSE_MS = MS_PER_KN; // 1 kn: below it a GPS course is mostly noise
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -111,6 +111,19 @@ export function motion(a: Fix, b: Fix): { speed: number; course: number } | null
   const s = (b.t - a.t) / 1000;
   const { m, course } = leg([a.lon, a.lat], [b.lon, b.lat]);
   return s < 3 || m < Math.max(a.accuracy, b.accuracy) ? null : { speed: m / s, course };
+}
+
+/** Speed and course at a fix: the device's own where it gives them (phones may give a speed without a course),
+ * else worked out from the earlier fixes, oldest first: speed over all of them, course over the last stretch
+ * long enough to tell, so that it follows a turn. */
+export function speedAndCourse(own: { speed: number | null; heading: number | null }, earlier: Fix[], f: Fix): { speed: number | null; course: number | null } {
+  const speed = own.speed !== null && own.speed >= 0 ? own.speed : (earlier[0] && motion(earlier[0], f)?.speed) ?? null;
+  if (own.heading !== null && own.heading >= 0) return { speed, course: own.heading }; // NaN when standing still
+  for (const e of [...earlier].reverse()) {
+    const m = motion(e, f);
+    if (m) return { speed, course: m.course };
+  }
+  return { speed, course: null };
 }
 
 /** The course, if fast enough for it to mean something. */

@@ -162,17 +162,15 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .member { width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; z-index: 1; }
 .member .body { position: absolute; inset: 0; display: grid; place-items: center; }
 .member .face {
-  width: 32px; height: 32px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: var(--color); color: #fff;
+  width: 35px; height: 35px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; background: var(--color); color: #fff;
   display: grid; place-items: center; font-size: 13px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.5); position: relative;
 }
 .member.mine .face { border-color: #1da1f2; box-shadow: 0 0 0 2px #fff, 0 1px 5px rgba(0,0,0,0.6); }
 .member .arrow { position: absolute; inset: 0; }
 .member .arrow[hidden] { display: none; }
-.member .arrow::before {
-  content: ""; position: absolute; top: -3px; left: 50%; width: 16px; height: 13px; margin-left: -8px; background: var(--color);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-.member .arrow { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.member .arrow svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.5)); }
+/* half of the stroke is under the fill */
+.member .arrow path { fill: var(--color); stroke: #fff; stroke-width: 5px; stroke-linejoin: miter; paint-order: stroke; }
 .member .label {
   position: absolute; top: 44px; left: 50%; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; white-space: nowrap;
   background: rgba(255,255,255,0.9); color: #222; font-size: 12px; font-weight: 600; line-height: 17px;

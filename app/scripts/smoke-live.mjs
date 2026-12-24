@@ -1,5 +1,6 @@
 // Live location sharing (ADR-082), on the production build with its real headers and the relay, run locally by wrangler:
 //   npm run build && npm run smoke:live [-- --shots DIR]
+// Faster, side by side (ports R2's CORS policy allows): --browser chromium, and --browser webkit --port 5173
 // or on the live site, without the outage: npm run smoke:live -- --url https://fishtopo.com/
 // First the relay by itself, then two simulated boats, in Chromium and WebKit.
 import { spawn } from "node:child_process";
@@ -8,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
 
-const { values: o } = parseArgs({ options: { shots: { type: "string" }, url: { type: "string" } } });
+const { values: o } = parseArgs({ options: { shots: { type: "string" }, url: { type: "string" }, browser: { type: "string" }, port: { type: "string", default: "5174" } } });
 const app = fileURLToPath(new URL("..", import.meta.url));
-const url = o.url ?? "http://localhost:5174/";
+const url = o.url ?? `http://localhost:${o.port}/`;
 let failed = 0;
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -18,7 +19,7 @@ const check = (ok, what) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const start = () => spawn("./deploy/node_modules/.bin/wrangler", ["dev", "--port", "5174", "--show-interactive-dev-session=false"], {
+const start = () => spawn("./deploy/node_modules/.bin/wrangler", ["dev", "--port", o.port, "--persist-to", `.wrangler/smoke-${o.port}`, "--show-interactive-dev-session=false"], {
   cwd: app, env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"],
 });
 let log = "";
@@ -199,12 +200,13 @@ async function boats(type) {
   await browser.close();
 }
 
+const types = [chromium, webkit].filter((t) => !o.browser || t.name() === o.browser);
 try {
-  if (o.url) await Promise.all([relay(), boats(chromium), boats(webkit)]);
+  if (o.url) await Promise.all([relay(), ...types.map(boats)]);
   else {
     await up();
-    await relay();
-    for (const t of [chromium, webkit]) await boats(t); // one at a time: each stops the relay
+    if (o.browser !== "webkit") await relay();
+    for (const t of types) await boats(t); // one at a time: each stops the relay
   }
 } catch (e) {
   failed++;
