@@ -93,7 +93,7 @@ How it works: ARCHITECTURE.md.
 ### Phase 6 — Marks, routes, tracks, measuring
 - [x] Measure tool: distance (nm, yards when short) and true course along tapped points (ADR-049) — 2026-12-19
 - [x] Marks at the tapped spot: name, type, note; stored on the device; GPX export and import (ADR-049) — 2026-12-19
-- [x] Live location sharing by link: name, position, speed, course; encrypted (ADR-082) — built 2026-12-23, not deployed yet
+- [x] Live location sharing by link: name, position, speed, course; encrypted (ADR-082) — live 2026-12-23, checked on two phones
 - [ ] Live location: watch only (someone on shore), sharing with the phone locked (native apps)
 - [ ] Mark at the GPS position
 - [ ] Track recording: distance, elapsed and moving time, current / average / maximum speed; saved tracks list

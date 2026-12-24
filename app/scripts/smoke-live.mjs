@@ -1,5 +1,6 @@
 // Live location sharing (ADR-082), on the production build with its real headers and the relay, run locally by wrangler:
 //   npm run build && npm run smoke:live [-- --shots DIR]
+// or on the live site, without the outage: npm run smoke:live -- --url https://fishtopo.com/
 // First the relay by itself, then two simulated boats, in Chromium and WebKit.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -7,9 +8,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
 
-const { values: o } = parseArgs({ options: { shots: { type: "string" } } });
+const { values: o } = parseArgs({ options: { shots: { type: "string" }, url: { type: "string" } } });
 const app = fileURLToPath(new URL("..", import.meta.url));
-const url = "http://localhost:5174/";
+const url = o.url ?? "http://localhost:5174/";
 let failed = 0;
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
@@ -33,8 +34,8 @@ const down = () => new Promise((r) => (server.once("exit", r), server.kill()));
 
 const hex = (n) => randomBytes(n).toString("hex");
 /** A bare connection to the relay. */
-function join(group, { m = hex(8), until = Date.now() + 3_600_000, origin = "http://localhost:5174" } = {}) {
-  const ws = new WebSocket(`ws://localhost:5174/live/${group}?m=${m}&until=${until}`, { headers: { origin } });
+function join(group, { m = hex(8), until = Date.now() + 3_600_000, origin = new URL(url).origin } = {}) {
+  const ws = new WebSocket(`${url.replace("http", "ws")}live/${group}?m=${m}&until=${until}`, { headers: { origin } });
   const c = { ws, m, got: [], code: null };
   ws.onmessage = (e) => c.got.push(e.data === "pong" ? "pong" : JSON.parse(e.data));
   c.closed = new Promise((r) => (ws.onclose = (e) => r((c.code = e.code))));
@@ -162,12 +163,14 @@ async function boats(type) {
   await b.page.reload();
   await pill(b.page, "Live · 2");
   ok(true, "sharing goes on after a reload");
-  await down();
-  await Promise.all([pill(a.page, "Live · connecting…"), pill(b.page, "Live · connecting…")]);
-  ok((await a.page.$$(".member")).length === 2, "a lost connection shows, and the last positions stay");
-  await up();
-  await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
-  ok(true, "both reconnect by themselves");
+  if (!o.url) {
+    await down();
+    await Promise.all([pill(a.page, "Live · connecting…"), pill(b.page, "Live · connecting…")]);
+    ok((await a.page.$$(".member")).length === 2, "a lost connection shows, and the last positions stay");
+    await up();
+    await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
+    ok(true, "both reconnect by themselves");
+  }
 
   const tab = await b.ctx.newPage();
   await tab.goto(url);
@@ -197,12 +200,15 @@ async function boats(type) {
 }
 
 try {
-  await up();
-  await relay();
-  for (const t of [chromium, webkit]) await boats(t);
+  if (o.url) await Promise.all([relay(), boats(chromium), boats(webkit)]);
+  else {
+    await up();
+    await relay();
+    for (const t of [chromium, webkit]) await boats(t); // one at a time: each stops the relay
+  }
 } catch (e) {
   failed++;
   console.error("FAIL", e);
 }
-await down();
+if (server) await down();
 process.exit(failed ? 1 : 0);
