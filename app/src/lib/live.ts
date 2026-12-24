@@ -32,7 +32,18 @@ const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/
 const hex = (b: Uint8Array) => [...b].map((v) => v.toString(16).padStart(2, "0")).join("");
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 
-export const newMember = () => hex(random(8));
+/** Proves to the server who you are; the others only learn the name made from it (ADR-083). */
+export interface Member {
+  id: string;
+  token: string;
+}
+
+export async function newMember(): Promise<Member> {
+  const token = hex(random(16));
+  // As in worker/limits.ts, which is deployed without the app's code.
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return { token, id: hex(new Uint8Array(hash).subarray(0, 8)) };
+}
 
 /** Ends on a whole minute, which keeps the link short. */
 export function newLink(hours: number, now: number): LiveLink {

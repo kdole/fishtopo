@@ -2,7 +2,7 @@ import { LngLat, LngLatBounds, type Map as MlMap, Marker } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import { formatCourse, formatDistance, leg } from "../lib/geo";
 import {
-  cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, memberColor, newLink, newMember,
+  cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, type Member as Identity, memberColor, newLink, newMember,
   parseLink, type Position, speedAndCourse, steadyCourse,
 } from "../lib/live";
 import { button, h } from "./dom";
@@ -15,6 +15,7 @@ import { closeSheet, openSheet } from "./sheet";
 
 const SESSION_KEY = "fishtopo.live"; // the group, to rejoin it
 const HERE_KEY = "fishtopo.live.on"; // in sessionStorage: this tab was sharing, so a reload goes on
+const LEAVING_KEY = "fishtopo.live.leaving"; // groups that still have to forget our last position
 const NAME_KEY = "fishtopo.live.name";
 const HOURS = [2, 8, 24];
 const SEND_MS = 5000;
@@ -22,9 +23,9 @@ const SEND_STILL_MS = 30_000; // when not moving
 const STILL_M = 10;
 const STILL_SPEED = 0.257; // 0.5 kn
 const FIRST_FIX_MS = 30_000;
+const LEAVE_AGAIN_MS = 10_000;
 
-interface Session extends LiveLink {
-  id: string;
+interface Session extends LiveLink, Identity {
   name: string;
 }
 
@@ -44,14 +45,49 @@ const save = (store: "localStorage" | "sessionStorage", key: string, value: stri
   }
 };
 
+const usable = (s: Session | null) =>
+  !!s && !!parseLink(new URL(linkUrl(location.origin, s)).hash) && /^[0-9a-f]{16}$/.test(s.id) && /^[0-9a-f]{32}$/.test(s.token) && !!cleanName(s.name) && s.until > Date.now();
+
 function savedSession(): Session | null {
   try {
     const s = JSON.parse(load("localStorage", SESSION_KEY) ?? "null") as Session | null;
-    const ok = s && parseLink(new URL(linkUrl(location.origin, s)).hash) && /^[0-9a-f]{16}$/.test(s.id) && cleanName(s.name) && s.until > Date.now();
-    return ok ? s : null;
+    return usable(s) ? s : null;
   } catch {
     return null;
   }
+}
+
+function leavingGroups(): Session[] {
+  try {
+    return (JSON.parse(load("localStorage", LEAVING_KEY) ?? "[]") as Session[]).filter(usable);
+  } catch {
+    return [];
+  }
+}
+function setLeaving(s: Session, yes: boolean) {
+  const all = [...leavingGroups().filter((x) => x.token !== s.token), ...(yes ? [s] : [])];
+  save("localStorage", LEAVING_KEY, all.length ? JSON.stringify(all) : null);
+}
+
+/** Connect only to take our last position back, trying until it's done; after a reload too (`wireLive`).
+ * Resolves once the group has forgotten it. */
+function takeBack(s: Session): Promise<void> {
+  setLeaving(s, true);
+  return new Promise((done) => {
+    const finished = () => (setLeaving(s, false), done());
+    const attempt = () => {
+      if (s.until <= Date.now()) return finished();
+      const quiet = () => {};
+      const socket = openLive(s, s.token, {
+        position: quiet, unreadable: quiet, gone: quiet, on: quiet,
+        over: (why) => why !== "replaced" && finished(), // replaced: another tab is at it
+        connected: (yes) => {
+          if (yes) void socket.leave().then((told) => (told ? finished() : setTimeout(attempt, LEAVE_AGAIN_MS)));
+        },
+      });
+    };
+    attempt();
+  });
 }
 
 function formatEnd(ms: number): string {
@@ -151,6 +187,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   const members = new Map<string, Member>();
   const icons = new Map<string, { marker: Marker; icon: ReturnType<typeof memberIcon> }>();
   let on: string[] = [];
+  const unreadable = new Set<string>();
   let connected = false;
   let gpsLost = false;
   let sent: Position | null = null;
@@ -205,13 +242,13 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
     }
     const lis = all.map((p) => rows.get(p.id)!.li);
     if (lis.length !== list.children.length || lis.some((li, i) => li !== list.children[i])) list.replaceChildren(...lis);
-    const silent = on.filter((id) => id !== s.id && !members.has(id)).length;
-    pill.textContent = `Live · ${!connected ? "connecting…" : gpsLost ? "no GPS" : members.size}`;
+    const silent = new Set([...on, ...unreadable].filter((id) => id !== s.id && !members.has(id))).size;
+    pill.textContent = `Live · ${!connected ? "connecting…" : `${gpsLost ? "no GPS" : members.size}${silent ? ` · ${silent} not sharing` : ""}`}`;
     pill.dataset.ok = String(connected && !gpsLost);
     status.textContent = [
       ...(!connected ? ["No connection: trying again. Others see your last position."] : []),
       ...(gpsLost ? ["No GPS position. Check that location is allowed for this site."] : []),
-      ...(silent ? [`${silent} connected without sharing a position.`] : []),
+      ...(silent ? [`${silent} in the group without showing a position.`] : []),
       `Ends ${formatEnd(s.until)}, or for you when you stop.`,
     ].join(" ");
     if (detail?.body.isConnected) {
@@ -255,7 +292,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
       list,
       status,
       ...linkRow(linkUrl(location.origin + location.pathname, s)),
-      h("div", { className: "hint" }, "Anyone with this link can join and see everyone here. Keep this page open: sharing pauses when your phone locks or you switch apps. Not a safety device."),
+      h("div", { className: "hint" }, "Anyone with this link can join and see everyone here. Keep this page open: sharing pauses when your phone locks or you switch apps. If you close it, the others keep seeing your last position until the group ends, unless you stop sharing first. Not a safety device."),
       h("div", { className: "row" }, stopButton),
     );
     render();
@@ -264,10 +301,16 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   const events: LiveEvents = {
     position(p) {
       if (p.id === s.id || p.t <= (members.get(p.id)?.t ?? 0)) return; // our own, from before; or an old one again
+      unreadable.delete(p.id);
       members.set(p.id, { ...p, at: Math.min(p.t, Date.now()) });
       render();
     },
+    unreadable(id) {
+      unreadable.add(id);
+      render();
+    },
     gone(id) {
+      unreadable.delete(id);
       if (id !== s.id) members.delete(id);
       render();
     },
@@ -284,7 +327,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
       onOver(why);
     },
   };
-  const socket = openLive(s, s.id, events);
+  const socket = openLive(s, s.token, events);
 
   const own = (p: Position) => {
     latest = p;
@@ -339,8 +382,11 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   async function stop() {
     if (!tearDown()) return;
     onStop();
-    if (!(await socket.leave())) {
-      openSheet("Sharing stopped", h("p", {}, `This device no longer sends your location. With no connection we couldn't tell the others, so they may see your last position until ${formatEnd(s.until)}.`));
+    setLeaving(s, true); // in case the page is closed before the server has answered
+    if (await socket.leave()) setLeaving(s, false);
+    else {
+      void takeBack(s);
+      openSheet("Sharing stopped", h("p", {}, `This device no longer sends your location. With no connection we couldn't tell the others yet, so they may still see your last position. We keep trying while FishTopo is open; without that, they see it until ${formatEnd(s.until)}.`));
     }
   }
   let onStop = () => {};
@@ -454,8 +500,10 @@ export function wireLive(map: MlMap): () => void {
         const to = link ?? newLink(Number(hours.find((i) => i.checked)?.value ?? 8), Date.now());
         if (to.until <= Date.now()) return openEnded();
         const before = savedSession();
-        const s: Session = { secret: to.secret, until: to.until, id: before?.secret === to.secret ? before.id : newMember(), name: as };
+        const same = before?.secret === to.secret && before.until === to.until;
+        const s: Session = { secret: to.secret, until: to.until, ...(same ? { id: before.id, token: before.token } : await newMember()), name: as };
         if (running) await running.stop();
+        else if (before && !same) void takeBack(before); // left by closing the page
         run(s, toPosition(s, fix));
         if (link) {
           clearHash();
@@ -490,6 +538,7 @@ export function wireLive(map: MlMap): () => void {
   const saved = savedSession();
   if (!saved) save("localStorage", SESSION_KEY, null);
   else if (load("sessionStorage", HERE_KEY) === saved.secret) run(saved, null);
+  for (const s of leavingGroups()) void takeBack(s);
   fromAddress();
   addEventListener("hashchange", fromAddress);
 
@@ -505,15 +554,15 @@ export function wireLive(map: MlMap): () => void {
     );
   };
 
-  /** Join only to take the last position back. */
   async function leaveSaved(last: Session) {
     forget();
-    closeSheet();
-    const quiet = () => {};
-    const socket = openLive(last, last.id, {
-      position: quiet, gone: quiet, on: quiet, over: quiet,
-      connected: (yes) => yes && void socket.leave(),
-    });
+    const text = h("p", {}, "Taking your position off the map…");
+    openSheet("Live location", text);
+    const slow = setTimeout(() => {
+      text.textContent = `No connection yet, so the others may still see your last position. We keep trying while FishTopo is open; without that, they see it until ${formatEnd(last.until)}.`;
+    }, 5000);
+    await takeBack(last);
+    clearTimeout(slow);
+    text.textContent = "You've left the group. Nobody there sees your position any more.";
   }
 }
-

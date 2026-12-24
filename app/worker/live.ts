@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { addressKey, type Allowance, fullAllowance, memberId, spend } from "./limits";
 
 /** Relay for live location sharing (ADR-082). One Durable Object per group passes on what its members
  * send. Positions and names are encrypted with a key that only the link holds, so none of it can be read
@@ -11,14 +12,15 @@ export interface Env {
 
 const MAX_HOURS = 24;
 const MAX_MEMBERS = 20;
+const LEFT = "left"; // storage key, beside the members' own: who said goodbye, the latest last
+const MAX_LEFT = 100;
 const MAX_CHARS = 800; // a sealed position is ~250
-const MIN_GAP_MS = 800; // the app sends every 5 s
-const MAX_TOO_FAST = 30;
 
 /** Why the server ended a connection; the app's copy is in src/ui/livesocket.ts. */
 const REPLACED = 4001; // the same member connected again
 const FULL = 4003;
 const ENDED = 4004;
+const MALFORMED = 4007;
 const TOO_FAST = 4008;
 const BYE = 4000;
 
@@ -26,8 +28,7 @@ const BYE = 4000;
 interface Conn {
   m: string; // member
   p?: string; // last sealed position
-  at: number;
-  fast: number;
+  may: Allowance; // messages
   over?: boolean; // replaced or left: its closing says nothing about the member
 }
 
@@ -35,15 +36,17 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const group = /^\/live\/([0-9a-f]{32})$/.exec(url.pathname)?.[1];
-    const member = url.searchParams.get("m") ?? "";
+    const token = url.searchParams.get("token") ?? "";
     const until = Number(url.searchParams.get("until"));
-    if (!group || !/^[0-9a-f]{16}$/.test(member) || !Number.isSafeInteger(until)) return new Response("Not found", { status: 404 });
+    if (!group || !/^[0-9a-f]{32}$/.test(token) || !Number.isSafeInteger(until)) return new Response("Not found", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     // Keeps other websites from using the relay through their visitors' browsers.
     if (!/^(https:\/\/fishtopo\.com|http:\/\/localhost:\d+)$/.test(req.headers.get("Origin") ?? "")) return new Response("Forbidden", { status: 403 });
-    const { success } = await env.CONNECTS.limit({ key: req.headers.get("CF-Connecting-IP") ?? "" });
+    const { success } = await env.CONNECTS.limit({ key: addressKey(req.headers.get("CF-Connecting-IP") ?? "") });
     if (!success) return new Response("Too many connections", { status: 429 });
-    return env.GROUPS.get(env.GROUPS.idFromName(group)).fetch(req);
+    // The group knows members by the name made from their token, never by one they claim.
+    url.search = `?m=${await memberId(token)}&until=${until}`;
+    return env.GROUPS.get(env.GROUPS.idFromName(group)).fetch(new Request(url, req));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -69,7 +72,7 @@ export class Group extends DurableObject<Env> {
     if (asked <= now || asked > now + (MAX_HOURS * 60 + 5) * 60_000) return refuse(ENDED, "ended");
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(asked);
 
-    const kept = await this.ctx.storage.list<string>(); // last positions of members who lost their connection
+    const kept = await this.kept();
     const known = new Set([...kept.keys(), ...this.conns().map(([, c]) => c.m)]);
     if (!known.has(m) && known.size >= MAX_MEMBERS) return refuse(FULL, "full");
 
@@ -80,32 +83,32 @@ export class Group extends DurableObject<Env> {
       this.end(ws, c, REPLACED, "replaced");
     }
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ m, p, at: 0, fast: 0 } satisfies Conn);
+    server.serializeAttachment({ m, p, may: fullAllowance(now) } satisfies Conn);
     if (kept.has(m)) await this.ctx.storage.delete(m);
-    for (const [id, pos] of kept) if (id !== m) server.send(JSON.stringify({ m: id, p: pos }));
-    for (const [, c] of this.conns()) if (c.m !== m && c.p) server.send(JSON.stringify({ m: c.m, p: c.p }));
+    if (p) await this.sendAll(server, m); // else once they have shared a position
     this.tellWhoIsOn();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
     const c = ws.deserializeAttachment() as Conn;
-    if (c.over || typeof msg !== "string") return;
+    if (c.over) return;
+    if (typeof msg !== "string") return this.expel(ws, MALFORMED, "malformed");
     if (msg === "bye") {
       this.end(ws, c, BYE, "bye");
       this.send({ m: c.m, gone: true });
       this.tellWhoIsOn();
+      const left = (await this.left()).filter((id) => id !== c.m);
+      await this.ctx.storage.put(LEFT, [...left, c.m].slice(-MAX_LEFT).join(","));
       return;
     }
-    if (msg.length > MAX_CHARS || !/^[\w-]+$/.test(msg)) return;
-    const now = Date.now();
-    if (now - c.at < MIN_GAP_MS) {
-      ws.serializeAttachment({ ...c, fast: c.fast + 1 } satisfies Conn);
-      if (c.fast >= MAX_TOO_FAST) ws.close(TOO_FAST, "too fast");
-      return;
-    }
-    ws.serializeAttachment({ m: c.m, p: msg, at: now, fast: 0 } satisfies Conn);
-    this.send({ m: c.m, p: msg }, ws);
+    if (msg.length > MAX_CHARS || !/^[\w-]+$/.test(msg)) return this.expel(ws, MALFORMED, "malformed");
+    const may = spend(c.may, Date.now());
+    if (!may) return this.expel(ws, TOO_FAST, "too fast");
+    ws.serializeAttachment({ m: c.m, p: msg, may } satisfies Conn);
+    // Only to those who share too.
+    for (const [other, o] of this.conns()) if (other !== ws && o.p) this.sendTo(other, { m: c.m, p: msg });
+    if (!c.p) await this.sendAll(ws, c.m);
   }
 
   override async webSocketClose(ws: WebSocket) {
@@ -131,8 +134,39 @@ export class Group extends DurableObject<Env> {
     this.tellWhoIsOn();
   }
 
+  /** Everyone else's last position, for a member who has shared their own; and who has left, which they
+   * missed if they had no connection then. */
+  private async sendAll(ws: WebSocket, m: string) {
+    const last = await this.kept();
+    for (const [, c] of this.conns()) if (c.p) last.set(c.m, c.p);
+    last.delete(m);
+    for (const id of await this.left()) if (id !== m && !last.has(id)) this.sendTo(ws, { m: id, gone: true });
+    for (const [id, p] of last) this.sendTo(ws, { m: id, p });
+  }
+
+  /** Last positions of members who lost their connection. */
+  private async kept(): Promise<Map<string, string>> {
+    const all = await this.ctx.storage.list<string>();
+    all.delete(LEFT);
+    return all;
+  }
+
+  private async left(): Promise<string[]> {
+    return (await this.ctx.storage.get<string>(LEFT))?.split(",") ?? [];
+  }
+
+  /** Our app never does what this is for. What they send until the connection is closed is ignored. */
+  private async expel(ws: WebSocket, code: number, why: string) {
+    await this.lost(ws);
+    try {
+      ws.close(code, why);
+    } catch {
+      // already closed
+    }
+  }
+
   private end(ws: WebSocket, c: Conn, code: number, why: string) {
-    ws.serializeAttachment({ m: c.m, at: 0, fast: 0, over: true } satisfies Conn);
+    ws.serializeAttachment({ m: c.m, may: c.may, over: true } satisfies Conn);
     try {
       ws.close(code, why);
     } catch {
@@ -147,20 +181,20 @@ export class Group extends DurableObject<Env> {
       .filter(([, c]) => c && !c.over);
   }
 
-  /** Everyone connected, sharing or not, so that nobody can watch unseen. */
+  /** Everyone connected, sharing or not. */
   private tellWhoIsOn() {
     this.send({ on: this.conns().map(([, c]) => c.m) });
   }
 
-  private send(msg: object, except?: WebSocket) {
-    const text = JSON.stringify(msg);
-    for (const [ws] of this.conns()) {
-      if (ws === except) continue;
-      try {
-        ws.send(text);
-      } catch {
-        // closing: webSocketClose follows
-      }
+  private send(msg: object) {
+    for (const [ws] of this.conns()) this.sendTo(ws, msg);
+  }
+
+  private sendTo(ws: WebSocket, msg: object) {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // closing: webSocketClose follows
     }
   }
 }

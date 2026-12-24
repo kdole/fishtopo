@@ -4,7 +4,7 @@
 // or on the live site, without the outage: npm run smoke:live -- --url https://fishtopo.com/
 // First the relay by itself, then two simulated boats, in Chromium and WebKit.
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -35,9 +35,10 @@ const down = () => new Promise((r) => (server.once("exit", r), server.kill()));
 
 const hex = (n) => randomBytes(n).toString("hex");
 /** A bare connection to the relay. */
-function join(group, { m = hex(8), until = Date.now() + 3_600_000, origin = new URL(url).origin } = {}) {
-  const ws = new WebSocket(`${url.replace("http", "ws")}live/${group}?m=${m}&until=${until}`, { headers: { origin } });
-  const c = { ws, m, got: [], code: null };
+function join(group, { token = hex(16), until = Date.now() + 3_600_000, origin = new URL(url).origin } = {}) {
+  const ws = new WebSocket(`${url.replace("http", "ws")}live/${group}?token=${token}&until=${until}`, { headers: { origin } });
+  const m = createHash("sha256").update(token).digest("hex").slice(0, 16); // the name the others see
+  const c = { ws, token, m, got: [], code: null };
   ws.onmessage = (e) => c.got.push(e.data === "pong" ? "pong" : JSON.parse(e.data));
   c.closed = new Promise((r) => (ws.onclose = (e) => r((c.code = e.code))));
   c.open = new Promise((r) => ((ws.onopen = () => r(true)), c.closed.then(() => r(false))));
@@ -53,19 +54,21 @@ async function relay() {
   const b = join(g);
   await b.open;
   await sleep(300);
-  check(b.got.some((x) => x.m === a.m && x.p === "AAAA"), "relay: a newcomer gets the last positions");
   check(a.got.at(-1).on?.length === 2, "relay: everyone connected is listed, sharing or not");
+  a.ws.send("AAA2");
+  await sleep(300);
+  check(!b.got.some((x) => x.p), "relay: no positions for someone who hasn't shared one");
   b.ws.send("BBBB");
-  b.ws.send("CCCC"); // too soon
-  b.ws.send("not/allowed");
   a.ws.send("ping");
   await sleep(300);
-  check(a.got.filter((x) => x.m === b.m).map((x) => x.p).join() === "BBBB", "relay: too fast or malformed messages are dropped");
+  check(b.got.some((x) => x.m === a.m && x.p === "AAA2"), "relay: having shared one, a newcomer gets the last positions");
+  check(a.got.some((x) => x.m === b.m && x.p === "BBBB"), "relay: and the others get theirs");
   check(a.got.includes("pong"), "relay: answers pings");
   b.ws.close();
   await sleep(300);
   const c = join(g);
   await c.open;
+  c.ws.send("CCCC");
   await sleep(300);
   check(c.got.some((x) => x.m === b.m && x.p === "BBBB"), "relay: the last position outlives a lost connection");
   a.ws.send("bye");
@@ -74,9 +77,25 @@ async function relay() {
   check(c.got.some((x) => x.m === a.m && x.gone), "relay: the others hear of it");
   const d = join(g);
   await d.open;
+  d.ws.send("DDDD");
   await sleep(300);
-  check(!d.got.some((x) => x.m === a.m), "relay: the position is forgotten");
-  const d2 = join(g, { m: d.m });
+  check(d.got.some((x) => x.m === c.m) && !d.got.some((x) => x.m === a.m && x.p), "relay: the position is forgotten");
+  check(d.got.some((x) => x.m === a.m && x.gone), "relay: whoever connects later hears who left");
+  const fake = join(g, { token: d.m.repeat(2) }); // all that the others know of d
+  await fake.open;
+  fake.ws.send("FAKE");
+  await sleep(300);
+  check(d.code === null && !c.got.some((x) => x.m === d.m && x.p === "FAKE"), "relay: nobody can take another member's place");
+  fake.ws.send("bye");
+  const flood = join(hex(16));
+  await flood.open;
+  for (let i = 0; i < 40; i++) flood.ws.send("AAAA");
+  check((await Promise.race([flood.closed, sleep(5000)])) === 4008, "relay: a flood ends the connection");
+  const junk = join(hex(16));
+  await junk.open;
+  junk.ws.send("not/allowed");
+  check((await Promise.race([junk.closed, sleep(5000)])) === 4007, "relay: so does a malformed message");
+  const d2 = join(g, { token: d.token });
   check((await d.closed) === 4001 && (await d2.open), "relay: the same member again replaces the old connection");
   check(!(await join(g, { origin: "https://evil.example" }).open), "relay: refuses other websites");
   check((await join(g, { until: Date.now() - 1 }).closed) === 4004, "relay: refuses a group that has ended");
@@ -99,7 +118,16 @@ async function boats(type) {
     const ctx = await browser.newContext({
       viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, geolocation: { latitude, longitude, accuracy: 5 }, permissions: granted ? ["geolocation"] : [],
     });
-    await ctx.addInitScript(() => localStorage.setItem("fishtopo.notice", "1"));
+    await ctx.addInitScript(() => location.protocol.startsWith("http") && localStorage.setItem("fishtopo.notice", "1"));
+    // Lets the test cut one page's connection: with __cut, new ones go to an address the relay refuses.
+    await ctx.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        constructor(to) {
+          super(window.__cut ? new URL("/live/cut", to) : to);
+          window.__ws = this;
+        }
+      };
+    });
     const page = await ctx.newPage();
     page.setDefaultTimeout(30_000);
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -181,10 +209,49 @@ async function boats(type) {
   await tab.close();
 
   await b.page.click("#live-pill");
-  await b.page.click("text=Stop sharing");
+  await b.page.click("button:text-is('Stop sharing')");
   await pill(a.page, "Live · 1");
   ok((await a.page.$$(".member")).length === 1 && !(await b.page.$(".member")), "stopping takes the icon away everywhere");
   ok(await b.page.evaluate(() => localStorage.getItem("fishtopo.live") === null), "and forgets the group");
+
+  await b.page.goto(link); // same page: only the address's # changes
+  await b.page.click("text=Join and share");
+  await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
+  await a.page.evaluate(() => {
+    window.__cut = true;
+    window.__ws.close();
+  });
+  await pill(a.page, "Live · connecting…");
+  await b.page.click("#live-pill");
+  await b.page.click("button:text-is('Stop sharing')");
+  await b.page.waitForFunction(() => localStorage.getItem("fishtopo.live.leaving") === null);
+  ok((await a.page.$$(".member")).length === 2, "without a connection, someone who left still shows");
+  await a.page.evaluate(() => {
+    window.__cut = false;
+    dispatchEvent(new Event("online"));
+  });
+  await pill(a.page, "Live · 1");
+  ok((await a.page.$$(".member")).length === 1, "and goes once it's back");
+
+  if (!o.url) {
+    const leaving = () => b.page.evaluate(() => localStorage.getItem("fishtopo.live.leaving"));
+    await b.page.goto(link); // same page: only the address's # changes
+    await b.page.click("text=Join and share");
+    await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
+    await down();
+    await pill(b.page, "Live · connecting…");
+    await b.page.click("#live-pill");
+    await b.page.click("button:text-is('Stop sharing')");
+    await b.page.waitForSelector("#sheet h2:text-is('Sharing stopped')");
+    ok((await leaving()) !== null, "stopping without a connection is remembered");
+    await b.page.goto("about:blank");
+    await up();
+    await pill(a.page, "Live · 2");
+    await b.page.goto(url);
+    await pill(a.page, "Live · 1");
+    await sleep(500);
+    ok((await leaving()) === null && !(await b.page.$("#live-pill")), "and made good at the next visit, without sharing again");
+  }
 
   if (name === "chromium") {
     const c = await boat(37.6, -122.5, false);

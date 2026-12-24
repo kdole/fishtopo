@@ -19,7 +19,7 @@ describe("live links", () => {
 describe("sealing", () => {
   it("is readable with the same link only", async () => {
     const l = newLink(2, NOW);
-    const id = newMember();
+    const { id } = await newMember();
     const [a, again, other, longer] = await Promise.all([l, { ...l }, newLink(2, NOW), { ...l, until: l.until + 60_000 }].map(deriveKeys));
     const text = await seal(a!.key, pos(id));
     expect(text).toMatch(/^[\w-]{100,800}$/); // what the server lets through
@@ -32,15 +32,15 @@ describe("sealing", () => {
   });
   it("holds a member to their own id, and notices changes", async () => {
     const { key } = await deriveKeys(newLink(2, NOW));
-    const id = newMember();
+    const { id } = await newMember();
     const text = await seal(key, pos(id));
-    expect(await unseal(key, text, newMember())).toBeNull();
+    expect(await unseal(key, text, (await newMember()).id)).toBeNull();
     expect(await unseal(key, (text[0] === "A" ? "B" : "A") + text.slice(1), id)).toBeNull();
     expect(await unseal(key, "nonsense", id)).toBeNull();
   });
   it("fits the server's limit with the longest name", async () => {
     const { key } = await deriveKeys(newLink(2, NOW));
-    expect((await seal(key, { ...pos(newMember()), name: "👩‍👩‍👧‍👦".repeat(4).slice(0, 48) })).length).toBeLessThan(800);
+    expect((await seal(key, { ...pos((await newMember()).id), name: "👩‍👩‍👧‍👦".repeat(4).slice(0, 48) })).length).toBeLessThan(800);
   });
 });
 

@@ -4,6 +4,8 @@ import { deriveKeys, type Keys, type LiveLink, type Position, seal, unseal } fro
 
 export interface LiveEvents {
   position(p: Position): void;
+  /** They sent something that can't be read: they get everyone's position, and nobody sees theirs. */
+  unreadable(member: string): void;
   gone(member: string): void;
   /** Everyone connected, whether or not they share. */
   on(members: string[]): void;
@@ -17,7 +19,7 @@ const PING_MS = 25_000;
 const PONG_MS = 6000;
 const OPEN_MS = 15_000;
 
-export function openLive(link: LiveLink, member: string, events: LiveEvents) {
+export function openLive(link: LiveLink, token: string, events: LiveEvents) {
   let ws: WebSocket | null = null;
   let keys: Keys | null = null;
   let sealed: string | null = null; // the last position, sent first on every new connection
@@ -53,7 +55,9 @@ export function openLive(link: LiveLink, member: string, events: LiveEvents) {
     else if (msg.m && msg.gone) events.gone(msg.m);
     else if (msg.m && msg.p) {
       const p = await unseal(keys!.key, msg.p, msg.m);
-      if (p && !over) events.position(p);
+      if (over) return;
+      if (p) events.position(p);
+      else events.unreadable(msg.m);
     }
   }
 
@@ -61,7 +65,7 @@ export function openLive(link: LiveLink, member: string, events: LiveEvents) {
     clearTimeout(retry);
     keys ??= await deriveKeys(link);
     if (over || ws) return;
-    const url = new URL(`/live/${keys.group}?m=${member}&until=${link.until}`, location.href);
+    const url = new URL(`/live/${keys.group}?token=${token}&until=${link.until}`, location.href);
     url.protocol = url.protocol.replace("http", "ws");
     const s = (ws = new WebSocket(url));
     expectAnswer(OPEN_MS);
