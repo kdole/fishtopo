@@ -35,12 +35,14 @@ page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(`${o.url}?land=plain`);
-await page.waitForSelector("#land-switch", { timeout: 60_000 });
+await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 60_000 });
 for (const [name, [center, zoom]] of Object.entries(VIEWS)) {
   if (o.only && !o.only.split(",").includes(name)) continue;
   for (const mode of o.modes.split(",")) {
     const label = { plain: "Plain", topo: "Topo", photo: "Photo" }[mode];
+    await page.click('button[title="Layers"]');
     await page.getByRole("button", { name: label, exact: true }).click();
+    await page.keyboard.press("Escape");
     const ms = await page.evaluate(
       ([c, z]) =>
         new Promise((res) => {

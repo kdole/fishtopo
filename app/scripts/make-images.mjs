@@ -40,7 +40,7 @@ await page.evaluate(([c, z]) => window.__fishtopoMap.jumpTo({ center: c.split(",
 await page.waitForTimeout(500);
 await page.waitForFunction(() => window.__fishtopoMap.loaded() && window.__fishtopoMap.areTilesLoaded(), null, { timeout: 30_000 });
 await page.evaluate((svg) => {
-  for (const e of document.querySelectorAll("#panel, .maplibregl-control-container")) e.style.display = "none";
+  for (const e of document.querySelectorAll(".maplibregl-control-container")) e.style.display = "none";
   const d = document.createElement("div");
   d.innerHTML = `<div style="position:fixed;left:0;right:0;bottom:0;padding:26px 36px;display:flex;align-items:center;gap:24px;background:#14406eeb;color:#fff;font-family:system-ui">
     <div style="width:92px;flex:none">${svg}</div>

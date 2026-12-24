@@ -4,7 +4,7 @@ import { button, h } from "./dom";
 
 export interface Measure {
   active(): boolean;
-  start(first?: LngLat): void;
+  start(first: LngLat): void;
   add(ll: LngLat): void;
   stop(): void;
 }
@@ -93,8 +93,7 @@ export function wireMeasure(map: MlMap): Measure {
       on = true;
       pts = [];
       bar.hidden = false;
-      if (first) add(first);
-      else draw();
+      add(first);
     },
     add,
     stop,

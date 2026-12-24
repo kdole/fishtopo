@@ -1,20 +1,21 @@
 html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, sans-serif; }
 #map { position: absolute; inset: 0; }
-#panel {
-  position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(255,255,255,0.94);
-  border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 1px 4px rgba(0,0,0,0.25);
-  display: flex; flex-direction: column; gap: 4px; max-width: 240px;
-}
-#panel .title { font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
-/* 40 px touch target in the panel's top right corner */
-#about {
-  font: inherit; font-weight: 400; color: #14406e; text-decoration: underline; background: none; border: 0;
-  min-height: 40px; padding: 0 10px; margin: -11px -10px -11px 0; cursor: pointer;
-}
 #notice { max-width: 320px; box-sizing: border-box; border: 0; border-radius: 14px; padding: 16px; color: #222; font-size: 15px; line-height: 1.4; }
 #notice::backdrop { background: rgba(0,0,0,0.4); }
 #notice h2 { font-size: 18px; margin: 0; color: #a33; }
 #notice p { margin: 8px 0 14px; }
+/* Controls are at least 48 px high to the touch, for cold wet fingers (ADR-080) */
+/* The same × on the readout and the sheets: its centre 24 px from the top and right edges */
+.close {
+  position: absolute; top: 0; right: 0; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: inherit;
+  display: grid; place-items: center; cursor: pointer;
+}
+.close path { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.again { font: inherit; min-height: 48px; padding: 0 14px; }
+/* The ⓘ is drawn 24 px wide; the area around it, up to the screen's edges, counts too */
+.maplibregl-ctrl-attrib-button::after { content: ""; position: absolute; inset: -14px -10px -10px -14px; }
+.maplibregl-ctrl-attrib a { padding: 8px 0; }
+.maplibregl-ctrl-attrib a[href="#sources"] { position: relative; padding: 18px 8px; margin: 0 -8px; }
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
   position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -22,13 +23,13 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
   white-space: nowrap; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
 }
 #readout[hidden] { display: none; }
-/* the text keeps clear of the ×; the buttons below it use the whole width */
-#readout-body { padding-right: 30px; line-height: 18px; max-height: 45vh; overflow-y: auto; }
+/* the first line is level with the ×, and the text keeps clear of it; the buttons below use the whole width */
+#readout-body { padding: 9px 36px 0 0; line-height: 18px; max-height: 45vh; overflow-y: auto; }
 #readout .note { white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
 #readout-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
 #readout-actions button, #measure button {
   font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,0.16); border: 0; border-radius: 8px;
-  min-height: 36px; padding: 0 10px; cursor: pointer;
+  min-height: 48px; padding: 0 10px; cursor: pointer;
 }
 #readout-actions button { padding: 0 8px; } /* four in a row on a 360 px phone */
 #measure button:disabled { opacity: 0.4; cursor: default; }
@@ -39,18 +40,38 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 }
 #measure[hidden], body.sheet-open #measure, body.sheet-open #readout { display: none; }
 .measure-text { margin-right: 6px; }
+.maplibregl-ctrl-scale { font-size: 14px; font-weight: 600; line-height: 20px; color: #222; }
 .tools button { display: grid; place-items: center; }
+/* MapLibre's are 29 px, with 20 px icons in ours */
+.maplibregl-ctrl-group button { width: 40px; height: 40px; }
+.tools svg { width: 28px; height: 28px; }
+.maplibregl-ctrl-group .maplibregl-ctrl-icon { background-size: 41px; }
+/* Pinching and double taps zoom there: leave the room to the map (ADR-080) */
+@media (max-width: 640px), (pointer: coarse) {
+  .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+  /* drawn 44 px, 48 to the touch: the gaps between them count too */
+  .maplibregl-ctrl-group button { width: 44px; height: 44px; position: relative; }
+  .maplibregl-ctrl-group button::after { content: ""; position: absolute; inset: -2px; }
+}
+/* Fixed, not absolute: below the screen it must not make the page scroll */
 #sheet {
-  position: absolute; z-index: 3; bottom: 0; left: 50%; transform: translateX(-50%); box-sizing: border-box;
-  width: min(420px, 100vw); max-height: 60vh; display: flex; flex-direction: column; background: #fff; color: #222;
+  position: fixed; z-index: 3; bottom: 0; left: 0; right: 0; margin: 0 auto; box-sizing: border-box;
+  width: min(420px, 100%); max-height: 60vh; display: flex; flex-direction: column; background: #fff; color: #222;
   border-radius: 14px 14px 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,0.3); font-size: 15px;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 #sheet[hidden] { display: none; }
-#sheet header { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0 16px; }
+#sheet.open { transform: none; }
+#sheet.dragging { transition: none; }
+@media (prefers-reduced-motion: reduce) { #sheet { transition: none; } }
+/* the grab handle */
+#sheet header::before {
+  content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: #ccc;
+}
+#sheet header { display: flex; align-items: center; height: 48px; flex: none; padding: 0 48px 0 16px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 #sheet h2 { font-size: 16px; margin: 0; }
-#sheet .close { width: 44px; height: 44px; border: 0; background: none; font-size: 24px; color: #555; cursor: pointer; }
 .sheet-body { padding: 0 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.sheet-body.fits { touch-action: none; } /* nothing to scroll: a swipe down closes the sheet (sheet.ts) */
 .sheet-body .hint { font-size: 13px; color: #666; }
 .sheet-body .message { background: #eaf1fb; border-radius: 8px; padding: 8px 10px; }
 .about { line-height: 1.4; }
@@ -61,16 +82,16 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 .about .nfn { color: #a33; }
 .sheet-body .row, #notice .row { display: flex; gap: 8px; align-items: center; }
 .sheet-body .row button, #notice .row button {
-  font: inherit; min-height: 40px; min-width: 44px; padding: 0 14px; border: 1px solid #bbb; border-radius: 8px;
+  font: inherit; min-height: 48px; min-width: 48px; padding: 0 14px; border: 1px solid #bbb; border-radius: 8px;
   background: #fff; color: #222; cursor: pointer;
 }
-.sheet-body .row button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
+.sheet-body .row button.icon { width: 48px; padding: 0; display: grid; place-items: center; }
 .sheet-body .row button:disabled { opacity: 0.45; cursor: default; }
 .sheet-body .row button.primary, #notice .row button.primary { background: #14406e; border-color: #14406e; color: #fff; }
 .sheet-body .row button.danger { color: #b3121a; margin-left: auto; }
 /* 16 px text: iOS zooms the page into smaller fields */
 .sheet-body input[type="text"], .sheet-body input[type="date"], .sheet-body textarea {
-  font: inherit; font-size: 16px; box-sizing: border-box; border: 1px solid #bbb; border-radius: 8px; padding: 8px;
+  font: inherit; font-size: 16px; box-sizing: border-box; border: 1px solid #bbb; border-radius: 8px; padding: 8px; min-height: 48px;
   background: #fff; color: #222;
 }
 .mark-form { display: flex; flex-direction: column; gap: 10px; }
@@ -86,18 +107,11 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 .mark-form .types label:has(:focus-visible) { outline: 2px solid #4a90d9; }
 .mark-list { list-style: none; margin: 0; padding: 0; }
 .mark-list button {
-  font: inherit; width: 100%; min-height: 44px; display: flex; align-items: center; gap: 10px; text-align: left;
+  font: inherit; width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; text-align: left;
   border: 0; border-bottom: 1px solid #eee; background: none; color: #222; cursor: pointer; overflow-wrap: anywhere;
 }
 .sun-times { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 0; }
 .sun-times dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
-/* 40 px touch target; the negative margins make it one 18 px text line high, so the × (drawn, not a
-   font glyph, which sits off centre) is level with the depth */
-#readout-close {
-  position: absolute; top: -3px; right: -3px; width: 40px; height: 37px; padding: 0; border: 0; background: none;
-  display: grid; place-items: center; cursor: pointer;
-}
-#readout-close path { stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
 /* Tapped spot: red crosshair and centre dot on a white edge so it shows on every depth colour */
 .tap-mark {
   width: 35px; height: 35px; pointer-events: none;
@@ -107,13 +121,33 @@ html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, san
 #readout .mpa a { color: #9cf; }
 #readout .mpa ul { margin: 2px 0; padding-left: 18px; }
 #readout .mpa .term { font-size: 12px; opacity: 0.8; }
-#readout .mpa summary { cursor: pointer; padding: 6px 0; }
-#mpa-key { display: flex; gap: 8px; font-size: 11px; color: #333; margin-left: 20px; }
-#mpa-key i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; margin-right: 3px; vertical-align: -1px; }
-#mpa-key[hidden] { display: none; }
-#land-switch { display: flex; margin-top: 4px; border: 1px solid #14406e; border-radius: 8px; overflow: hidden; }
+#readout .mpa summary { cursor: pointer; padding: 15px 0; }
+#readout .mpa a, .sheet-body a { display: inline-block; padding: 14px 0; }
+.about a { margin: -14px 0; position: relative; }
+.layers { display: flex; flex-direction: column; }
+.layers [hidden] { display: none !important; }
+.layers .label { font-size: 13px; color: #666; margin-bottom: 6px; }
+#land-row { margin-bottom: 8px; }
+.layers .switch { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; }
+.switch input {
+  appearance: none; -webkit-appearance: none; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px;
+  background: #bbb; position: relative; cursor: pointer; transition: background 0.15s;
+}
+.switch input::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.15s;
+}
+.switch input:checked { background: #14406e; }
+.switch input:checked::before { transform: translateX(18px); }
+.switch input:focus-visible { outline: 2px solid #4a90d9; outline-offset: 2px; }
+#mpa-key { display: flex; gap: 14px; font-size: 13px; color: #555; margin: -6px 0 8px; pointer-events: none; /* overlaps the switch */ }
+#mpa-key i { display: inline-block; width: 11px; height: 11px; border: 1.5px solid; margin-right: 5px; vertical-align: -1px; }
+.about-link {
+  font: inherit; text-align: left; min-height: 48px; margin-top: 4px; padding: 0; border: 0; border-top: 1px solid #eee;
+  background: none; color: #14406e; cursor: pointer;
+}
+#land-switch { display: flex; border: 1px solid #14406e; border-radius: 8px; overflow: hidden; }
 #land-switch button {
-  flex: 1; font: inherit; min-height: 40px; padding: 0 8px; border: 0; background: #fff; color: #14406e; cursor: pointer;
+  flex: 1; font: inherit; min-height: 48px; padding: 0 8px; border: 0; background: #fff; color: #14406e; cursor: pointer;
 }
 #land-switch button + button { border-left: 1px solid #14406e; }
 #land-switch button[aria-pressed="true"] { background: #14406e; color: #fff; }

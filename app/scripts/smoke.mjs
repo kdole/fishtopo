@@ -2,7 +2,7 @@
 // layers render, a tap on the water shows a depth, and nothing errors. Optionally saves screenshots.
 //   node scripts/smoke.mjs [--url http://localhost:5173/] [--screenshot out.png] [--zoom 15] [--center lon,lat]
 //     [--browser webkit]   (Safari's engine: `npx playwright install webkit` once)
-//     [--tap lon,lat]      (where to tap; default west of Linda Mar. Keep it on screen, clear of the panel)
+//     [--tap lon,lat]      (where to tap; default west of Linda Mar. Keep it on screen, clear of the buttons)
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
 
@@ -84,7 +84,7 @@ if (off > 1.5) errors.push(`tap mark is ${off.toFixed(1)} px off the tapped poin
 
 if (o.screenshot) await page.screenshot({ path: o.screenshot });
 
-await page.click("#readout-close");
+await page.click("#readout .close");
 if ((await page.isVisible("#readout")) || (await page.$(".tap-mark"))) errors.push("× didn't clear the readout and mark");
 
 // A tap where the readout appears: the map slides so the mark isn't hidden under it.
@@ -130,7 +130,8 @@ const landLayers = () =>
     const m = window.__fishtopoMap;
     return ["land-topo", "land-photo"].filter((id) => m.getLayer(id) && m.getLayoutProperty(id, "visibility") !== "none").join();
   });
-if (await page.$("#land-switch")) {
+await page.click('button[title="Layers"]');
+if (await page.waitForSelector("#land-switch", { timeout: 10_000 }).catch(() => null)) {
   if ((await landLayers()) !== "land-topo") errors.push(`land map starts as "${await landLayers()}", not topo`);
   for (const [name, want] of [["Photo", "land-photo"], ["Topo", "land-topo"], ["Plain", ""]]) {
     await page.getByRole("button", { name, exact: true }).click();
@@ -138,7 +139,7 @@ if (await page.$("#land-switch")) {
     if ((await landLayers()) !== want) errors.push(`land map: ${name} shows "${await landLayers()}"`);
   }
   await page.reload();
-  await page.waitForSelector("#land-switch", { timeout: 30_000 });
+  await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 });
   if ((await landLayers()) !== "") errors.push("land map: the choice didn't survive a reload");
 } else errors.push("no land map switch");
 await browser.close();

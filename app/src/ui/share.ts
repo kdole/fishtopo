@@ -2,7 +2,7 @@ import { button, h } from "./dom";
 import { openSheet } from "./sheet";
 
 /** The link to a view (ADR-078), to copy or to hand to the phone's share menu. */
-export function openShare(link: string, hasPin: boolean) {
+export function openShare(link: string) {
   const field = h("input", { type: "text", readOnly: true, value: link, ariaLabel: "Link", onfocus: () => field.select() });
   const copy = button("Copy link", async () => {
     try {
@@ -19,7 +19,7 @@ export function openShare(link: string, hasPin: boolean) {
   }
   openSheet(
     "Share this view",
-    h("div", { className: "hint" }, `Opens the map here, with the same zoom and layers${hasPin ? ", and a pin on the spot you tapped" : ". Tap a spot first to add a pin"}.`),
+    h("div", { className: "hint" }, "Opens the map here, with the same zoom and layers, and a pin on the spot you tapped."),
     field,
     row,
   );

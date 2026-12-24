@@ -1,5 +1,5 @@
 import { button, h } from "./dom";
-import { closeSheet, openSheet } from "./sheet";
+import { openSheet } from "./sheet";
 
 /** Where problems are reported (forwarded by Cloudflare Email Routing, ADR-072). */
 const EMAIL = "hello@fishtopo.com";
@@ -11,12 +11,6 @@ const NOTICE_KEY = "fishtopo.notice";
 
 const section = (heading: string, ...items: (string | Node)[][]) =>
   h("section", {}, h("h3", {}, heading), ...items.map((i) => h("p", {}, ...i)));
-
-/** The panel's About button: a second press closes it. */
-export function toggleAbout() {
-  if (document.querySelector("#sheet .about")) closeSheet(); // closing empties the sheet
-  else openAbout();
-}
 
 /** @param sources scrolled to the data sources */
 export function openAbout(sources = false) {

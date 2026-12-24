@@ -108,10 +108,11 @@ async function run(type) {
   await page.reload();
   await page.waitForFunction(() => window.__fishtopoMap);
   check(!(await page.$("#notice")), "the notice shows once");
+  await page.click('button[title="Layers"]');
   await page.click("#about");
-  check(await page.isVisible("#sheet .about"), "About opens from the panel");
-  await page.click("#about");
-  check(!(await page.isVisible("#sheet")), "a second press closes About");
+  check(await page.isVisible("#sheet .about"), "About opens from the Layers sheet");
+  await page.click("#sheet .close");
+  check(await page.waitForSelector("#sheet", { state: "hidden", timeout: 3_000 }).then(() => true, () => false), "× closes About");
   const info = page.locator(".maplibregl-ctrl-attrib");
   const shown = () => info.evaluate((e) => e.classList.contains("maplibregl-compact-show"));
   await page.waitForFunction(() => document.querySelector(".maplibregl-ctrl-attrib") && !document.querySelector(".maplibregl-compact-show"), null, { timeout: 15_000 });

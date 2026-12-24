@@ -19,3 +19,11 @@ export function button(label: string, onclick: () => void, className = ""): HTML
 /** An icon in the app's line style (20 px, 1.6 px rounded stroke), as markup. */
 export const svg = (paths: string) =>
   `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="#333" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+/** The × in the top right corner of the readout and the sheets. */
+export function closeButton(label: string, onclick: () => void): HTMLButtonElement {
+  const b = button("", onclick, "close");
+  b.ariaLabel = label;
+  b.innerHTML = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M1.5 1.5l11 11M12.5 1.5l-11 11"/></svg>';
+  return b;
+}

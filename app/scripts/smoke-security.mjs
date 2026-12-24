@@ -43,10 +43,12 @@ async function run(type) {
   );
   const { page, seen } = await open("");
   await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.5175, 37.5975], zoom: 13 }));
+  await page.click('button[title="Layers"]');
   for (const mode of ["Plain", "Topo", "Photo"]) {
     await page.click(`#land-switch button:text-is("${mode}")`);
     await page.waitForFunction(() => window.__fishtopoMap.areTilesLoaded(), null, { timeout: 20_000 });
   }
+  await page.keyboard.press("Escape");
   await page.mouse.click(300, 400);
   await page.waitForFunction(() => /\d|Land/.test(document.querySelector("#readout-body div")?.textContent.split("·")[0] ?? ""), null, { timeout: 15_000 });
   check(!seen.blocked.length, `the map works with nothing blocked ${seen.blocked.join(" | ").slice(0, 400)}`);

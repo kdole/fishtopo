@@ -773,3 +773,16 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Context:** Krishna's phone (Safari, 5G) opened to a blank page with "Load failed". Only one read could give that bare text: the manifest's body, cut off after its headers had arrived. The app asked again when the early request failed outright (ADR-065), but not when its body did.
 **Decision:** `fetchManifest` (`app/src/lib/manifest.ts`) reads headers and body as one try, up to three times (after 0.5 s and 2 s), each given up after 15 s. An answer that isn't a manifest (404, HTML) isn't asked for again. When all fail: "Couldn't load the map. Check your connection." with a Try again button, which reloads the page.
 **Consequences:** a dropped connection costs a moment instead of the page. With no connection at all the message takes ~3 s to show, up to ~50 s if requests hang.
+
+## ADR-080 — Nothing on the map but buttons: a Layers sheet instead of the panel
+**2026-12-23 · Accepted** (Krishna: clean, minimalist, as much of the screen for the map as possible).
+**Context:** The panel in the top left covered about a tenth of a phone's screen all the time, for settings that are rarely changed; the zoom buttons repeat what pinching does.
+**Decision:**
+- The panel is gone. A Layers button, first on the right edge, opens a sheet with the land map, the layer switches and About (`ui/layers.ts`). The name FishTopo no longer shows on the map.
+- All sheets (marks, sun, share, About too) slide up from the bottom and close by ×, Escape, a swipe down or a tap on the map. That tap only closes: before, it also opened the readout. The map behind isn't dimmed, so a change of layers shows at once.
+- No zoom buttons on screens up to 640 px wide or with a touch screen as the main input; they stay on computers. Buttons on the right edge grow from 29 to 40 px on computers and 44 px elsewhere (48 to the touch), their icons from 20 to 28 px.
+- Every control can be hit over at least 48 px, for cold wet fingers (Krishna); `smoke:tools` measures it in each view. Left out: the base map's credit links in the ⓘ popup. The readout and the sheets share one × (`closeButton`, `ui/dom.ts`).
+- The right edge keeps only Layers, location and Marks (and zoom on computers). Measure, Sun and weather, and Share are in the readout, so they start from a tapped spot; a shared link always has a pin.
+- Scale bar label 14 px, was 10, on a bar up to 140 px, was 100.
+
+**Consequences:** Changing a layer takes one more tap. The colour key of the protected areas is no longer always in view; a tap on an area still says what it is. Shared links (ADR-078) work as before; a new switch belongs in `SWITCHES` (`ui/layers.ts`), which replaces `PANEL_LAYERS`.

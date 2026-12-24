@@ -19,7 +19,7 @@ import { formatLatLon } from "./lib/coords";
 import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
-import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
+import { allowedIntro, colorExpression, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
 import { fetchManifest, NoManifest } from "./lib/manifest";
 import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
@@ -28,9 +28,10 @@ import { scaleBar } from "./lib/scale";
 import { startView } from "./lib/startview";
 import { parseView, viewLink } from "./lib/viewlink";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
-import { addCredits, openAbout, showNotice, toggleAbout } from "./ui/about";
-import { button, h, svg } from "./ui/dom";
+import { addCredits, openAbout, showNotice } from "./ui/about";
+import { button, closeButton, h, svg } from "./ui/dom";
 import { confidenceLayers, confidenceNote } from "./ui/hatch";
+import { layersOff, switchOff, toggleLayers, wireLayers } from "./ui/layers";
 import { landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { type Measure, wireMeasure } from "./ui/measure";
@@ -120,7 +121,7 @@ async function main() {
   const container = document.getElementById("map")!;
   const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
   const view = parseView(location.hash); // a shared view (ADR-078)
-  for (const k of view?.off ?? []) if (PANEL_LAYERS.includes(k)) (document.getElementById(`t-${k}`) as HTMLInputElement).checked = false;
+  switchOff(view?.off ?? []);
   addEventListener("hashchange", () => parseView(location.hash) && location.reload()); // another link opened in this tab
   const map = new MlMap({
     container,
@@ -136,7 +137,8 @@ async function main() {
   autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
-  map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(toolbar([["Layers", ICON_LAYERS, toggleLayers]]), "top-right");
+  map.addControl(new NavigationControl({ showCompass: false }), "top-right"); // not on small or touch screens (style.css)
   map.addControl(scaleControl(), "bottom-left");
   map.addControl(
     new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
@@ -146,28 +148,12 @@ async function main() {
   // Not "load": that waits for the base map's tiles first.
   map.once("style.load", () => {
     addLayers(map, manifest, url);
-    wirePanel(map, "mpa" in manifest.layers, "navaids" in manifest.layers);
+    wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
     tools.marks = wireMarks(map, readout.show, readout.goTo);
-    const measure = (tools.measure = wireMeasure(map));
-    const { openList } = tools.marks;
+    tools.measure = wireMeasure(map);
     if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
-    map.addControl(
-      toolbar([
-        ["Measure", ICON_MEASURE, () => (measure.active() ? measure.stop() : readout.measure())],
-        ["Marks", ICON_MARKS, openList],
-        [
-          "Sun and weather",
-          ICON_SUN,
-          () => {
-            const { lat, lng } = readout.spot() ?? map.getCenter();
-            openSun(lat, lng);
-          },
-        ],
-        ["Share this view", ICON_SHARE, readout.share],
-      ]),
-      "top-right",
-    );
+    map.addControl(toolbar([["Marks", ICON_MARKS, tools.marks.openList]]), "top-right");
   });
   const tools: Tools = {};
   const readout = wireReadout(map, dem, manifest, tools);
@@ -426,7 +412,7 @@ const BASEMAP_CREDIT =
   '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
 
 /** The info (ⓘ) popup, as one entry since MapLibre sorts them by length. The other sources are listed in About. */
-const ATTRIBUTION = `<strong class="nfn">Not for navigation.</strong> | ${BASEMAP_CREDIT} | <a href="#sources">Other sources</a>`;
+const ATTRIBUTION = `<strong class="nfn">Not for navigation</strong> | ${BASEMAP_CREDIT} | <a href="#sources">Other sources</a>`;
 
 /** How long the attribution stays expanded at start if the user doesn't move the map. */
 const ATTRIBUTION_SHOW_MS = 3000;
@@ -452,36 +438,11 @@ function autoHideAttribution(map: MlMap, ms: number) {
   el.querySelector("summary")?.addEventListener("click", stop, { once: true });
 }
 
-function setVis(map: MlMap, ids: string[], on: boolean) {
-  for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-}
-
-/** The panel's switches, `t-<name>`; the names are used in shared links. */
-const PANEL_LAYERS = ["mpa", "navaids"];
 const toLngLat = (p: { lat: number; lon: number }) => new LngLat(p.lon, p.lat);
-const MPA_LAYERS = ["mpa-fill", "mpa-line", "mpa-line-closure", "mpa-label"];
-const NAV_LAYERS = ["navaids-area-fill", "navaids-area-line", "navaids-light-ring", "navaids-icon", "navaids-label"];
-
-function wirePanel(map: MlMap, hasMpa: boolean, hasNav: boolean) {
-  const mpa = document.getElementById("t-mpa") as HTMLInputElement;
-  const navaids = document.getElementById("t-navaids") as HTMLInputElement;
-  document.getElementById("mpa-row")!.hidden = !hasMpa;
-  document.getElementById("navaids-row")!.hidden = !hasNav;
-  document.getElementById("mpa-key")!.innerHTML = MPA_LEGEND.map(
-    (k) => `<span><i style="border-color:${k.color};background:${k.color}26"></i>${k.text}</span>`,
-  ).join("");
-  const apply = () => {
-    setVis(map, MPA_LAYERS, mpa.checked);
-    setVis(map, NAV_LAYERS, navaids.checked);
-    document.getElementById("mpa-key")!.hidden = !(hasMpa && mpa.checked);
-  };
-  for (const el of [mpa, navaids]) el.addEventListener("change", apply);
-  apply();
-}
 
 /** Scale bar in nautical miles, yards when zoomed in (MapLibre's own ScaleControl has no yards). */
 function scaleControl(): IControl {
-  const maxPx = 100;
+  const maxPx = 140; // the shortest bar, half of it, still holds its label
   const el = document.createElement("div");
   el.className = "maplibregl-ctrl maplibregl-ctrl-scale";
   let map: MlMap | undefined;
@@ -508,15 +469,10 @@ function scaleControl(): IControl {
   };
 }
 
-const ICON_MEASURE = svg('<path d="M2.5 13.5l11-11 4 4-11 11zM6 10l1.5 1.5M8.5 7.5l2 2M11 5l1.5 1.5"/>');
+const ICON_LAYERS = svg('<path d="M10 2.5l7.5 4.2L10 10.9 2.5 6.7zM2.5 10.2l7.5 4.2 7.5-4.2M2.5 13.6l7.5 4.2 7.5-4.2"/>');
 const ICON_MARKS = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10z"/><circle cx="10" cy="8" r="1.8"/>');
-const ICON_SUN = svg(
-  '<circle cx="10" cy="10" r="3.5"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/>',
-);
 
-const ICON_SHARE = svg('<path d="M10 12.5V2.5M6.5 5.5L10 2l3.5 3.5M6.5 8.5h-2v9h11v-9h-2"/>');
-
-/** Buttons under the zoom and location controls: [name, icon, action]. */
+/** A group of buttons on the right edge: [name, icon, action]. */
 function toolbar(items: [string, string, () => void][]): IControl {
   const el = h("div", { className: "maplibregl-ctrl maplibregl-ctrl-group tools" });
   for (const [name, icon, action] of items) {
@@ -544,29 +500,24 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   el.className = "tap-mark";
   const mark = new Marker({ element: el }); // centred on the point
   let tap = 0; // the latest tap; an answer for an older or dismissed one is dropped
-  let spot: LngLat | null = null;
   const dismiss = () => {
     tap++;
-    spot = null;
     mark.remove();
     out.hidden = true;
   };
-  const measure = (from?: LngLat) => {
+  const measure = (from: LngLat) => {
     dismiss();
-    closeSheet();
     tools.measure?.start(from);
   };
-  const share = () => {
+  const share = (at: LngLat) => {
     const { lat, lng: lon } = map.getCenter();
-    const off = PANEL_LAYERS.filter((k) => !(document.getElementById(`t-${k}`) as HTMLInputElement).checked);
-    const pin = spot ? { lat: spot.lat, lon: spot.lng } : undefined;
-    openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off }), !!pin);
+    const pin = { lat: at.lat, lon: at.lng };
+    openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off: layersOff() }));
   };
   const show = (at: LngLat) => {
     const id = ++tap;
     const saved = tools.marks?.at(map.project(at)) ?? null;
     const ll = saved ? new LngLat(saved.lon, saved.lat) : at;
-    spot = ll;
     mark.setLngLat(ll).addTo(map);
     // Everything but the depth is known now: show it at once, the depth when its tile is in.
     const line = h("div", {}, `Depth … · ${formatLatLon(ll.lat, ll.lng)}`);
@@ -586,7 +537,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
       ...(tools.measure ? [button("Measure", () => measure(ll))] : []),
       button("Sun, weather", () => openSun(ll.lat, ll.lng)),
-      button("Share", share),
+      button("Share", () => share(ll)),
     );
     out.hidden = false;
     // A tap low on the map can land under the readout: slide the map up until the mark clears it.
@@ -597,13 +548,11 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     }
   };
   map.on("click", (ev: { lngLat: LngLat }) => {
-    if (tools.measure?.active()) tools.measure.add(ev.lngLat);
-    else {
-      closeSheet();
-      show(ev.lngLat);
-    }
+    if (sheetOpen()) closeSheet();
+    else if (tools.measure?.active()) tools.measure.add(ev.lngLat);
+    else show(ev.lngLat);
   });
-  document.getElementById("readout-close")!.addEventListener("click", dismiss);
+  out.append(closeButton("Close depth readout", dismiss));
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
     const info = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
@@ -616,7 +565,6 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   const showWhenDrawn = (ll: LngLat) => {
     dismiss();
     const id = tap;
-    spot = ll;
     mark.setLngLat(ll).addTo(map);
     const ready = () => {
       clearTimeout(timer);
@@ -629,14 +577,11 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   return {
     show,
     showWhenDrawn,
-    share,
     goTo(ll: LngLat) {
       tools.measure?.stop();
       showWhenDrawn(ll);
       map.jumpTo({ center: ll, zoom: Math.max(map.getZoom(), 13) });
     },
-    measure,
-    spot: () => spot,
   };
 }
 
@@ -725,7 +670,6 @@ function mpaLines(map: MlMap, ll: LngLat): HTMLElement[] {
   });
 }
 
-document.getElementById("about")!.addEventListener("click", toggleAbout);
 // The link in the info popup, which MapLibre redraws.
 document.addEventListener("click", (ev) => {
   if (!(ev.target as Element).closest?.('a[href="#sources"]')) return;
@@ -736,7 +680,7 @@ showNotice();
 main().catch((err: unknown) => {
   const div = document.createElement("div");
   div.style.cssText = "position:fixed;inset:auto 1rem 1rem 1rem;padding:.75rem;background:#fff;border:1px solid #c33;font:14px system-ui;z-index:10";
-  div.append(String(err instanceof Error ? err.message : err), " ", button("Try again", () => location.reload()));
+  div.append(String(err instanceof Error ? err.message : err), " ", button("Try again", () => location.reload(), "again"));
   document.body.append(div);
   throw err;
 });

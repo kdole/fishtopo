@@ -29,7 +29,9 @@ async function run(mode) {
   await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
   await page.goto(o.url);
   await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 });
+  await page.click('button[title="Layers"]');
   await page.click(`#land-switch button:text-is("${mode}")`);
+  await page.keyboard.press("Escape");
   const end = Date.now() + 35_000;
   for (let i = 0; Date.now() < end; i++) {
     await page.evaluate((i) => {

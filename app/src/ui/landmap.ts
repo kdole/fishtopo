@@ -1,12 +1,13 @@
 /** The land map (ADR-050): shaded topo (our tiles), aerial photo or the plain base map on land, with a
- * switch in the panel. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
+ * switch in the Layers sheet. The choice is kept on the device; `?land=topo|photo|plain` overrides it. */
 import { addProtocol, type LayerSpecification, type Map as MlMap } from "maplibre-gl";
 import type { PMTiles } from "pmtiles";
 import { parseView } from "../lib/viewlink";
 import { hasTile, shareTiles, type TileBytes } from "../lib/tilebytes";
 import { reliefTileSize } from "../lib/zoom";
 import { addCredits } from "./about";
-import { button, h } from "./dom";
+import { button } from "./dom";
+import { addLandSwitch } from "./layers";
 import type { DemParts } from "./landworker";
 
 const MODES = [
@@ -124,7 +125,7 @@ function hosted(service: string) {
   };
 }
 
-/** Adds every option's layers (hidden) and the switch in the panel. `url`: a manifest layer's URL; `open`: its tiles; `has`:
+/** Adds every option's layers (hidden) and the switch in the Layers sheet. `url`: a manifest layer's URL; `open`: its tiles; `has`:
  * whether the region has it. Without topo, or on a browser that can't cut tiles off the main canvas, the land stays plain. */
 export function wireLandMap(
   map: MlMap,
@@ -310,6 +311,6 @@ export function wireLandMap(
       // storage blocked: the choice lasts until the page closes
     }
   };
-  document.getElementById("panel")!.append(h("div", { id: "land-switch", role: "group", ariaLabel: "Land map" }, ...buttons.values()));
+  addLandSwitch([...buttons.values()]);
   show(landMode());
 }
