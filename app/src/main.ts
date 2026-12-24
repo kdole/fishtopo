@@ -20,6 +20,7 @@ import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { allowedIntro, colorExpression, MPA_LEGEND, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
+import { fetchManifest, NoManifest } from "./lib/manifest";
 import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { openTiles, type Parts } from "./lib/parts";
@@ -91,19 +92,16 @@ async function main() {
   // Safari add a Cache-Control request header, which needs a CORS preflight that R2 refuses.) The
   // production page starts this fetch itself, before the code arrives (vite.config.ts).
   const manifestUrl = base + "manifest.json";
-  const early = await (window as { __fishtopoManifest?: Promise<Response | null> }).__fishtopoManifest;
-  const res = early ?? (await fetch(`${manifestUrl}?t=${Date.now()}`).catch((e: unknown) => {
-    throw new Error(`Couldn't load ${manifestUrl}: ${e instanceof Error ? e.message : String(e)}`);
-  }));
-  // A missing region gets the dev server's index.html (200, text/html), not a 404.
-  if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
+  const early = (window as { __fishtopoManifest?: Promise<Response | null> }).__fishtopoManifest;
+  const manifest = (await fetchManifest(manifestUrl, early).catch((e: unknown) => {
+    console.error(manifestUrl, e);
+    if (!(e instanceof NoManifest)) throw new Error("Couldn't load the map. Check your connection.");
     throw new Error(
       import.meta.env.DEV
         ? `Region "${source.region}" has no tiles at ${base}: build it with \`fishtopo build --region ${source.region}\`, or pick another with ?region=`
         : `Couldn't load the map data (${base})`,
     );
-  }
-  const manifest = (await res.json()) as Manifest;
+  })) as Manifest;
   addCredits(...splitCredits(manifest.attribution));
   const url = (k: string) => base + manifest.layers[k];
   const opened = new Map<string, PMTiles>();
@@ -738,7 +736,7 @@ showNotice();
 main().catch((err: unknown) => {
   const div = document.createElement("div");
   div.style.cssText = "position:fixed;inset:auto 1rem 1rem 1rem;padding:.75rem;background:#fff;border:1px solid #c33;font:14px system-ui;z-index:10";
-  div.textContent = String(err instanceof Error ? err.message : err);
+  div.append(String(err instanceof Error ? err.message : err), " ", button("Try again", () => location.reload()));
   document.body.append(div);
   throw err;
 });

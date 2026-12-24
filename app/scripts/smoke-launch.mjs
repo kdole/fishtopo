@@ -1,6 +1,7 @@
 // First visit and an OpenFreeMap outage, on the production build, in Chromium and WebKit (ADR-072):
 //   npm run build && npm run smoke:launch [-- --url https://fishtopo.com/] [--shots DIR]
 // With the base map's host refusing or never answering, depths, contours, hazards and MPAs must still show.
+// Also a manifest whose connection drops partway (ADR-079): asked for again, and a way out if that fails too.
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
 import { serve } from "./serve-dist.mjs";
@@ -19,6 +20,43 @@ async function run(type) {
   const browser = await type.launch(name === "chromium" ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } : {});
   const shot = (page, f) => o.shots && page.screenshot({ path: `${o.shots}/${name}-${f}.png` });
   const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 };
+
+  // Alongside the outage checks: on its own pages, and mostly waiting.
+  const manifests = (async () => {
+    for (const drops of [1, 99]) {
+      const context = await browser.newContext(phone);
+      // Good headers, then the body fails, as Safari reports it.
+      await context.addInitScript((n) => {
+        localStorage.setItem("fishtopo.notice", "1");
+        const real = window.fetch;
+        window.__dropped = 0;
+        window.fetch = async (...a) => {
+          const res = await real(...a);
+          if (String(a[0]).includes("manifest.json") && window.__dropped < n) {
+            window.__dropped++;
+            res.json = () => Promise.reject(new TypeError("Load failed"));
+          }
+          return res;
+        };
+      }, drops);
+      const page = await context.newPage();
+      await page.goto(url);
+      if (drops === 1) {
+        const up = await page.waitForFunction(() => window.__dropped === 1 && window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 }).then(() => true, () => false);
+        check(up, "manifest cut off once: the map opens anyway");
+      } else {
+        const again = page.getByRole("button", { name: "Try again" });
+        const offered = await again.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+        check(offered && (await page.getByText("Check your connection").isVisible()), "manifest never arrives: a plain message and Try again");
+        await shot(page, "no-manifest");
+        const reloaded = page.waitForEvent("load", { timeout: 10_000 }).then(() => true, () => false);
+        if (offered) await again.click();
+        check(await reloaded, "Try again reloads the page");
+      }
+      await context.close();
+    }
+  })();
+  manifests.catch(() => {}); // reported where it is awaited
 
   for (const how of ["refuses", "never answers"]) {
     const context = await browser.newContext(phone);
@@ -47,6 +85,8 @@ async function run(type) {
     await shot(page, how.replace(" ", "-"));
     await context.close();
   }
+
+  await manifests;
 
   const context = await browser.newContext(phone);
   const page = await context.newPage();

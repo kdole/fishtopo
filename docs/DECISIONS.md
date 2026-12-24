@@ -767,3 +767,9 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - Everything is after the `#`: browsers don't send that part to a server, so shared spots reach neither our logs nor the referrer.
 - A link holds only numbers and layer names, nothing that says where data comes from (ADR-071); what doesn't parse is ignored.
 **Consequences:** the same centre and zoom show more or less around them on another screen size. The address bar doesn't follow the map. Names and notes of marks aren't shared. A new switch in the panel belongs in `PANEL_LAYERS` (`main.ts`).
+
+## ADR-079 — The manifest is asked for again when the connection drops
+**2026-12-23 · Accepted**
+**Context:** Krishna's phone (Safari, 5G) opened to a blank page with "Load failed". Only one read could give that bare text: the manifest's body, cut off after its headers had arrived. The app asked again when the early request failed outright (ADR-065), but not when its body did.
+**Decision:** `fetchManifest` (`app/src/lib/manifest.ts`) reads headers and body as one try, up to three times (after 0.5 s and 2 s), each given up after 15 s. An answer that isn't a manifest (404, HTML) isn't asked for again. When all fail: "Couldn't load the map. Check your connection." with a Try again button, which reloads the page.
+**Consequences:** a dropped connection costs a moment instead of the page. With no connection at all the message takes ~3 s to show, up to ~50 s if requests hang.
