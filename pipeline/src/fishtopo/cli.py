@@ -380,6 +380,10 @@ def cmd_publish(args):
     )
 
 
+def cmd_prune(args):
+    publish.prune(load_config(), args.region, args.keep, args.delete)
+
+
 def main():
     p = argparse.ArgumentParser(prog="fishtopo")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -430,6 +434,21 @@ def main():
         help="make an earlier build live again; without BUILD, list them",
     )
     pb.set_defaults(func=cmd_publish)
+    pr = sub.add_parser(
+        "prune",
+        help="list a region's files on R2 that no kept build uses; --delete deletes them (ADR-085)",
+    )
+    pr.add_argument("--region", required=True)
+    pr.add_argument(
+        "--keep",
+        type=int,
+        metavar="N",
+        help="builds to keep, the live one included (default: config publish.keep_builds)",
+    )
+    pr.add_argument(
+        "--delete", action="store_true", help="delete them; this can't be undone"
+    )
+    pr.set_defaults(func=cmd_prune)
     args = p.parse_args()
     logging.basicConfig(
         level=logging.INFO,

@@ -70,9 +70,20 @@ class FakeS3:
     def __init__(self, store):
         self.store = store
 
-    def list_objects_v2(self, Bucket, Prefix, Delimiter):
-        subs = {k[len(Prefix) :].split("/")[0] for k in self.store if "/" in k[len(Prefix) :]}  # fmt: skip
-        return {"CommonPrefixes": [{"Prefix": f"{Prefix}{s}/"} for s in sorted(subs)]}
+    def get_paginator(self, name):
+        assert name == "list_objects_v2"
+        return self
+
+    def paginate(self, Bucket, Prefix):  # one object per page
+        for k in sorted(self.store):
+            if k.startswith(Prefix):
+                yield {"Contents": [{"Key": k, "Size": len(self.store[k])}]}
+
+    def delete_objects(self, Bucket, Delete):
+        assert len(Delete["Objects"]) <= 1000
+        for o in Delete["Objects"]:
+            del self.store[o["Key"]]
+        return {}
 
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.store[Key])}
@@ -94,6 +105,7 @@ PC = {
     "keychain_service": "none",
     "manifest_max_age_s": 60,
     "max_file_mb": 25,
+    "keep_builds": 2,
     "check": {"min_layer_share": 0.7},
 }
 
@@ -105,9 +117,11 @@ def test_rollback():
         "tiles/r/A/manifest.json": json.dumps(old).encode(),
         "tiles/r/A/f": b"abc",
         "tiles/r/B/f": b"x",
+        "tiles/r/B/manifest.json": b"{}",
+        "tiles/r/C/f": b"x",  # pruned: no manifest, so not offered
     }
     s3 = FakeS3(store)
-    with pytest.raises(SystemExit, match="A, B"):
+    with pytest.raises(SystemExit, match="A, B$"):
         publish.rollback({"publish": PC}, "r", "", s3)
     publish.rollback({"publish": PC}, "r", "A", s3)
     assert json.loads(store["tiles/r/manifest.json"])["build"] == "A"

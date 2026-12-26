@@ -826,6 +826,7 @@ publish:                      # `fishtopo publish` (ADR-042); credentials: macOS
   prefix: tiles               # keys <prefix>/<region>/<build-id>/<file> (immutable) and <prefix>/<region>/manifest.json
   max_file_mb: 25             # bigger files go up in pieces of this size: an uncached read waits for the piece from its start (ADR-061, ADR-070)
   manifest_max_age_s: 60      # Cache-Control on the pointer manifest: how long until a new build shows
+  keep_builds: 2              # `fishtopo prune` keeps the live build and the one before it, for rollback (ADR-085)
   keychain_service: fishtopo-r2
   cors_check_origin: https://fishtopo.com  # verify reads as a browser on this origin would
   check:                      # stops a publish when a source looks broken (ADR-077); --skip-checks overrides

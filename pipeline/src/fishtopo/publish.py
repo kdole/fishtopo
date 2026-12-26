@@ -37,6 +37,7 @@ CONTENT_TYPES = {
     ".geojson": "application/geo+json",
     ".json": "application/json",
 }
+_BUILD = re.compile(r"^\d{8}T\d{6}Z$")
 _NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 PMTILES_HEADER = 127  # bytes: the fixed PMTiles v3 header
 
@@ -383,6 +384,7 @@ def _run(
         )
     log.info("published %s build %s (previous: %s)", region, bid, live_build or "none")
     verify(pc, prefix, manifest, out_dir, files)
+    prune(cfg, region, s3=s3)  # only lists: a reminder (ADR-085)
 
 
 def rollback(cfg: dict, region: str, bid: str, s3=None) -> None:
@@ -391,8 +393,11 @@ def rollback(cfg: dict, region: str, bid: str, s3=None) -> None:
     pc = cfg["publish"]
     prefix, bucket = region_prefix(pc["prefix"], region), pc["bucket"]
     s3 = s3 or s3_client(credentials(pc["keychain_service"]))
-    got = s3.list_objects_v2(Bucket=bucket, Prefix=prefix, Delimiter="/")
-    builds = [p["Prefix"][len(prefix) : -1] for p in got.get("CommonPrefixes", [])]
+    # a folder without a manifest only holds files a later build still uses (`prune`)
+    tail = "/manifest.json"
+    builds = sorted(
+        k[: -len(tail)] for k in _objects(s3, bucket, prefix) if k.endswith(tail)
+    )
     if bid not in builds:
         raise SystemExit(f"builds of {region}: {', '.join(builds) or 'none'}")
     body = s3.get_object(Bucket=bucket, Key=f"{prefix}{bid}/manifest.json")["Body"].read()  # fmt: skip
@@ -407,6 +412,118 @@ def rollback(cfg: dict, region: str, bid: str, s3=None) -> None:
         CacheControl=cache_control("manifest.json", pc["manifest_max_age_s"]),
     )
     log.info("%s is back on build %s; pages already open need a reload", region, bid)
+
+
+def references(manifest: dict) -> set[str]:
+    """Every path (relative to the region folder) a published manifest points at."""
+    return {
+        *(f["path"] for f in manifest["files"].values()),
+        *manifest["layers"].values(),
+        *(p for part in manifest.get("parts", {}).values() for p in part["paths"]),
+    }
+
+
+def prune_plan(
+    objects: dict[str, int], live: dict, manifests: dict[str, dict], keep: int
+) -> tuple[list[str], list[str]]:
+    """The builds to keep, oldest first, and the paths to delete.
+
+    Kept: the live build, the `keep` - 1 newest complete ones before it, and everything newer than it (a
+    publish under way, or builds rolled back from), each with the older files it still uses. Only files
+    in build folders are ever deleted. `objects`: path → size; `manifests`: build id → its manifest."""
+    if keep < 1:
+        raise SystemExit("keep at least 1 build, the live one")
+    bid = live["build"]
+    if not _BUILD.match(bid):
+        raise SystemExit(f"unexpected live build id {bid!r}")
+    if missing := references(live) - set(objects):
+        raise SystemExit(
+            f"live build {bid} is incomplete: {', '.join(sorted(missing))}"
+        )
+    older = [
+        b
+        for b in sorted(manifests, reverse=True)
+        if b < bid and references(manifests[b]) <= set(objects)
+    ]
+    builds = sorted({bid, *older[: keep - 1], *(b for b in manifests if b > bid)})
+    used = references(live) | {f"{b}/manifest.json" for b in builds}
+    for b in builds:
+        if b in manifests:
+            used |= references(manifests[b])
+    gone = []
+    for path in sorted(objects):
+        folder, slash, _ = path.partition("/")
+        if slash and _BUILD.match(folder) and folder <= bid and path not in used:
+            gone.append(path)
+    return builds, gone
+
+
+def prune(
+    cfg: dict, region: str, keep: int | None = None, delete: bool = False, s3=None
+) -> None:
+    """List the region's files on R2 that no kept build uses; with `delete`, delete them (ADR-085)."""
+    pc = cfg["publish"]
+    prefix, bucket = region_prefix(pc["prefix"], region), pc["bucket"]
+    s3 = s3 or s3_client(credentials(pc["keychain_service"]))
+    objects = _objects(s3, bucket, prefix)
+    if "manifest.json" not in objects:
+        raise SystemExit(f"{region} is not published")
+
+    def read(rel: str) -> dict:
+        got = s3.get_object(Bucket=bucket, Key=prefix + rel)
+        return json.loads(got["Body"].read())
+
+    live = read("manifest.json")
+    manifests = {
+        b: read(f"{b}/manifest.json")
+        for b in {p.partition("/")[0] for p in objects}
+        if _BUILD.match(b) and f"{b}/manifest.json" in objects
+    }
+    keep = pc["keep_builds"] if keep is None else keep
+    builds, gone = prune_plan(objects, live, manifests, keep)
+
+    size = sum(objects[p] for p in gone)
+    for b in builds:
+        log.info("keep   %s%s", b, " (live)" if b == live["build"] else "")
+    folders: dict[str, list[int]] = {}
+    for p in gone:
+        folders.setdefault(p.partition("/")[0], []).append(objects[p])
+    for b, sizes in folders.items():
+        log.info("unused %s %4d files %8.1f MB", b, len(sizes), sum(sizes) / 1e6)
+    log.info(
+        "%s: %d of %d files unused, %.2f of %.2f GB",
+        region, len(gone), len(objects), size / 1e9, sum(objects.values()) / 1e9,
+    )  # fmt: skip
+    if not gone:
+        return
+    if not delete:
+        log.info(
+            "nothing deleted. Once the live map looks right, delete them for good with:\n"
+            "  uv run fishtopo prune --region %s%s --delete",
+            region,
+            "" if keep == pc["keep_builds"] else f" --keep {keep}",
+        )
+        return
+    if read("manifest.json")["build"] != live["build"]:
+        raise SystemExit("the live build changed meanwhile: nothing deleted, run again")
+    for i in range(0, len(gone), 1000):  # S3's limit per request
+        got = s3.delete_objects(
+            Bucket=bucket,
+            Delete={"Objects": [{"Key": prefix + p} for p in gone[i : i + 1000]]},
+        )
+        if errs := got.get("Errors"):
+            raise SystemExit(f"{len(errs)} files not deleted, first: {errs[0]}")
+    if left := set(gone) & set(_objects(s3, bucket, prefix)):
+        raise SystemExit(f"{len(left)} files are still there")
+    log.info("deleted %d files, %.2f GB", len(gone), size / 1e9)
+
+
+def _objects(s3, bucket: str, prefix: str) -> dict[str, int]:
+    """Every object under `prefix`: key without the prefix → size."""
+    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
+    return {
+        o["Key"][len(prefix) :]: o["Size"] for p in pages for o in p.get("Contents", [])
+    }
 
 
 def _head_size(s3, bucket: str, key: str) -> int | None:

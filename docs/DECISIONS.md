@@ -837,3 +837,14 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - While a link's group is in the address, the Live button asks about joining it; "Not now" takes the link out. The notice doesn't offer About over a waiting link.
 - One group per device: a tab that sees another group saved stops sharing and says so. A tab only clears the saved group if it is its own.
 **Consequences:** Pages from before this send no accuracy; nothing is shown for them.
+
+## ADR-085 — `fishtopo prune`: old builds on R2 are deleted by hand, all but the last two
+**2026-12-25 · Accepted** (Krishna: a command instead of ad-hoc cleanup). Carries out the pruning ADR-042 left for later.
+**Context:** Every publish leaves the build before it on R2, up to ~4.6 GB for the full area. By 2026-12-25 13 of 17.6 GB were unused (free allowance: 10 GB). Age alone can't decide what goes: a live build uses files in older folders.
+**Decision:** `fishtopo prune --region R` lists what no kept build's manifest names; only `--delete` deletes it. `publish` ends with the same list and the command to run, as a reminder.
+- Kept: the live build and the one before it (`publish.keep_builds`, or `--keep N`), with every older file they use. A build with files missing doesn't count as the one before.
+- Anything newer than the live build stays: a publish under way has no manifest yet, and after a rollback the newer build may be wanted again.
+- It stops if the live build is incomplete, or changes between listing and deleting. Other regions and keys outside build folders are never touched.
+- `--rollback` now lists only builds with a manifest, since a pruned folder can still hold files in use.
+**Consequences:** Rollback reaches one build back. A page left open since before the kept builds loses its tiles until reloaded. A whole region that's dropped still has to be deleted by hand.
+**Alternatives:** pruning after every publish: nobody would look before something is gone for good.
