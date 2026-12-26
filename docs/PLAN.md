@@ -1,12 +1,12 @@
 # FishTopo — Plan
 
 ## Goal
-A fast, phone-friendly map of the California coast from Cape Mendocino to Point Sur, including SF Bay, 100+ nm offshore (ADR-020; today: Duxbury Reef → Pigeon Point, ~20 nm out), that works offline on the water, showing:
+A fast, phone-friendly map of the California coast from Cape Mendocino to Point Sur, including SF Bay, 100+ nm offshore (ADR-020; all of it live since 2026-12-21), that works offline on the water, showing:
 - **high-resolution shaded-relief bathymetry** (the core value): drop-offs, ledges, reefs, holes and channel edges, all depths on MLLW (the chart datum), with the most detail in 0–100 ft
 - depth contours every 10 ft
 - nav aids and hazards from NOAA ENCs, marine protected areas
-- next: marks, tracks, measuring; a land map good enough to recognise landmarks and find launch beaches
-- later: tides and currents, sun times, weather link, launch spots
+- marks, measuring, sun times, weather link, live location sharing; a land map good enough to recognise landmarks and find launch beaches
+- next: phone apps, offline areas, tracks; later: launch spots, tides and currents
 
 Static files only (PMTiles), ~$0/month to run (plus app-store fees). Free, for Krishna and others (ADR-048).
 
@@ -52,25 +52,25 @@ How it works: ARCHITECTURE.md.
 - [ ] Offline as area packs (ADR-015)
 
 **2b. Grow in stages** — each stage built, looked at on a phone, sizes measured
-- [ ] SF Bay + coast, Bodega Head → Pigeon Point (built locally 2026-12-20; to look at, add the land map, publish): adds the USGS SF Bay 1 m DEMs (ADR-007) and the bay's VDatum grids (ADR-004)
-- [ ] South to Point Sur (Half Moon Bay, Santa Cruz, Monterey Bay: MBARI and Monterey Canyon data to check)
-- [ ] North to Cape Mendocino (Point Reyes, Bodega, Point Arena, Mendocino)
+- [x] SF Bay + coast, Bodega Head → Pigeon Point: adds the USGS SF Bay 1 m DEMs (ADR-007) and the bay's VDatum grids (ADR-004)
+- [x] South to Point Sur (Half Moon Bay, Santa Cruz, Monterey Bay: MBARI and Monterey Canyon data to check)
+- [x] North to Cape Mendocino (Point Reyes, Bodega, Point Arena, Mendocino); full area published 2026-12-21 (ADR-057)
 
 **2c. Quality**
 - [x] USACE NCMP 2010 / 2014 topobathy lidar (ADR-053)
 - [x] Charted rocks and islets in low-confidence water (ADR-054)
 - [ ] Other inshore sources where nothing better exists (data-sources.md §Candidates)
 - [x] Mark low-confidence areas (pre-1990 / interpolated / chart-derived) in the app (ADR-073)
-- [ ] Known processing problems: Pillar Point Harbor facets, drying strip next to the coast, survey-line streaks in sand, unsurveyed strip against the rocks (PROGRESS.md §Open questions)
+- [ ] Known processing problems: Pillar Point Harbor facets, drying strip next to the coast, survey-line streaks in sand, unsurveyed strip against the rocks (KNOWN-ISSUES.md)
 - [ ] Seafloor character (rock / sediment, CSMP) as a "where's the reef" layer
 - [ ] Tuning: ramp, hillshade exaggeration, contour smoothing per zoom
 
 **2d. Out to 100+ nm** (Krishna, 2026-12-19; ADR-020 update)
-- [ ] Extent: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait, rivers if easy. Full builds wait for the new laptop. 2b's stages still apply inshore.
+- [x] Extent: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to Carquinez Strait, rivers if easy.
 - [x] Grid's bbox fixed once for the largest extent: region `norcal` (ADR-057)
 - [x] 16 m level for the deep water (ADR-056)
 - [ ] Depth colours, contour interval and shading for the slope, canyons and abyssal plain (the ramp ends at 3,000 ft, ADR-035)
-- [ ] App: one large region, or several regions shown together
+- [x] App: one large region (`norcal`, ADR-057)
 
 ### Phase 3 — On the water (offline)
 - [x] GPS position on the map (geolocate button; to check on real phones)
@@ -109,7 +109,7 @@ How it works: ARCHITECTURE.md.
 1. ✅ Measure tool, marks, sun times, windy.com link (2026-12-19)
 2. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
 3. ✅ Land base map (2026-12-20); launch spots still open (Phase 7)
-4. Once the faster laptop is here: better inshore data and processing fixes (2a, 2c), then the larger extent (2b, 2d). Choose the final grid first, so the expensive rebuild happens once
+4. Better inshore data and processing fixes (2a, 2c). ✅ The larger extent (2b, 2d; 2026-12-21)
 5. Tides and currents; offline packs once layers and extent have settled
 
 ## Risks

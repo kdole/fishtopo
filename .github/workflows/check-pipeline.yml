@@ -1,0 +1,34 @@
+# Lint and test the pipeline (ADR-086). No secrets, publishes nothing: builds and publishing run on Krishna's Mac.
+# Actions are pinned to commits, as in deploy-app.yml (ADR-075).
+name: Check pipeline
+on:
+  push:
+    branches: [main]
+    paths: ["pipeline/**", "styles/**", ".github/workflows/check-pipeline.yml"]
+  pull_request:
+    paths: ["pipeline/**", "styles/**", ".github/workflows/check-pipeline.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-pipeline-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gdal-bin # gdal_contour: its test is skipped without
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync pytest -q -rs

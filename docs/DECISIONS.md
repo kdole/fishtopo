@@ -2,6 +2,25 @@
 
 Format: number, date, status (Proposed / Accepted / Superseded by N), context, decision, consequences.
 Append new entries; don't rewrite old ones — supersede them.
+When a new entry replaces all or part of an old one, say so in the old one's status line too, and add the new number to the index.
+This file is too long to read whole: pick from the index, then read that entry (`grep -n '^## ADR-042'`).
+
+## Index by topic
+- **Repo, platforms, base map:** 001, 013, 048, 072
+- **Hosting, publishing, deploys:** 002, 003, 014, 042, 043, 044, 061, 075, 077, 085, 086
+- **Security:** 071, 075, 077, 083
+- **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
+- **Datum:** 004, 030, 058
+- **Sources and their ranking:** 005, 010, 018, 019, 036, 037, 041, 053, 058, 059, 060, 064, 068
+- **Merge, seams, fills:** 010, 021, 022, 032, 034, 040, 052, 054, 067, 069
+- **Land mask and coast:** 011, 039
+- **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067
+- **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
+- **Land map:** 050, 066, 076
+- **App: readout, tools, layout:** 047, 049, 078, 080
+- **App: loading and speed:** 065, 066, 070, 076, 079, 081
+- **Live location:** 082, 083, 084
+- **Docs and checks:** 086
 
 ---
 
@@ -47,13 +66,13 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-10 · Accepted:** use **EPSG:26910 (NAD83 / UTM 10N)** instead: it is the native CRS of both CSMP and BlueTopo, so normalizing needs no datum transform (PROJ has no exact NAD83 → NAD83(2011) path without NADCON5 grids, and the shift here is < 1 m). Value in `config.yaml` `work_crs`.
 
 ## ADR-007 — Mixed resolution: 1 m in the bay DEM's footprint, 2 m elsewhere
-**2026-12-10 · Proposed**
+**2026-12-10 · Proposed; answered by ADR-058 (2 m instead of 1 m in the bay)**
 **Context:** Upsampling all of the coast to 1 m quadruples size and adds no detail; downsampling the bay loses detail.
 **Decision:** Merge per resolution zone; raster tiles go to z17 where 1 m data exists and z16 elsewhere (MapLibre overzooms). Confirm in Phase 1 by looking at it.
 **Consequences:** Max zoom varies by area; the pyramid builder must handle it.
 
 ## ADR-008 — Ship a DEM tileset alongside the baked relief
-**2026-12-10 · Accepted** (Krishna: build both, decide from measurements)
+**2026-12-10 · Accepted; settled by ADR-026** (Krishna: build both, decide from measurements)
 **Context:** Baked RGB relief (what the brief asks for) looks best and is simplest. MapLibre GL JS 5.x can also draw multidirectional hillshade and color relief on the client from a `raster-dem` source, which enables tap-to-read depth, adjustable color ramps, ft/fathom switching, and later tide-adjusted depth (like TunaTemp ADR-010's client-side coloring).
 **Decision:** Phase 1 builds both `bathy-relief.pmtiles` (baked WebP) and `bathy-dem.pmtiles` (Terrarium PNG), compares look, size and phone performance, then picks the default (or keeps DEM for readout only).
 **Consequences:** Small extra build step; the choice is made from measurements, not guesses.
@@ -75,7 +94,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-10 (as built):** Splitting BlueTopo into one merge layer per class (or per contributing survey) and feathering between them left seam lines and round bumps (sparse 1929 sounding pixels each became a disc). BlueTopo is already one surface merged by NOAA, so it is now **one merge layer** below CSMP, cleaned in place (`build.bluetopo_surface`): (1) where the class is chart/old, blend toward a σ 20 m smoothed surface, ramping in over `feather_m` from modern data; (2) blur ±10 m across seams between contributing surveys; (3) survey fragments < 200 m² join the survey around them. CSMP loses 4 m along its edges (noisy edge-of-swath pixels) before feathering into BlueTopo. The merge's lower surface is extended past its edge with a Gaussian-weighted fill, so layers that only touch still blend. Parameters in `config.yaml`. Result at z16 around Pedro Point: no visible seams, facets or bumps.
 
 ## ADR-011 — Land mask from OSM land polygons
-**2026-12-10 · Proposed** (Krishna: mask land, unsure which shoreline)
+**2026-12-10 · Proposed; amended by ADR-039 and ADR-050** (Krishna: mask land, unsure which shoreline)
 **Context:** Land is drawn by the base map's own layer, so the bathymetry must stop where the base map's coastline is; otherwise slivers or overlaps show. The base map is built from OpenStreetMap (ADR-013). NOAA's CUSP shoreline (MHW) is closer to the chart's shoreline but wouldn't line up with the base map's land.
 **Decision:** Mask with OSM land polygons (osmdata.openstreetmap.de, split, WGS84), buffered seaward by ~0 m and tuned visually. Keep data inside the water polygon even where elevation is above MLLW (drying areas).
 **Consequences:** ODbL attribution (already needed for the base map). Revisit if OSM's coastline is visibly off against the relief at Pedro Point.
@@ -83,7 +102,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-13 (ADR-020):** Overpass per box doesn't scale to the whole coast. Switch to the OSM land-polygons download (osmdata.openstreetmap.de, split, WGS84), cut per processing block.
 
 ## ADR-012 — Depth style: chartplotter-style bands, fine in 0–100 ft
-**2026-12-10 · Proposed** (Krishna: feet; bands OK if fine variation still shows; safer to look like Navionics; most attention 0–100 ft, then to 300)
+**2026-12-10 · Proposed; hillshade superseded by ADR-017, colours by ADR-023, band edges past 25 ft by ADR-035** (Krishna: feet; bands OK if fine variation still shows; safer to look like Navionics; most attention 0–100 ft, then to 300)
 **Context:** Anglers are used to commercial chartplotter maps: shallow water in deeper blues fading to pale blue/white offshore, with stepped colour bands, contours and soundings. Bands make a depth readable at a glance; hillshade keeps the fine structure visible inside each band.
 **Decision:** Our own palette in that familiar convention (not a copy of any product's palette): stepped bands, darkest blue at the shoreline lightening with depth; band edges every 5 ft to 30 ft, 10 ft to 100 ft, 25–50 ft to 300 ft, one colour beyond. A slight gradient within each band, and multidirectional hillshade blended over everything. Ramp in `styles/ramps/depth-ft.txt`, tuned by eye in Phase 1.
 **Consequences:** One ramp file feeds both the baked tiles and the app legend; with the DEM tiles (ADR-008) the bands could become user-adjustable later.
@@ -91,13 +110,13 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-13:** The colours (dark blue → white) are superseded by ADR-023 (spectral, red at the shoreline); the band edges are unchanged.
 
 ## ADR-013 — Base map: OpenFreeMap now, Protomaps extract for offline
-**2026-12-10 · Accepted** (Krishna: my call)
+**2026-12-10 · Accepted; land part replaced by ADR-050, updated by ADR-072** (Krishna: my call)
 **Context:** Phase 1 needs land, roads and place names online; Phase 3 needs them offline in one file. OpenFreeMap is free, keyless and already used in TunaTemp. A Protomaps basemap extract for the region is a single PMTiles file, so it can be stored on the phone.
 **Decision:** OpenFreeMap style in Phase 1–2; switch to a Protomaps extract (self-hosted on R2) in Phase 3.
 **Consequences:** Both are OSM-based, so the land mask (ADR-011) lines up with either.
 
 ## ADR-014 — Infra: public GitHub repo, Cloudflare Pages, R2 at the end of Phase 1
-**2026-12-10 · Accepted** (Krishna: public repo; fishtopo.com is on Cloudflare; Pages and bucket timing my call)
+**2026-12-10 · Accepted; Pages superseded by ADR-043** (Krishna: public repo; fishtopo.com is on Cloudflare; Pages and bucket timing my call)
 **Decision:** Public repo `fishtopo`. App on Cloudflare Pages (same account as R2 and DNS; one place for headers and caching). Develop against local files; create the R2 bucket (`fishtopo-data`, `data.fishtopo.com`, CORS with Range) when Phase 1 is ready to look at on a phone.
 **Consequences:** Nothing hosted until there's something worth hosting. Everything committed, docs included, is public.
 
@@ -121,7 +140,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Update 2026-12-13 (ADR-020):** Chunking now covers the whole pipeline, not just the tiler: each processing block runs normalize → merge → tiles with an overlap margin.
 
 ## ADR-017 — Relief: one NW light, stronger shading, one zoom past the data
-**2026-12-11 · Accepted** (Krishna, after a phone look: "a great start", but less fine detail than Navionics, which has no coverage we lack)
+**2026-12-11 · Accepted; light direction superseded by ADR-023** (Krishna, after a phone look: "a great start", but less fine detail than Navionics, which has no coverage we lack)
 **Context:** Shading the raw 2 m CSMP grid directly shows rocks and sand ridges that our tiles flattened. The merge kept that detail; the rendering lost it: multidirectional light (four lights average out small slopes), z-factor 3 at 85 % strength under the colour bands, and 256 px tiles ending at z16, which a 2–3× phone screen magnifies at close zoom. WebP q85 made no visible difference.
 **Decision:** `gdaldem hillshade` with a single light from 315° at 35° altitude, z-factor 5 at the data's zoom, strength 1. The z-factor grows by 1.3 per zoom out (was 1.5; more made the survey-line streaks dominate at z13–14). Relief gets one zoom past the data (`relief_max_zoom`, z17 here), with the DEM bilinear-interpolated there instead of averaged; the DEM and contour tiles stay at the data's zoom. The device-drawn mode uses MapLibre's `basic` hillshade with the same light. Settings in `pipeline/config.yaml`; `multidirectional: true` brings back the old look.
 **Consequences:** Rock texture and sand ridges show clearly at z15–17. Survey-line streaks and fine noise in the CSMP data show too. Relief tiles are ~7× bigger (ADR-015 update). Device mode stays flatter than pre-rendered (MapLibre's exaggeration tops out at 1). The smooth faceted inshore patches (chart-derived BlueTopo) are a data limit, fixed by the Phase 2 inshore sources.
@@ -140,7 +159,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** Phase 2a builds survey discovery from BlueTopo and fetchers for NCEI BAGs and Digital Coast lidar; `priority` in config becomes rules plus overrides. More downloads per area (download → crop → delete keeps disk use flat).
 
 ## ADR-020 — Target region: Cape Mendocino → Point Sur; pipeline works block by block
-**2026-12-13 · Accepted** (Krishna: "Mendocino to Point Sur"). Replaces the earlier target "SF Bay + nearby coast" (PLAN, ADR-015).
+**2026-12-13 · Accepted; disk-saving parts superseded by ADR-051** (Krishna: "Mendocino to Point Sur"). Replaces the earlier target "SF Bay + nearby coast" (PLAN, ADR-015).
 **Context:** The coast from Cape Mendocino (~40.4° N) to Point Sur (~36.3° N), with SF Bay and ~20 nm offshore, is ~17,000 km², ~800× Phase 1. At 2 m that's ~4×10⁹ pixels, ~34 GB per float64 array. Phase 1 holds the whole region in memory in every step, defines regions as lon/lat boxes (mostly land or open sea along a diagonal coast), applies one MLLW offset at the region's centre latitude, names sources by hand, and fetches the coastline from Overpass per box. The local disk has ~25 GB free.
 **Decision:**
 - Every step from normalize to tiles runs per processing block (a few km, aligned to the region grid and to tile boundaries), with an overlap margin wider than the merge feather, the BlueTopo smoothing and the hillshade kernel; results are cut back to the block before writing. Blocks build independently and can be rebuilt one at a time. This extends ADR-016's chunked tiler to the whole pipeline.
@@ -187,7 +206,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** Full survey detail up to the survey's edge (detail ratio 1.00 from 10 m in); the near-shore ridges show. The lower layer absorbs the transition, so chart fill bends toward the survey within 60 m of it. A faint line remains where a rough survey edge meets smooth fill (the difference has short-scale texture the extension doesn't carry); a narrow inner taper (~4 m) would soften it if it bothers on a phone. The NOAA/CSMP boundary shows as a change of texture (different surveys and dates), no step.
 
 ## ADR-022 — Seams and low-confidence areas by spline solves
-**2026-12-13 · Accepted** (Krishna, phone look after ADR-021: noticeable seams at many survey boundaries with intermittent black pixels; the filled area north of Pedro Point showing as a large polygon; an artefact along the beach at the north end of Linda Mar). Supersedes ADR-021's correction field and ADR-010's low-confidence ramp; ADR-021's "use each layer unchanged up to its edge" stands.
+**2026-12-13 · Accepted; low-confidence fill correction superseded by ADR-034** (Krishna, phone look after ADR-021: noticeable seams at many survey boundaries with intermittent black pixels; the filled area north of Pedro Point showing as a large polygon; an artefact along the beach at the north end of Linda Mar). Supersedes ADR-021's correction field and ADR-010's low-confidence ramp; ADR-021's "use each layer unchanged up to its edge" stands.
 **Context:** Three causes, found by profiling the merged DEM against each source:
 1. *Seams:* ADR-021 extended a smoothed difference past each edge. The real difference varies over metres (sand waves, survey noise), so the first pixel outside jumped by tens of centimetres; jagged edges broke the line into black pixels. Where the lower layer had no data under the edge, it was extended by a Gaussian average, which is biased on slopes (a step again; e.g. CSMP's inshore edge against the 2014 lidar).
 2. *Beach artefact:* a 20 m-wide sliver of the 1929 lead-line survey (H04977, interpolated, ±2.2 m) between the 2009 multibeam and the 2014 lidar, 2 m too shallow. The old ramp smoothed old data only in proportion to its distance from modern data, so a sliver next to modern data stayed as it was. BlueTopo's seam blur and its bilinear resampling also mixed the sliver into the neighbouring modern pixels.
@@ -218,7 +237,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** On the reef the merged DEM now keeps ~95 % of the raw fine relief (0.062 vs 0.065 m; the rest is despiking and the blend between the two NOAA grids). Rocks and sand texture in NOAA areas are visibly crisper at z16–17; CSMP areas look the same; no new seams at NOAA/CSMP boundaries. One side effect: the low-confidence 1929 fill shifts by up to ~0.25 m, enough to close a small 40 ft band ring south-east of Pedro Point. Cost for `pedro-point`: build 39 → 117 s (cached downloads), peak 2.0 GB; relief 1.82 → 2.51 MB (+38 %), DEM 1.57 → 1.72 MB. Not yet applied to `pacifica-hmb` (4× the merge memory: ~11 GB at today's whole-region merge, so it waits for the block-wise pipeline, ADR-020) or to the full-region size estimate (ADR-015). A 2 m grid also has a half-cell offset against NOAA's 2 m grids (and CSMP would be off if we moved it): with mixed grids, align to the highest-priority source that has the finest cells. If the trial holds, Phase 2a's survey discovery picks resolution and offset per block from its best survey.
 
 ## ADR-025 — z18 relief where the data has 1 m cells, as an overlay file
-**2026-12-13 · Accepted** (Krishna, after a z17 / z18 comparison: "it makes a big difference visually. Add it where it would make a difference.")
+**2026-12-13 · Accepted; superseded by ADR-031** (Krishna, after a z17 / z18 comparison: "it makes a big difference visually. Add it where it would make a difference.")
 **Context:** With the 1 m grid (ADR-024), z17 relief pixels (0.95 m) match the data, but at map zoom 18 the app stretches them 2×, which blurs the light/shadow edges. Relief rendered at z18 (0.47 m pixels) has no new depths, but hillshading is nonlinear in slope, so shading the interpolated surface at finer pixels keeps rock and ripple edges crisp, unlike stretching an already-shaded image. Over 2 m data the features are ≥ 4 m wide and stretching z17 loses little. MapLibre draws a tile missing from a raster source as a hole (the PMTiles protocol returns no data); it doesn't fall back to the parent tile.
 **Decision:** The merge writes `cell_m.tif`, the native cell size of the source used per pixel (NOAA per grid, others from their files, never finer than the region grid). The relief step writes `bathy-relief-hd.pmtiles` with z18 tiles only where ≥ 5 % of the tile has cells ≤ 1 m (`tiles.relief_hd`); the manifest lists it if present. The app draws it as a second raster layer over the z17 relief, which shows through where there's no z18 tile. Same rendering, light and z-factor as z17.
 **Update 2026-12-16:** superseded by ADR-031. z18 is now one of the per-area max zooms in `bathy-relief.pmtiles` (no separate file); `relief_hd` keeps the zoom and the 5 % rule.
@@ -231,7 +250,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** DEM tiles `pedro-point` 1.72 → 0.26 MB, `pacifica-hmb` 13 → 2.1 MB; offline size is now dominated by relief. On rough rock a tap can read about 1 ft off the 1 m cell under it (whole-foot display). Tide-adjusted or unit-switched colouring would need a rebuild of the relief, or bringing a DEM pyramid back (code in git history). Depth under the boat (Phase 3) can use the same one-zoom tiles.
 
 ## ADR-027 — Merge in overlapping blocks of the region grid, mosaicked by VRT
-**2026-12-15 · Accepted** (Krishna: "start with the block split"). First part of ADR-020's block-wise pipeline.
+**2026-12-15 · Accepted; "every merge reruns all blocks" replaced by ADR-028** (Krishna: "start with the block split"). First part of ADR-020's block-wise pipeline.
 **Context:** Normalize → merge held the whole region grid in memory (float64; 2.5 GB peak for `pacifica-hmb` at 2 m, ~11 GB at 1 m), so regions couldn't grow and there was no unit of work to run in parallel. Most merge steps look only at nearby pixels (60 m feather, σ 20 m BlueTopo trend, despike, fragment absorption). The low-confidence fill doesn't: it is a spline solve over each whole gap (ADR-022), and its harmonic part doesn't fade with the tension, so a gap's fill depends on all of its edge.
 **Decision:**
 - The region grid is cut into square blocks (`blocks.size_m`, whole pixels from the north-west corner), each merged with a `blocks.margin_m` overlap clipped to the region, then cut back to its core (`config.blocks`, `build.merge_block`). Sources are fetched once per region; NOAA grids are read per block through a window padded past the despike filters' reach; the land polygon is built once and rasterized per block.
@@ -258,7 +277,7 @@ Append new entries; don't rewrite old ones — supersede them.
 **Consequences:** Rebuilds after a change in one place cost only the blocks it touches (config and code changes still rebuild all). The tile steps don't cache per block yet. Timing of slowest-first and the worker count on a quiet machine is still to do: during this session Photos' media analysis and Storage Management pushed the load to 15–30. The slowest block takes 14.8 s alone on one thread but 30–55 s in the pool under that load.
 
 ## ADR-029 — 1 m output grid; blocks merge at 2 m, plus 1 m near cells the 2 m grid can't take
-**2026-12-15 · Accepted** (Krishna: "per-block 1 m grids for pacifica-hmb", PLAN 2a). Carries out ADR-024's "resolution per block from its best survey", in a different form than planned.
+**2026-12-15 · Accepted; storage superseded by ADR-031** (Krishna: "per-block 1 m grids for pacifica-hmb", PLAN 2a). Carries out ADR-024's "resolution per block from its best survey", in a different form than planned.
 **Context:** ADR-024 put `pedro-point` on a 1 m grid (edges at x.5 m) so NOAA's 1 m cells come through one for one; `pacifica-hmb` stayed at 2 m (memory, before ADR-027). The plan was one resolution per block: 1 m where NOAA has 1 m data, 2 m elsewhere. Tried first, measured on `pacifica-hmb` (2 of 28 blocks at 1 m): each block matched its reference (1 m blocks the `pedro-point` 1 m build within 1 mm, 2 m blocks the old 2 m build exactly), but along the one edge between a 1 m and a 2 m block the depth stepped by up to 1–2 m over ~200 m (p99 1.4 m against 0.57 m between neighbouring rows elsewhere). The steps lie in a chart-derived low-confidence fill in the Linda Mar shallows: the spline fill of a large gap (ADR-022) comes out up to metres different on a 1 m and a 2 m grid, so any edge between blocks of different resolution would cut through such fills as a visible line.
 **Decision:**
 - A region's output grid is its finest (`resolution_m`, `grid_offset_m`: 1 m, edges at x.5 m). Regions may name a coarse grid (`coarse_resolution_m`, `coarse_grid_offset_m`: 2 m on even metres, CSMP's cells).
@@ -377,7 +396,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** The surf zone off El Niño beaches slopes smoothly from the coast to CSMP or the lead lines instead of sitting on a flat sheet with a cliff at its edge. The sheet also reaches up to ~400 m offshore in places (north side of Pedro Point, where CSMP measures −9 to −11 m under it): the fill there now follows CSMP instead of rising towards the sheet (−3.7 → −11 m). Rocks above +2 m stay as small islands; real intertidal rock below +2 m inside the sheet is lost (it was indistinguishable from the water surface). Next to the coast the fill can level off just below +2 m for up to ~100 m (the land cap and the fill's correction), so that strip draws as drying foreshore. Every block with El Niño lidar reruns its merge, and the levelling offsets change slightly. Later: add the USACE NCMP lidar directly (NOAA Digital Coast) so its real surf-zone depths show where El Niño hides them.
 
 ## ADR-042 — Publishing: immutable build folders on R2, a short-lived manifest per region, app on Pages by direct upload
-**2026-12-17 · Accepted 2026-12-18** (Krishna: "get FishTopo online"; accepted after the first publish; settles ADR-003's key layout, carries out ADR-014)
+**2026-12-17 · Accepted 2026-12-18; app hosting superseded by ADR-043** (Krishna: "get FishTopo online"; accepted after the first publish; settles ADR-003's key layout, carries out ADR-014)
 **Hosting and CORS origins superseded by ADR-043** (Worker with static assets, deployed by GitHub Actions; no `fishtopo.pages.dev`).
 **Context:** ADR-003 left the R2 key layout "Proposed". Rebuilds often change one or two files (a contour tweak, a relief re-render) while `duxbury-pigeonpt` is 224 MB, so a publish should upload only what changed. PMTiles readers cache the header and directories by URL and ETag, so a file must never change under a URL that browsers or the edge may have cached. The app already reads `<data-url><region>/manifest.json` and joins its `layers` paths to the same folder.
 **Decision:**
@@ -412,7 +431,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** The app always runs from the origin CORS allows. Checked 2026-12-18: `http://fishtopo.com/` and `http://data.fishtopo.com/…` → 301 to https. Capacitor (Phase 3) still needs its own CORS origins.
 
 ## ADR-045 — California MPAs from CDFW ds582, as a GeoJSON layer built by its own step
-**2026-12-18 · Accepted** (Krishna: "Do MPAs first"; MPAs decide where fishing is legal, more than most nav aids).
+**2026-12-18 · Accepted; "the app never states an area's specific rules" replaced by ADR-055** (Krishna: "Do MPAs first"; MPAs decide where fishing is legal, more than most nav aids).
 **Context:** Montara SMR, Pillar Point SMCA, Duxbury Reef SMCA and the Farallon reserves and closures are in `duxbury-pigeonpt`. CDFW publishes every state MPA as one layer (ds582, CC BY 4.0) on a public ArcGIS feature service and as a file geodatabase; ~155 areas, ~2 MB statewide. It says boundaries are "as of January 1, 2019" (revised 2023, service edited 2024-01) and "not intended for navigational use or defining legal boundaries". The decadal-review petitions may change some MPAs; none adopted in this area as of 2026-12-18. Facts in data-sources.
 **Decision:**
 - **Source:** the feature service (no auth, GeoJSON out, lon/lat). The whole statewide layer is fetched and cached in `raw/cdfw_mpa/`, keyed by the service's `dataLastEditDate`: every build checks the date and refetches only after CDFW edits the layer; offline, the newest copy is used. Config `mpa` (service URL, attribution).
@@ -421,7 +440,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** Rules come from CDFW, boundaries are CDFW's drawing (attributed in the manifest), and the app still says "Not for navigation". A region built before this has no `mpa` layer: the app hides the toggle. Changes CDFW makes reach the app at the next build + publish (no scheduled refresh yet). Federal groundfish closures (Rockfish Conservation Areas) and depth limits are a separate, later decision: they change by regulation and need an "as of" date.
 
 ## ADR-046 — Hazards and aids to navigation from NOAA ENCs: own decoding and symbols, finest band wins
-**2026-12-18 · Accepted** (Krishna: "then do ENC"; after a look in the app: "buoys and navigation aids look good"; the attribution line is enough for NOAA's user agreement). Implements PLAN Phase 4's first box.
+**2026-12-18 · Accepted; zoom at which hazards appear changed by ADR-074** (Krishna: "then do ENC"; after a look in the app: "buoys and navigation aids look good"; the attribution line is enough for NOAA's user agreement). Implements PLAN Phase 4's first box.
 **Context:** NOAA ENCs (S-57, free to redistribute; a derived product isn't an official ENC and its maker is liable) carry every charted rock, obstruction, wreck, kelp bed, buoy, beacon and light. After NOAA's re-scheming, 29 active cells of bands 1–5 touch `duxbury-pigeonpt` (5 MB); band 5 covers only Half Moon Bay, the Golden Gate approaches and SE Farallon, band 4 most of the coast, band 3 the rest. Objects repeat across bands (1,226 rocks in all cells, 784 after keeping one band per spot). Charted rocks line up with our relief (shoreline rocks on the drying strip, underwater rocks on reef edges); at Pedro Point the chart has ~7 rocks against far more rock texture in our 1 m data, around Pillar Point many sit inside the 1930s fill, where they add what our bathymetry lacks. S-52 symbols are IHO's; OpenCPN's copies are GPL. Facts in data-sources.
 **Decision:**
 - **Cells:** NOAA's product catalogue (`ENCProdCat.xml`, refetched daily) → active cells of band ≥ `navaids.min_band` (3) whose coverage meets the region; zips cached as `raw/noaa_enc/<cell>_e<edition>u<update>.zip` (a new release replaces the old). Read straight from the zip by GDAL's S57 driver with updates applied, one `ogrinfo -json -features` run per cell (8 s for the region).
@@ -659,7 +678,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Update 2026-12-21 (2):** Chrome and Safari now and then hand back a cut-off body for a range request (2,116 of a 12,094-byte photo tile; R2 sent it whole), likely a cache entry left by a request cancelled mid-download; the land worker then failed to decode it. Every tile file is now read through `WholeSource` (`app/src/lib/parts.ts`): a range that comes back short is asked for once more with a one-off query string, which no cache holds. `HeadSource` also answers only ranges its read-ahead really holds.
 
 ## ADR-067 — Relief artifacts: boat heave, leftover waffle, facets in deep water
-**2026-12-21 · Accepted** (Claude, from Krishna's list; Krishna to look at the build before it is published).
+**2026-12-21 · Accepted; *Bars* part superseded by ADR-069** (Claude, from Krishna's list; Krishna to look at the build before it is published).
 **Context:** Three kinds of false texture in the relief, each from its source data: rows of staggered bars south of Point Lobos and in southern Monterey Bay; waffle in strips of the south bay (37° 35.555′ N, 122° 14.996′ W and others), left over from ADR-058; flat triangles kilometres wide in deep water (39° 36′ N, 126° 07′ W and others).
 **Decision:**
 - *Bars:* a survey boat's heave is the same all across its swath, so it leaves rows of bars across the lines. `sources/heave.py`, turned on per grid by `heave` in config, takes out what stands out from the average along the lines, averaged along the bars, where the seabed beside them is smooth enough; reef is rougher and stays. Used on:
@@ -800,7 +819,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** `FreshCache` relies on how PMTiles 4.5 names its cache entries: check it when updating. The noise was simulated, not seen in Brave itself. A tile that fails four times stays blank until it leaves the screen and comes back.
 
 ## ADR-082 — Live location sharing: groups by link, encrypted between the devices
-**2026-12-23 · Accepted** (Krishna's idea and draft; sharing is mutual, 8 h by default, on the web first; details my call). Adds to ADR-043, ADR-075 and ADR-080.
+**2026-12-23 · Accepted; changed by ADR-083 and ADR-084** (Krishna's idea and draft; sharing is mutual, 8 h by default, on the web first; details my call). Adds to ADR-043, ADR-075 and ADR-080.
 **Context:** Friends on the water want to see each other on the map. Until now nobody's position left their device, there are no accounts (ADR-048), and the site was static files only.
 **Decision:**
 - A group is a link, `#live=<secret>.<end>`: 128 random bits and the time it ends (2, 8 or 24 h). Opening it only asks; nothing connects before "Join and share" and a first position. To see others you share too.
@@ -848,3 +867,15 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - `--rollback` now lists only builds with a manifest, since a pruned folder can still hold files in use.
 **Consequences:** Rollback reaches one build back. A page left open since before the kept builds loses its tiles until reloaded. A whole region that's dropped still has to be deleted by hand.
 **Alternatives:** pruning after every publish: nobody would look before something is gone for good.
+
+## ADR-086 — Instructions by folder, security rules in one list, pipeline checks in CI
+**2026-12-25 · Accepted** (Krishna; from a review of the docs). Builds on ADR-075.
+**Context:** `CLAUDE.md` held every command and gotcha, so app work loaded the pipeline's and the other way round. Which checks a change needs was spread over long bullets. The security rules stood in six ADRs, without saying what guards them. The pipeline's tests ran only when someone thought of it. PROGRESS had grown into a log, ARCHITECTURE into paragraphs of 2,000 characters.
+**Decision:**
+- Root `CLAUDE.md`: what holds everywhere, a table of checks per kind of change, and what needs Krishna's word. Commands and gotchas in `pipeline/CLAUDE.md` and `app/CLAUDE.md`.
+- `docs/SECURITY.md`: the rules that must stay true, each with its test, or "by hand".
+- `.github/workflows/check-pipeline.yml`: ruff and pytest on push to main, without secrets. It reports; it doesn't block a push or a publish.
+- `.claude/settings.json`: Claude Code asks before push, publish, delete on R2 and wrangler's deploy and R2 commands.
+- ARCHITECTURE split into an overview and `docs/architecture/`; no hand-kept file list, since every module says what it does. Known flaws in `docs/KNOWN-ISSUES.md`. This log has an index by topic, and replaced entries say so in their status.
+**Consequences:** A folder's `CLAUDE.md` loads only once a file there is read, so the root one says to read it. The `ask` rules match how a command is written: they catch slips, not every form. `publish --dry-run` asks too.
+**Alternatives:** pull requests with required checks (rejected in ADR-075); one file per ADR: the code names ADRs by number, and searching one file is as easy.
