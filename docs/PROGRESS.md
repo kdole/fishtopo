@@ -13,6 +13,7 @@ _Last updated: 2026-12-25. Current state only; the dated log is in [archive/prog
 
 ## Recent
 - 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
+- 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
 - 2026-12-25: R2 cleaned up, 17.6 → 4.6 GB; `fishtopo prune` (ADR-085).
 - 2026-12-24: live sharing reviewed for security and bugs, fixed, live, tried on two phones (ADR-083, ADR-084).
 - 2026-12-23: live location sharing (ADR-082), Layers sheet (ADR-080), audit before launch (ADR-081), deploys need approval (ADR-075), checks before publishing (ADR-077).
@@ -22,43 +23,36 @@ _Last updated: 2026-12-25. Current state only; the dated log is in [archive/prog
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next
-PLAN §Suggested order: 1 and 3 are done (land map; launch spots still open).
-0. Full area done. Left over: depth colours past 3,000 ft (options for Krishna); a faint box west of Point Reyes at z7 (two deep sources meeting?); GMRT source to fetch NetCDF (GeoTIFF requests now come back empty; `data/scratch/gmrt_prefetch.py` did it by hand) at the next full re-merge; other archived CSMP blocks (02, 03, 05, 06, 09–11) not yet compared with USGS's; coastline (7 MB raw) as vector tiles?
-1. Capacitor apps, then GPS position and track recording (PLAN Phases 3 and 6, ADR-048).
-2. Launch spots (PLAN Phase 7).
-3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer.
-4. Better inshore data and processing (PLAN 2a, 2c).
-5. Tides and currents; offline packs once layers and extent have settled.
+In [PLAN §Order of work](PLAN.md); first up: Capacitor apps. Nothing is under way.
 
-**Deferred:**
-- CC-07 / 08 at 2 m found in the Internet Archive (ADR-064), so CSUMB's reply is no longer needed for them; 1 m grids would still be welcome. Emails sent 2026-12-16 (Krishna asked CSUMB again since): CSUMB (1 m or native 2 m grids for CC-07 / 08 / 09) and USGS PCMSC (San Gregorio's 25 m part and 5 m offset).
+**Small to-dos**
+- Depth colours past 3,000 ft: options for Krishna.
+- A faint box west of Point Reyes at z7 (two deep sources meeting?).
+- At the next full re-merge: GMRT as NetCDF (data-sources.md; `data/scratch/gmrt_prefetch.py` did it by hand).
+- Archived CSMP blocks 02, 03, 05, 06, 09–11: compare with USGS's.
+- Coastline (7 MB raw) as vector tiles?
+- Dev server: a range request past the end of a file being rebuilt throws instead of answering 416 (`app/vite.config.ts`); harmless.
+- The checks before publishing and `--rollback` (ADR-077) haven't been used on a real publish yet: watch them the first time.
+- DNS: no CAA record (low).
 
-## Open questions
-**Main:**
-0. Is the privacy note in About right (ADR-072)?
-1. Offline: draw a box and see its size, or automatically keep what you've looked at (ADR-015)?
-2. Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
+## Open questions (for Krishna)
+1. Is the privacy note in About right (ADR-072)?
+2. The 2024 aerial photos are live, but no licence is stated for that year (data-sources.md). Ask USDA for written confirmation?
+3. Offline: draw a box and see its size, or automatically keep what you've looked at? And z17–18 relief and photos: online only, lower quality, or optional (ADR-015)?
+4. 37° 36.077′ N, 122° 31.081′ W, the charted rock you say is misplaced: it is kept out of the depths, but its symbol still shows. Hide it?
+5. Refresh MPAs on a schedule, or by hand (ADR-045)?
+6. Is a 200 m fade right (ADR-034)?
+7. Rendering: survey-line streaks in open sand, depth bands distinct enough, contour colour on the red shallows. Last look: "map looks pretty good".
+8. NAD83 → WGS84: all layers use the null transformation; pin one explicitly (matters beside OSM / GPS at z18)?
 
-**Security review, still open (2026-12-23):**
-- Part 3, data pipeline: reviewed 2026-12-23. Checks before publishing and a rollback command added (ADR-077), not used for a real publish yet. The rest was left as it is on purpose, to keep the pipeline simple.
-- DNS, low: no CAA record. DMARC is strict (`p=reject`, 2026-12-23) because no mail is sent from fishtopo.com: loosen it before ever sending.
+## Waiting for / watch
+- MPA changes granted in October 2026 are in rulemaking: recheck §632 when they are adopted (ADR-055).
+- NOAA's end date for S-57, once announced (ADR-046).
+- CSUMB and USGS PCMSC, asked 2026-12-16: 1 m or native 2 m grids for CC-07 / 08 / 09, San Gregorio's 25 m part. Not needed any more for CC-07 / 08 at 2 m (ADR-064).
+- Rivers above the bay (Petaluma, Napa): left out for now (Krishna, 2026-12-21).
+- DMARC is strict (`p=reject`) because no mail is sent from fishtopo.com: loosen it before ever sending.
 
 Flaws in the map: [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
-
-**Details:**
-- Dev server: a range request past the end of a file being rebuilt throws instead of answering 416 (`app/vite.config.ts`); harmless, small fix.
-- North Farallones: one breaking patch in the 2024 photo (37.7655° N, 123.0985° W) is in no chart rock we use; the map shows ~60 ft.
-- 37° 36.077′ N, 122° 31.081′ W: Krishna says this charted rock is misplaced; it is kept out of the depths, but its symbol still shows. Hide it?
-- ADR-055: MPA changes granted in October 2026 are in rulemaking; recheck §632 when they are adopted.
-- ADR-045: refresh MPAs on a schedule, or by hand?
-- ADR-046: revisit when NOAA announces an end date for S-57.
-- ADR-034: is a 200 m fade right?
-- NAD83 → WGS84: all layers use the null transformation; pin one explicitly (matters beside OSM / GPS at z18)?
-- Rendering: survey-line streaks in open sand, depth bands distinct enough, contour colour on the red shallows. Krishna's last look: "map looks pretty good".
-- Offline size: z17–18 relief and photos make the full-region download big. Online only, lower quality, or optional (ADR-015)?
-
-## Setup
-All done (2026-12-17/18): Cloudflare zone with Always Use HTTPS; `www` → `https://fishtopo.com` (proxied CNAME + 301 redirect rule, 2026-12-22); Email Routing for hello@fishtopo.com (2026-12-22); R2 bucket `fishtopo-data` on `data.fishtopo.com` with CORS (`pipeline/r2-cors.json`) and a cache rule; Worker `fishtopo` on `fishtopo.com`; GitHub environment `production` with the Cloudflare secrets (ADR-043); repo public (ADR-014). Toolchain: GDAL 3.13, tippecanoe 2.79, pmtiles 1.31 (Homebrew), Node 26, uv 0.13, Playwright Chromium + WebKit.
 
 ## Credentials expiry log
 | Credential | Expires |

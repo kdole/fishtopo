@@ -43,7 +43,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 **Consequences:** Rebuilds never invalidate cached tiles; old builds can be pruned by lifecycle rule.
 
 ## ADR-004 — All elevations on MLLW, converted before merging
-**2026-12-10 · Accepted** (datum: Krishna's brief) / **Proposed** (method)
+**2026-12-10 · Accepted** (datum: Krishna's brief; method as built: ADR-030, VDatum in SF Bay: ADR-058)
 **Context:** The three sources are published on NAVD88 (to verify per file). Charts and anglers use MLLW. Merging grids on different datums makes seams.
 **Decision:** Convert each source to MLLW per pixel using NOAA VDatum grids (NAVD88 → LMSL → MLLW, regional GTX grids) before merging. Check against NOAA tide-station datum sheets. Elevation positive up; depth is negative.
 **Consequences:** Depths match NOAA charts and tide predictions. VDatum grids must cover the offshore extent; where they don't, fall back to the nearest station offset (record where).
@@ -52,7 +52,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 **Update 2026-12-13 (ADR-020):** Phase 1 applies one offset at the region's centre latitude. For Cape Mendocino → Point Sur that's wrong: the offset must be per pixel, interpolated along the coast between more open-coast stations (e.g. North Spit 9418767, Arena Cove 9416841, Point Reyes 9415020, Monterey 9413450, values to fetch from the CO-OPS datums API), with VDatum grids inside bays (Humboldt, Tomales, SF Bay, Elkhorn Slough) where they cover. VDatum packages for the region are manual browser downloads.
 
 ## ADR-005 — Track licence per source; per-pixel source raster
-**2026-12-10 · Proposed**
+**2026-12-10 · Accepted** (see update)
 **Context:** Brief says CSMP is non-commercial. A first search (2026-12-10) found the SF-area DS 781 bathymetry records marked US public domain, so the restriction may apply to specific (CSUMB-produced?) datasets: to confirm.
 **Decision:** `data-sources.md` has a licence row per source; nothing publishes from an unverified source. The merge writes a source-ID raster so a "commercial-safe" build can drop restricted sources and refill from the next priority.
 **Consequences:** Small extra raster; licence status is never guesswork.
@@ -94,7 +94,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 **Update 2026-12-10 (as built):** Splitting BlueTopo into one merge layer per class (or per contributing survey) and feathering between them left seam lines and round bumps (sparse 1929 sounding pixels each became a disc). BlueTopo is already one surface merged by NOAA, so it is now **one merge layer** below CSMP, cleaned in place (`build.bluetopo_surface`): (1) where the class is chart/old, blend toward a σ 20 m smoothed surface, ramping in over `feather_m` from modern data; (2) blur ±10 m across seams between contributing surveys; (3) survey fragments < 200 m² join the survey around them. CSMP loses 4 m along its edges (noisy edge-of-swath pixels) before feathering into BlueTopo. The merge's lower surface is extended past its edge with a Gaussian-weighted fill, so layers that only touch still blend. Parameters in `config.yaml`. Result at z16 around Pedro Point: no visible seams, facets or bumps.
 
 ## ADR-011 — Land mask from OSM land polygons
-**2026-12-10 · Proposed; amended by ADR-039 and ADR-050** (Krishna: mask land, unsure which shoreline)
+**2026-12-10 · Accepted as built (see update); amended by ADR-039 and ADR-050** (Krishna: mask land, unsure which shoreline)
 **Context:** Land is drawn by the base map's own layer, so the bathymetry must stop where the base map's coastline is; otherwise slivers or overlaps show. The base map is built from OpenStreetMap (ADR-013). NOAA's CUSP shoreline (MHW) is closer to the chart's shoreline but wouldn't line up with the base map's land.
 **Decision:** Mask with OSM land polygons (osmdata.openstreetmap.de, split, WGS84), buffered seaward by ~0 m and tuned visually. Keep data inside the water polygon even where elevation is above MLLW (drying areas).
 **Consequences:** ODbL attribution (already needed for the base map). Revisit if OSM's coastline is visibly off against the relief at Pedro Point.
@@ -102,7 +102,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 **Update 2026-12-13 (ADR-020):** Overpass per box doesn't scale to the whole coast. Switch to the OSM land-polygons download (osmdata.openstreetmap.de, split, WGS84), cut per processing block.
 
 ## ADR-012 — Depth style: chartplotter-style bands, fine in 0–100 ft
-**2026-12-10 · Proposed; hillshade superseded by ADR-017, colours by ADR-023, band edges past 25 ft by ADR-035** (Krishna: feet; bands OK if fine variation still shows; safer to look like Navionics; most attention 0–100 ft, then to 300)
+**2026-12-10 · Accepted as built; hillshade superseded by ADR-017, colours by ADR-023, band edges past 25 ft by ADR-035** (Krishna: feet; bands OK if fine variation still shows; safer to look like Navionics; most attention 0–100 ft, then to 300)
 **Context:** Anglers are used to commercial chartplotter maps: shallow water in deeper blues fading to pale blue/white offshore, with stepped colour bands, contours and soundings. Bands make a depth readable at a glance; hillshade keeps the fine structure visible inside each band.
 **Decision:** Our own palette in that familiar convention (not a copy of any product's palette): stepped bands, darkest blue at the shoreline lightening with depth; band edges every 5 ft to 30 ft, 10 ft to 100 ft, 25–50 ft to 300 ft, one colour beyond. A slight gradient within each band, and multidirectional hillshade blended over everything. Ramp in `styles/ramps/depth-ft.txt`, tuned by eye in Phase 1.
 **Consequences:** One ramp file feeds both the baked tiles and the app legend; with the DEM tiles (ADR-008) the bands could become user-adjustable later.
@@ -121,7 +121,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 **Consequences:** Nothing hosted until there's something worth hosting. Everything committed, docs included, is public.
 
 ## ADR-015 — Offline size budget
-**2026-12-10 · Proposed** (Krishna: "whatever's reasonable for a semi-chunky app")
+**2026-12-10 · Proposed; still open: decided with offline areas (PLAN Phase 3)** (Krishna: "whatever's reasonable for a semi-chunky app")
 **Decision:** Target ≤ 500 MB for the full SF Bay + coast region (all layers, including the offline base map), with a lower-zoom "lite" download if that's exceeded. Phase 1 measures MB/km² per layer and zoom to check it.
 **Consequences:** Max zoom and WebP quality get chosen from measurements.
 **Update 2026-12-10:** Phase 1 rates scaled to ~4,700 km² (SF Bay + coast, Bodega → Pillar Point, ~20 nm out): relief ~35 MB, DEM ~280 MB, contours ~10 MB → ~330 MB before the base map. Inside budget; Pedro Point is shallow and detailed, so offshore will likely be cheaper per km².

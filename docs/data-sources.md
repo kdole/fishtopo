@@ -1,9 +1,29 @@
 # Data sources
 
 **Status key:** ✅ verified (downloaded; datum + licence confirmed from the file's own metadata) · 🔎 found in a catalogue, not yet downloaded · ⚠️ to verify · ❌ rejected
-**Rule:** nothing is published from a source whose licence isn't ✅.
+**Rule:** nothing is published from a source whose licence isn't ✅. One exception stands since 2026-12-20: the 2024 aerial photos (⚠️ below).
 
-## Bathymetry — used in Phase 1
+## Everything we publish, at a glance
+Add a row before publishing anything built from a new source. Details and quotes are in the sections below.
+
+| Source | Config / step | Licence | Credit | |
+|---|---|---|---|---|
+| NOAA surveys H12113, H12110 | `noaa_bag` | CC0 | NOAA | ✅ |
+| CSMP map areas (USGS DS 781) | `csmp_*` | public domain | USGS, CSUMB Seafloor Mapping Lab | ✅ |
+| CSUMB grids, San Gregorio and Big Sur | `csumb_*` | not copyrighted; **for-profit use needs permission** | CSUMB Seafloor Mapping Lab | ✅ |
+| USACE lidar 2010, 2014 | `usace_*` | free to use | JALBTCX | ✅ |
+| USGS SF Bay models | `usgs_sfbay` | public domain | USGS | ✅ |
+| NOAA BlueTopo | `bluetopo` | CC0 | NOAA | ✅ |
+| GMRT | `gmrt` | CC BY 4.0 | Ryan and others 2009 | ✅ |
+| OpenStreetMap coastline, landmarks | `land`, `land-topo` | ODbL | OpenStreetMap contributors | ✅ |
+| OpenFreeMap base map | app | free; OSM data ODbL | OpenMapTiles, OpenStreetMap | ✅ |
+| NOAA ENC | `navaids` | free, with NOAA's user agreement | NOAA, "not an official ENC" | ✅ |
+| CDFW marine protected areas | `mpa` | CC BY 4.0 | California Department of Fish and Wildlife | ✅ |
+| NOAA Fisheries groundfish closures | `mpa` | public domain | NOAA Fisheries | ✅ |
+| USGS 3DEP elevation | `land-topo` | public domain | USGS National Geospatial Program | ✅ |
+| NAIP photos, 2024 | `land-photo` | public domain according to USDA's catalogue; not stated for 2024 | USDA | ⚠️ |
+
+## Bathymetry in use
 
 ### CSMP — USGS DS 781, Offshore of Pacifica ✅ (checked 2026-12-10)
 - **Download:** `https://pubs.usgs.gov/ds/781/OffshorePacifica/data/Bathymetry_OffshorePacifica.zip` (14 MB zip → 194 MB GeoTIFF + overviews). Catalogue: [data_catalog_OffshorePacifica](https://pubs.usgs.gov/ds/781/OffshorePacifica/data_catalog_OffshorePacifica.html); report OFR 2014-1260.
@@ -26,7 +46,7 @@
 - **Grid:** both float32, 2 m, 8845 × 8850, EPSG:26910, nodata −3.4028e38, edges on even metres (same lattice as Pacifica / Half Moon Bay). San Francisco −122.62…−122.42, 37.70…37.86 (Golden Gate → Pacifica, reaches inside the Gate); Bolinas −122.78…−122.58, 37.81…37.97 (Point Bonita → past Duxbury Reef).
 - **Vertical:** NAVD88, metres (same processing notes as Pacifica: WGS84 grids re-projected to NAD83 relative to NAVD88).
 - **Surveys:** San Francisco: CSMP blocks CC-00, CC-01, "SF West Bay", "San Francisco Mouth" (processed 2011); Bolinas: CSMP 2 m grids from CSUMB (2012).
-- **Other DS 781 map areas nearby** (not used yet): Offshore of Point Reyes, Tomales Point, Bodega Head (north). A "BolinasToPescadero" catalogue exists with no bathymetry zip. Map areas south of San Gregorio aren't in DS 781: they're under `https://cmgds.marine.usgs.gov/data/csmp/` (Pigeon Point, Scott Creek, Santa Cruz, Aptos, Monterey, …).
+- **Other DS 781 map areas nearby:** see "Other CSMP map areas" below. A "BolinasToPescadero" catalogue exists with no bathymetry zip. Map areas south of San Gregorio aren't in DS 781: they're under `https://cmgds.marine.usgs.gov/data/csmp/` (Pigeon Point, Scott Creek, Santa Cruz, Aptos, Monterey, …).
 - **Licence (both metadata files, read 2026-12-16):** "Please recognize the U.S. Geological Survey (USGS) and California State University, Monterey Bay, Seafloor Mapping Lab (CSUMB). USGS-authored or produced data and information are in the public domain. This information is not intended for navigational purposes." Plus the same resolution caveat, acknowledgement and share-back requests as Pacifica.
 
 ### CSMP — Offshore of San Gregorio and Offshore of Pigeon Point ✅ (checked 2026-12-16; region `duxbury-pigeonpt`)
@@ -55,6 +75,7 @@
 - Lamont-Doherty's synthesis of ship multibeam. GridServer `https://www.gmrt.org/services/GridServer` (bbox, `layer=topo-mask` = measured cells only, `format=geotiff`, `resolution=max`): ~50 m cells here, lon/lat, float metres. A 1° square is ~18 MB.
 - **Licence:** CC BY 4.0; credit Ryan and others 2009, doi:10.1029/2008GC002332. "Should not be used for navigation purposes."
 - **Vertical datum:** not stated; about mean sea level.
+- **Outage, 2026-12-21:** GridServer answered full 1° squares as GeoTIFF with HTTP 200 and 0 bytes. `format=netcdf` works and gives the same grid, cell for cell. The download now stops on an empty file, but still asks for GeoTIFF: switch to NetCDF at the next full re-merge (it is merge code).
 - Unlike the `GMRT_61m_*` pieces inside BlueTopo (waffle pattern, ADR-040), this grid looks clean in the canyon trial.
 
 ### NOAA surveys H12113, H12110 — native BAGs ✅ (checked 2026-12-13; top merge priority, ADR-018)
@@ -62,7 +83,7 @@
 - **Grid:** float32, 1 m (shallower than ~20–23 m) and 2 m (deeper than ~20 m); NAD83 / UTM 10N; nodata 1e6; band 1 elevation, band 2 uncertainty (~0.3–0.4 m). GDAL warns "cornerPoints not consistent with resolution" on H12110 2 m; the extent looked right.
 - **Vertical:** MLLW, elevation positive up (already our internal convention; no datum shift).
 - **Surveys:** NOAA OCS multibeam, July–August 2009. These are the "modern" contributors inside BlueTopo, which resamples them to 4 m.
-- **Licence:** NOAA hydrographic survey, U.S. Government work, distributed by NCEI without restriction (not yet confirmed in the BAG metadata). Not for navigation.
+- **Licence:** CC0-1.0: NOAA's Coast Survey dedicates all data it acquires to the public domain ([data licensing](https://nauticalcharts.noaa.gov/data/data-licensing.html), read 2026-12-25). Credit is good practice, not required. The BAGs' own metadata (H12110 1 m, H12113 2 m) names one limit: "not a standalone navigational product".
 - **Coverage (`pedro-point` water):** 1 m 48 %, 2 m 22 %, together 61 %: Linda Mar bay and offshore north of Pedro Point; reaches further onto the Pedro Point reef than CSMP, but not the strip right against the rocks. Nothing south of Pedro Point.
 - **Against CSMP** (overlap, 1 m grid, CSMP shifted to MLLW): median CSMP − NOAA = −0.04 m, IQR −0.20…+0.05 m, n = 8.0 M. Sand-edge and ribbon positions differ between the surveys (sand moved 2006 → 2009).
 - **Detail:** high-pass std on the overlap (Gaussian σ = 1.5 m) is NOAA 1 m 0.023 m, the same NOAA averaged to 2 m 0.024 m, CSMP 0.006 m. CSMP's 2 m grid is smoothed; most of NOAA's extra detail survives at 2 m. In sand and gravel the NOAA grids show patchy bedform texture bounded by sediment edges (real), and CSMP shows survey-line streaks instead. A few isolated spikes (about 450 px deviate > 1 m from a 5 × 5 median); the pipeline's despike removed 221 px in H12113 1 m, none elsewhere.
@@ -71,6 +92,27 @@
 - **What:** `CC_Blk03_2m_GeoTiffs.zip` (2008), sent to Krishna by CSUMB because their site is down; kept in `data/raw/csumb/` (gitignored), extracted to `extracted/GeoTiffs/`.
 - **Contents:** rendered images, not depth grids: `_gs` 8-bit grey hillshade, `_10clr` 8-bit RGB colour-shaded relief, each also as `_interp` (gaps filled with a 3 × 3 neighbourhood interpolation, per the `.tif.xml` metadata). 2 m, WGS 84 / UTM 10N, extent 530 302…550 512 E, 4 153 823…4 166 503 N.
 - **Use:** visual reference only (can't be merged). Same survey as CSMP Offshore of Pacifica (CC-03): around Pedro Point the coverage matches the USGS grid, gaps included. Useful to spot where our map loses detail the survey has (ADR-021).
+
+### CSMP — the other map areas ✅ (Drakes Bay → Salt Point, Scott Creek → Monterey; ADR-059)
+- **Other CSMP map areas** (2 m, NAVD88, EPSG:26910, public domain; `pubs.usgs.gov/ds/781/<area>/data/` or `cmgds.marine.usgs.gov/data/csmp/<area>/data/`). **All used** (ADR-059): DrakesBay, OffshorePointReyes (both off the 2 m lattice), OffshoreTomalesPoint, OffshoreBodegaHead; OffshoreFortRoss, OffshoreSaltPoint, OffshoreScottCreek, OffshoreSantaCruz; OffshoreAptos (A 2 m, B 3 m) and OffshoreMonterey (2 m, 5 m), off the lattice (its 2 m grid was resampled twice by nearest neighbour before USGS published it: rows and columns repeated, undone in ADR-068); MontereyCanyon (A 2 m in EPSG:6339, B 5 m to −1,747 m). `PuntaGordaToPointArena` and `PigeonToMonterey` have no bathymetry grid. ✅
+- **Licence, each area's own metadata file (read 2026-12-25):** public domain, credit USGS and mostly also CSUMB, not for navigation. Offshore of Fort Ross's leaves out the words "public domain": it asks for credit to USGS and to share derived products, and names no restriction.
+
+### USGS SF Bay models ✅ (checked 2026-12-21; ADR-058)
+- **USGS SF Bay DEMs** (Fregoso, Jaffe & Foxgrover 2021, DOI 10.5066/P9TJTS8M) ✅ in `norcal` (ADR-058): three 1 m models, EPSG:26910 (NAD83 2011), NAVD88 (MLLW copies exist), public domain (acknowledge USGS), not for navigation. Built from sonar of 1999–2020, mostly narrow OPC swaths of 2014–15, interpolated between them.
+  - *South* (`607df17bd34e8564d67e3af0`): zip, 1.05 GB, downloads directly.
+  - *North*, San Pablo Bay to part of Suisun (`5e1cb737e4b0ecf25c5f0bf6`): the 4.4 GB grid can't be downloaded: the server sends only its size minus 4 GiB (95 MB). We use its `.tif.ovr` (1.5 GB, first level 2 m; georeferencing from the `.tfw`). The server is slow (~0.3–1 MB/s).
+  - *Central* (`607df15ad34e8564d67e3ae9`): `CentralSFBay_DEM_Mosaic_NAVD88_1M.zip` (0.96 GB) opens only in a browser. Saved by Krishna 2026-12-21 as `pipeline/data/raw/usgs_sfbay/CentralSFBay_NAVD88.zip`.
+
+### USACE coastal lidar ✅ (checked 2026-12-20; ADR-053)
+- **USACE NCMP coastal lidar DEMs** (JALBTCX), NOAA Digital Coast, bucket `noaa-nos-coastal-lidar-pds` under `dem/`: 1 m grids, NAD83 geographic, NAVD88, holes where nothing was measured. **Used (ADR-053):** 2014 (`USACE_California_Topobathy_DEM_2014_5189`; SHOALS-1000T + RIEGL VQ-480; stated vertical accuracy ±0.095 m for the topographic part; 18 files / 1.8 GB in `duxbury-pigeonpt`) and 2010 (`USACE_CA_DEM_2010_9438`; SHOALS-1000T + Leica ALS60, first returns, ±0.15 m RMSE; 22 files / 0.3 GB). Looked at, not used: 2015 (`…_2015_8482`, CZMIL), 2011 (`…_2011_9432`), the merged 2009–2011 grid (`California_Topobathy_DEM_2011_2616`: the 2010 lidar plus sonar). **Licence:** free to use; "acknowledgement of JALBTCX would be appreciated" (2014, 2015); not for critical applications without knowing its limits (2010). Quirk: docks and piers are in the 2014 "bare earth" grid.
+
+### CSUMB Seafloor Mapping Lab — Big Sur 2005–06 multibeam ✅ (checked 2026-12-21; `csumb_bigsur`, ADR-064)
+- **Why:** Carmel Point → Point Sur is outside the USGS map areas and has no NOAA survey with a BAG: our 3–90 m water there is 1930s soundings, interpolated (class 4). Krishna noticed that Navionics shows good surveys.
+- **What:** 2 m grids in `BigSur2006update/`: YankeePt, SoberanesPt, HurricanePt, PointSur, CooperPt (more to the south), plus `MontPen2006update/PointLobos`. UTM 10N on WGS 84, **MLLW from predicted tides**, depth positive. Listed at http://seafloor.otterlabs.org/SFMLwebDATA_mb.htm.
+- **Access:** the lab's server (arcims.csumb.edu) no longer answers. web.archive.org holds the `*_2mbathy_*` zips of YankeePt, SoberanesPt, HurricanePt, PointSur and CooperPt (all opened; CooperPt starts just south of `norcal`, so it is not used); PointLobos's is there under the timestamp 20100716. Full list of what the archive kept: `https://web.archive.org/cdx/search/cdx?url=arcims.csumb.edu/DATA_DOWNLOAD/*` (~1,800 files). NOAA NCEI has the raw soundings of all of them (`data.ngdc.noaa.gov/platforms/ocean/ships/ventresca/`), which need MB-System to grid. Data requests: contact on https://csumb.edu/undersea/sfml-data-library/
+- **Licence:** not copyrighted, credit requested; **for-profit use needs the lab's express permission**. FishTopo is non-commercial (Krishna, 2026-12-21).
+- **Fit** (trial merge, 36.30–36.53° N): sonar covers 38 % of the 3–90 m water, was 0 %. Median 0.2–1.2 m deeper than the interpolation; Soberanes and Yankee agree to −0.08 m where they overlap (5–95 %: −0.55…+0.34 m).
+- **CSMP blocks at their native 2 m, NAVD88** (`NCCMP_CentralCoastMapping/Phase1/CC02…CC11_KML/`, and `Phase2/CC2_A…B…` for Bolinas → Point Arena): `CC_Blk07_2m_ArcViewGrids.zip` (57 km²) and `CC_Blk08_…` (46 km²) are used (`csumb_sangregorio`, ADR-064). Each zip also holds a 25 m grid, which USGS used by mistake for San Gregorio. Blocks 02, 03, 05, 06 and 09–11 are there too; not checked against USGS's versions.
 
 ## Vertical datum
 | Station | MLLW − NAVD88 | Source |
@@ -128,7 +170,7 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 - **Dates:** imagery refreshed June 2024, topo September 2026, shaded relief September 2025. The imagery service doesn't give the photo date of a tile.
 
 **NAIP aerial photos** (USDA) ✅ (checked 2026-12-19): 0.6 m, natural colour + infrared; California about every two years (2020, 2022, 2024 here).
-- **Licence:** [USDA's data.gov entry](https://catalog.data.gov/dataset/national-agriculture-imagery-program-naip-imagery) (Farm Production and Conservation Business Center, updated July 2025) gives the US public domain label, as does USGS's; credit USDA. Wikipedia mentions a possible move to licensed commercial imagery after 2019: nothing found at the source; read the metadata of the year actually used before a full build. ⚠️
+- **Licence:** [USDA's data.gov entry](https://catalog.data.gov/dataset/national-agriculture-imagery-program-naip-imagery) (Farm Production and Conservation Business Center, updated July 2025) gives the US public domain label, as does USGS's; credit USDA. **The year we use, 2024:** its metadata (one California file read 2026-12-25) names USDA as the source and has no constraints section: no restriction, but no licence either. A move to licensed imagery after 2019 was under discussion; nothing found says it happened, and the 2024 files are openly distributed by Microsoft (whose catalogue says only "proprietary"). Written confirmation from USDA would settle it. ⚠️
 - **USGSNAIPPlus** image server (`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer`, `exportImage`): the test area is 18–19 May 2022. Slow (~20 s per 2048 px block) and fails under more than ~3 requests at once.
 - **Microsoft Planetary Computer** copy (`naip` collection, cloud-optimised GeoTIFFs, free token): also has **29 May 2024** for all five files of the test area; roughly 3× faster to read, ~400 MB per 6 × 7 km file. Better for a full build. ⚠️ (20 and 29 May 2024 cover all the land of `duxbury-pigeonpt`, 72 files; ✅ used by step `land-photo`: 1.6 GB kept locally, ~25 min to download and build)
 - Useful zoom: 18 (0.47 m pixels). The gain over the hosted z16 is large: cars, stairs and single rocks show.
@@ -160,28 +202,9 @@ Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 20
 - **SF Bay Area Water Trail** launch sites: `https://sfbaywatertrail.org/about-us/about-the-map/` says partner-produced data is public domain and may be used for non-commercial purposes; photos need written permission. Download location not found yet. ⚠️
 - **BASK Trip Planner** (Bay Area Sea Kayakers): `https://www.bask.org/trip_planner/6.74/`. Put-ins, destinations and restricted areas (Mendocino → Monterey), offered as `trip_planner_points.kmz`; it also shows the two sources above, CO-OPS and SFBOFS currents. No reuse licence found, so all rights reserved: ask BASK before using its points (`https://www.bask.org/contact-us/`). A link to it is fine. ❌ until they agree
 
-## Candidates (Phase 2+)
-- **USGS SF Bay DEMs** (Fregoso, Jaffe & Foxgrover 2021, DOI 10.5066/P9TJTS8M) ✅ in `norcal` (ADR-058): three 1 m models, EPSG:26910 (NAD83 2011), NAVD88 (MLLW copies exist), public domain (acknowledge USGS), not for navigation. Built from sonar of 1999–2020, mostly narrow OPC swaths of 2014–15, interpolated between them.
-  - *South* (`607df17bd34e8564d67e3af0`): zip, 1.05 GB, downloads directly.
-  - *North*, San Pablo Bay to part of Suisun (`5e1cb737e4b0ecf25c5f0bf6`): the 4.4 GB grid can't be downloaded: the server sends only its size minus 4 GiB (95 MB). We use its `.tif.ovr` (1.5 GB, first level 2 m; georeferencing from the `.tfw`). The server is slow (~0.3–1 MB/s).
-  - *Central* (`607df15ad34e8564d67e3ae9`): `CentralSFBay_DEM_Mosaic_NAVD88_1M.zip` (0.96 GB) opens only in a browser. Saved by Krishna 2026-12-21 as `pipeline/data/raw/usgs_sfbay/CentralSFBay_NAVD88.zip`.
+## Candidates, not used
 - **SF Bay sonar 2014–15** (California Ocean Protection Council, Fugro): 80 native 1 m grids, NAVD88 (survey report), on NOAA Digital Coast (`dem/SF_mbs_areaA_2014_8500`, `dem/SF_sss_areaA_2014_9715`; 7 GB). Not used: contained in the USGS models. Terms: "Use of these products is to be determined by the California Ocean Protection Council." ❌
-- **USACE NCMP coastal lidar DEMs** (JALBTCX), NOAA Digital Coast, bucket `noaa-nos-coastal-lidar-pds` under `dem/`: 1 m grids, NAD83 geographic, NAVD88, holes where nothing was measured. **Used (ADR-053):** 2014 (`USACE_California_Topobathy_DEM_2014_5189`; SHOALS-1000T + RIEGL VQ-480; stated vertical accuracy ±0.095 m for the topographic part; 18 files / 1.8 GB in `duxbury-pigeonpt`) and 2010 (`USACE_CA_DEM_2010_9438`; SHOALS-1000T + Leica ALS60, first returns, ±0.15 m RMSE; 22 files / 0.3 GB). Looked at, not used: 2015 (`…_2015_8482`, CZMIL), 2011 (`…_2011_9432`), the merged 2009–2011 grid (`California_Topobathy_DEM_2011_2616`: the 2010 lidar plus sonar). **Licence:** free to use; "acknowledgement of JALBTCX would be appreciated" (2014, 2015); not for critical applications without knowing its limits (2010). Quirk: docks and piers are in the 2014 "bare earth" grid.
-- **CSMP Offshore of San Gregorio** (DS 781): 37.23–37.39° N, −122.54…−122.34, 2 m, NAVD88, survey blocks CC-07…09, zip 14 MB (`https://pubs.usgs.gov/ds/781/OffshoreSanGregorio/data/Bathymetry_OffshoreSanGregorio.zip`). For the expansion south of Half Moon Bay; licence not yet read. 🔎
-- **Other CSMP map areas** (2 m, NAVD88, EPSG:26910, public domain; `pubs.usgs.gov/ds/781/<area>/data/` or `cmgds.marine.usgs.gov/data/csmp/<area>/data/`). **Used** (ADR-059): DrakesBay, OffshorePointReyes (both off the 2 m lattice), OffshoreTomalesPoint, OffshoreBodegaHead. **Downloaded for the next stages:** OffshoreFortRoss, OffshoreSaltPoint, OffshoreScottCreek, OffshoreSantaCruz; OffshoreAptos (A 2 m, B 3 m) and OffshoreMonterey (2 m, 5 m), off the lattice (its 2 m grid was resampled twice by nearest neighbour before USGS published it: rows and columns repeated, undone in ADR-068); MontereyCanyon (A 2 m in EPSG:6339, B 5 m to −1,747 m). `PuntaGordaToPointArena` and `PigeonToMonterey` have no bathymetry grid. ✅
 - **NOAA survey BAGs beyond H12110/H12113**: discover from BlueTopo's contributor band per tile, fetch from NCEI (same layout as data-sources §NOAA surveys) (ADR-019). 🔎
 - **MBARI Monterey Bay / Monterey Canyon multibeam**: high-resolution, licence and datum to check. 🔎
-- **Open-coast tide-station datums** for the per-pixel MLLW offset (ADR-004 update): North Spit 9418767, Arena Cove 9416841, Point Reyes 9415020, Monterey 9413450 and others along the target coast, from the CO-OPS datums API (above). 🔎
 - **OSM land polygons** (osmdata.openstreetmap.de, split, WGS84), ODbL: land mask at scale (ADR-011 update). 🔎
 - **NOAA CO-OPS** tide/current predictions (Phase 5). Public domain. 🔎
-
-
-GMRT outage, 2026-12-21 (from ~10:40): GridServer answers full 1° squares as GeoTIFF with HTTP 200 and 0 bytes (small squares work); `format=netcdf` works and converts to the same grid, cell for cell. `data/scratch/gmrt_prefetch.py` fetches that way. `sources/gmrt.py` still asks for GeoTIFF and accepts an empty file: fix it (reject 0 bytes, use NetCDF) the next time everything re-merges anyway, since it's merge code.
-
-### CSUMB Seafloor Mapping Lab — Big Sur 2005–06 multibeam ✅ (checked 2026-12-21; `csumb_bigsur`, ADR-064)
-- **Why:** Carmel Point → Point Sur is outside the USGS map areas and has no NOAA survey with a BAG: our 3–90 m water there is 1930s soundings, interpolated (class 4). Krishna noticed that Navionics shows good surveys.
-- **What:** 2 m grids in `BigSur2006update/`: YankeePt, SoberanesPt, HurricanePt, PointSur, CooperPt (more to the south), plus `MontPen2006update/PointLobos`. UTM 10N on WGS 84, **MLLW from predicted tides**, depth positive. Listed at http://seafloor.otterlabs.org/SFMLwebDATA_mb.htm.
-- **Access:** the lab's server (arcims.csumb.edu) no longer answers. web.archive.org holds the `*_2mbathy_*` zips of YankeePt, SoberanesPt, HurricanePt, PointSur and CooperPt (all opened; CooperPt starts just south of `norcal`, so it is not used); PointLobos's is there under the timestamp 20100716. Full list of what the archive kept: `https://web.archive.org/cdx/search/cdx?url=arcims.csumb.edu/DATA_DOWNLOAD/*` (~1,800 files). NOAA NCEI has the raw soundings of all of them (`data.ngdc.noaa.gov/platforms/ocean/ships/ventresca/`), which need MB-System to grid. Data requests: contact on https://csumb.edu/undersea/sfml-data-library/
-- **Licence:** not copyrighted, credit requested; **for-profit use needs the lab's express permission**. FishTopo is non-commercial (Krishna, 2026-12-21).
-- **Fit** (trial merge, 36.30–36.53° N): sonar covers 38 % of the 3–90 m water, was 0 %. Median 0.2–1.2 m deeper than the interpolation; Soberanes and Yankee agree to −0.08 m where they overlap (5–95 %: −0.55…+0.34 m).
-- **CSMP blocks at their native 2 m, NAVD88** (`NCCMP_CentralCoastMapping/Phase1/CC02…CC11_KML/`, and `Phase2/CC2_A…B…` for Bolinas → Point Arena): `CC_Blk07_2m_ArcViewGrids.zip` (57 km²) and `CC_Blk08_…` (46 km²) are used (`csumb_sangregorio`, ADR-064). Each zip also holds a 25 m grid, which USGS used by mistake for San Gregorio. Blocks 02, 03, 05, 06 and 09–11 are there too; not checked against USGS's versions.

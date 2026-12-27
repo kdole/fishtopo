@@ -12,3 +12,12 @@ Part of [ARCHITECTURE.md](../ARCHITECTURE.md).
   - `.github/workflows/deploy-app.yml` on push to main touching `app/`, `styles/` or itself (or by hand), two jobs (ADR-075): `build`, without secrets: `npm ci` → typecheck → tests → production build (`app/.env.production`: `VITE_DATA_URL=https://data.fishtopo.com/tiles/`) → "Not for navigation" check (in the JS bundle) → `dist` as an artifact; `deploy`, after Krishna approves it on GitHub: `wrangler deploy` (locked in `app/deploy/`) of that artifact with secrets of the `production` environment (main only) `CLOUDFLARE_API_TOKEN` (`fishtopo-deploy`: Workers Scripts Edit only) and `CLOUDFLARE_ACCOUNT_ID`.
   - `app/public/_headers`: `/assets/*` immutable, `index.html` no-cache.
 - R2 bucket CORS: `pipeline/r2-cors.json` (apply with `wrangler r2 bucket cors set fishtopo-data --file …`, needs a login with R2 rights).
+
+## One-time setup (done 2026-12-17/22)
+- Cloudflare zone with Always Use HTTPS.
+- `www` → `https://fishtopo.com` (proxied CNAME + 301 redirect rule, 2026-12-22).
+- Email Routing for hello@fishtopo.com (2026-12-22).
+- R2 bucket `fishtopo-data` on `data.fishtopo.com` with CORS (`pipeline/r2-cors.json`) and a cache rule.
+- Worker `fishtopo` on `fishtopo.com`.
+- GitHub environment `production` with the Cloudflare secrets (ADR-043); repo public (ADR-014).
+- Toolchain: GDAL 3.13, tippecanoe 2.79, pmtiles 1.31 (Homebrew), Node 26, uv 0.13, Playwright Chromium + WebKit.

@@ -10,3 +10,4 @@ Flaws in the map we know about and haven't fixed. Remove one when it's fixed; ad
 - On topo, OSM's sand areas run slightly past our coastline in places and stop short of it in others (the cream strip). Tried a fix 2026-12-20 and dropped it: not worth the code (ADR-050).
 - Pillar Point Harbor's 1930s fill on the 4 m level shows faint facets at z17 (ADR-031).
 - The depth data puts part of the Pillar Point marina above MLLW, so the drying-strip red (and the photo overlay) covers it.
+- North Farallones: one breaking patch in the 2024 photo (37.7655° N, 123.0985° W) is in no chart rock we use; the map shows ~60 ft.

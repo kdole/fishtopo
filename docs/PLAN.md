@@ -105,12 +105,15 @@ How it works: ARCHITECTURE.md.
 - [ ] Make it part of the offline packs (replaces ADR-013's plan if it isn't Protomaps)
 - [ ] Launch spots: access points, parking, fees, restrictions; tap → details and directions link. Sources in data-sources.md §Launch spots, only where the licence allows (BASK: ask first; very low priority)
 
-## Suggested order (2026-12-19)
-1. ✅ Measure tool, marks, sun times, windy.com link (2026-12-19)
-2. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
-3. ✅ Land base map (2026-12-20); launch spots still open (Phase 7)
-4. Better inshore data and processing fixes (2a, 2c). ✅ The larger extent (2b, 2d; 2026-12-21)
+## Order of work
+The one list of what comes next; PROGRESS.md only says what is under way.
+1. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
+2. Launch spots (Phase 7)
+3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer (Phase 4, 2c)
+4. Better inshore data and processing fixes (2a, 2c)
 5. Tides and currents; offline packs once layers and extent have settled
+
+Done: measure tool, marks, sun times, windy.com link (2026-12-19); land base map (2026-12-20); the larger extent (2026-12-21).
 
 ## Risks
 | Risk | Mitigation |
