@@ -146,6 +146,8 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .badge.line { height: 5px; border: 0; border-radius: 3px; background: var(--color); }
 .sheet-body .row.actions { flex-wrap: wrap; position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 8px 16px 16px; background: #fff; border-top: 1px solid #ddd; }
 .actions button { padding: 0 11px; }
+.sheet-body .row.actions .record { width: 100%; background: #14406e; border-color: #14406e; color: #fff; }
+.record::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: #ff4d4d; }
 .actions .chosen { display: flex; align-items: center; gap: 8px; width: 100%; }
 .actions .chosen span { flex: 1; }
 .sheet-body .row.actions select { width: 0; flex: 1 1 130px; }
@@ -205,11 +207,15 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #land-switch button + button { border-left: 1px solid #14406e; }
 #land-switch button[aria-pressed="true"] { background: #14406e; color: #fff; }
 /* Live location (ADR-082) */
-#live-pill {
+#live-pill, #record-pill {
   position: absolute; top: 10px; left: 10px; z-index: 2; min-height: 48px; padding: 0 16px 0 12px; border: 0; border-radius: 24px;
   background: rgba(20,40,70,0.9); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
 }
-#live-pill::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ffb300; }
+#record-pill { font-variant-numeric: tabular-nums; }
+#record-pill[hidden] { display: none; }
+body:has(#live-pill) #record-pill { top: 66px; }
+#record-pill[data-state="on"]::before { background: #ff4d4d; }
+#live-pill::before, #record-pill::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ffb300; }
 #live-pill[data-ok="true"]::before { background: #4cd964; }
 .member { width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; z-index: 1; }
 .member .body { position: absolute; inset: 0; display: grid; place-items: center; }

@@ -38,6 +38,9 @@ export interface Track extends Filed {
   distance: number; // metres, without the gaps between segments
   count: number; // points
   bbox: [number, number, number, number]; // west, south, east, north
+  moving?: number; // ms
+  maxSpeed?: number; // m/s
+  open?: boolean; // still being recorded, or never finished (ADR-094)
 }
 
 /** What the GPS gives for a point; NaN for what is unknown. Stored as six numbers in this order. */
@@ -84,34 +87,90 @@ export function asTrack(r: unknown): Track | null {
     Number.isFinite(t.count) &&
     validPosition(s, w) &&
     validPosition(n, e) &&
+    [t.moving, t.maxSpeed].every((v) => v === undefined || Number.isFinite(v)) &&
     validFiled(t);
   return ok ? (t as Track) : null;
 }
 
-/** What is worked out from a track's points; it can be redone at any time. Needs at least one point. */
-export function measureTrack(segments: Segment[]): Pick<Track, "start" | "end" | "distance" | "count" | "bbox"> {
-  let start = Infinity;
-  let end = -Infinity;
-  let distance = 0;
-  let count = 0;
-  const bbox: Track["bbox"] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const seg of segments) {
-    let last: LonLat | null = null;
-    for (const p of seg) {
-      const here: LonLat = [p.lon, p.lat];
-      if (last) distance += leg(last, here).m;
-      last = here;
-      count++;
-      if (p.t < start) start = p.t; // false for NaN
-      if (p.t > end) end = p.t;
-      bbox[0] = Math.min(bbox[0], p.lon);
-      bbox[1] = Math.min(bbox[1], p.lat);
-      bbox[2] = Math.max(bbox[2], p.lon);
-      bbox[3] = Math.max(bbox[3], p.lat);
+type Measured = Pick<Track, "start" | "end" | "distance" | "count" | "bbox" | "moving" | "maxSpeed">;
+const STILL_SPEED = 0.257; // m/s: 0.5 kn
+const MIN_STEP = 5; // m
+const MAX_STEP = 50;
+
+/** Works out a track's numbers from its points, one by one. A move counts once it is larger than the GPS's error:
+ * else a boat at anchor would cover miles. */
+export class Meter {
+  private from: Point | null = null; // where the last counted move ended
+  private own = NaN; // the last point's own speed
+  private step = 0; // the last move's speed
+  private ownMax = NaN;
+  private stepMax = NaN;
+  private m: Measured = { start: null, end: null, distance: 0, count: 0, bbox: [Infinity, Infinity, -Infinity, -Infinity], moving: 0 };
+
+  add(p: Point) {
+    const { m } = this;
+    m.count++;
+    if (Number.isFinite(p.t)) {
+      m.start = Math.min(m.start ?? p.t, p.t);
+      m.end = Math.max(m.end ?? p.t, p.t);
     }
+    m.bbox = [Math.min(m.bbox[0], p.lon), Math.min(m.bbox[1], p.lat), Math.max(m.bbox[2], p.lon), Math.max(m.bbox[3], p.lat)];
+    // The fastest speed held for two points in a row: a single one can be a jump of the GPS.
+    const held = Math.min(this.own, p.speed); // NaN if either is unknown
+    if (!Number.isNaN(held)) this.ownMax = Math.max(Number.isNaN(this.ownMax) ? 0 : this.ownMax, held);
+    this.own = p.speed;
+    if (!this.from) {
+      this.from = p;
+      return;
+    }
+    const far = leg([this.from.lon, this.from.lat], [p.lon, p.lat]).m;
+    if (far < Math.min(Math.max(p.accuracy || 0, MIN_STEP), MAX_STEP)) return;
+    m.distance += far;
+    const ms = p.t - this.from.t;
+    if (ms > 0) {
+      const speed = far / (ms / 1000);
+      if (speed >= STILL_SPEED) m.moving = (m.moving ?? 0) + ms;
+      if (this.step) this.stepMax = Math.max(this.stepMax || 0, Math.min(this.step, speed));
+      this.step = speed;
+    }
+    this.from = p;
   }
-  const timed = start <= end;
-  return { start: timed ? start : null, end: timed ? end : null, distance, count, bbox };
+
+  /** A pause or a lost signal: what lies between isn't counted. */
+  gap() {
+    this.from = null;
+    this.own = NaN;
+    this.step = 0;
+  }
+
+  get(): Measured {
+    const { moving, ...m } = this.m;
+    // On a few points the held speeds can all be below the average.
+    const max = Math.max(Number.isNaN(this.ownMax) ? this.stepMax : this.ownMax, averageSpeed(this.m) ?? 0);
+    return { ...m, ...(m.start !== null ? { moving } : {}), ...(Number.isNaN(max) ? {} : { maxSpeed: max }) };
+  }
+}
+
+/** What is worked out from a track's points; it can be redone at any time. Needs at least one point. */
+export function measureTrack(segments: Segment[]): Measured {
+  const meter = new Meter();
+  for (const s of segments) {
+    meter.gap();
+    for (const p of s) meter.add(p);
+  }
+  return meter.get();
+}
+
+/** While moving, m/s; null if that isn't known. */
+export const averageSpeed = (t: Measured) => (t.moving ? t.distance / (t.moving / 1000) : null);
+
+/** "Track Dec 28", "Track Dec 28 (2)" */
+export function trackName(day: string, tracks: Track[]): string {
+  const names = new Set(tracks.map((t) => t.name));
+  for (let n = 1; ; n++) {
+    const name = `Track ${day}${n > 1 ? ` (${n})` : ""}`;
+    if (!names.has(name)) return name;
+  }
 }
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
@@ -210,6 +269,14 @@ export function countText(marks: number, tracks: number): string {
 export function formatDuration(ms: number): string {
   const min = Math.round(ms / 60_000);
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+/** "0:42", "1:02:33" */
+export function formatClock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [hh, mm] = [Math.floor(s / 3600), Math.floor(s / 60) % 60];
+  return hh ? `${hh}:${two(mm)}:${two(s % 60)}` : `${mm}:${two(s % 60)}`;
 }
 
 /** Random id; crypto.randomUUID is missing on plain-http pages (phone testing against the dev server). */

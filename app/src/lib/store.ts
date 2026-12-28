@@ -8,9 +8,14 @@ export type Ref = { kind: Kind; id: string };
 /** Fields to set; undefined takes one away. */
 export type Patch = Partial<Filed & Pick<Track, "name" | "note">>;
 
+/** `open`: tracks being recorded, or never finished; they aren't in `tracks`. */
+export type Stored = Library & { open: Track[]; unreadable: number };
+/** New points of one segment. */
+export type Chunk = { seg: number; points: Segment };
+
 export interface Store {
   /** Everything but the tracks' points, and how many entries couldn't be read (those stay stored as they are). */
-  load(): Promise<Library & { unreadable: number }>;
+  load(): Promise<Stored>;
   /** The points of these tracks. */
   points(ids: string[]): Promise<Map<string, Segment[]>>;
   /** Add or replace by id; the others aren't touched, so tabs don't undo each other. */
@@ -20,6 +25,8 @@ export interface Store {
   patch(refs: Ref[], change: Patch): Promise<void>;
   /** Add what `pick` returns for what is stored now, all or nothing; returns what was added. */
   add(pick: (have: Library) => Added): Promise<Added>;
+  /** Store a track being recorded and add to its points. Other tabs hear of it once it isn't `open` any more. */
+  append(track: Track, chunks: Chunk[]): Promise<void>;
   /** Delete, leaving a note of when: a later sync must not bring it back. What was in a folder stays. */
   remove(refs: Ref[]): Promise<void>;
   /** Called when another tab has changed something. */
@@ -53,12 +60,12 @@ const FIELDS = ["t", "lat", "lon", "accuracy", "speed", "course"] as const;
 const BATCH = 2000; // points
 const batchesOf = (track: string) => IDBKeyRange.bound([track, 0], [track, Infinity]);
 
-function toBatches(track: string, segments: Segment[]): Batch[] {
+function toBatches(track: string, chunks: Chunk[], first = 0): Batch[] {
   const out: Batch[] = [];
-  segments.forEach((s, seg) => {
-    for (let i = 0; i < s.length; i += BATCH) {
-      const data = Float64Array.from(s.slice(i, i + BATCH).flatMap((p) => FIELDS.map((f) => p[f])));
-      out.push({ track, n: out.length, seg, data });
+  chunks.forEach(({ seg, points }) => {
+    for (let i = 0; i < points.length; i += BATCH) {
+      const data = Float64Array.from(points.slice(i, i + BATCH).flatMap((p) => FIELDS.map((f) => p[f])));
+      out.push({ track, n: first + out.length, seg, data });
     }
   });
   return out;
@@ -172,7 +179,7 @@ export function browserStore(): Store {
       return good;
     };
     const lib: Library = { marks: await all(s.marks, asMark), tracks: await all(s.tracks, asTrack), folders: await all(s.folders, asFolder) };
-    return { ...lib, unreadable };
+    return { ...lib, tracks: lib.tracks.filter((t) => !t.open), open: lib.tracks.filter((t) => t.open), unreadable };
   };
   const changed = () => channel?.postMessage("changed");
 
@@ -218,12 +225,21 @@ export function browserStore(): Store {
         for (const f of fresh.folders) s.folders.put(f);
         for (const { track, segments } of fresh.tracks) {
           s.tracks.put(track);
-          for (const b of toBatches(track.id, segments)) s.points.put(b);
+          for (const b of toBatches(track.id, segments.map((points, seg) => ({ seg, points })))) s.points.put(b);
         }
         return fresh;
       });
       changed();
       return added;
+    },
+    async append(track, chunks) {
+      await run("readwrite", async (s) => {
+        const last = await done(s.points.openKeyCursor(batchesOf(track.id), "prev"));
+        const first = last ? (last.primaryKey as [string, number])[1] + 1 : 0;
+        s.tracks.put(track);
+        for (const b of toBatches(track.id, chunks, first)) s.points.put(b);
+      });
+      if (!track.open) changed();
     },
     async remove(refs) {
       await run("readwrite", async (s) => {

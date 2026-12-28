@@ -2,8 +2,8 @@
 // and in, delete) and sun times. Uses a fresh browser profile, so no real marks are touched.
 //   node scripts/smoke-tools.mjs [--url http://localhost:5173/] [--browser webkit] [--width 390 --height 844]
 //     [--shots DIR]   (saves a screenshot of each tool)
-//     [--part tools|library|view]   (a third of it: measure, marks, sun; or folders, tracks, the list; or layers,
-//     sheets, share. They can run side by side)
+//     [--part tools|library|record|view]   (a part of it: measure, marks, sun; or folders, tracks, the list; or
+//     recording; or layers, sheets, share. They can run side by side)
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -84,18 +84,19 @@ const cross = (card) =>
     return [r.right - (s.left + s.right) / 2, (s.top + s.bottom) / 2 - r.top, s.width, b.width, b.height, stroke].map((v) => (typeof v === "number" ? Math.round(v) : v)).join();
   }, card);
 /** What the marks store holds, notes of deleted marks included. */
-const entries = () =>
+const entries = (store = "marks") =>
   page.evaluate(
-    () =>
+    (s) =>
       new Promise((ok, fail) => {
         const r = indexedDB.open("fishtopo");
         r.onerror = () => fail(r.error);
         r.onsuccess = () => {
-          const all = r.result.transaction("marks").objectStore("marks").getAll();
+          const all = r.result.transaction(s).objectStore(s).getAll();
           all.onerror = () => fail(all.error);
           all.onsuccess = () => (r.result.close(), ok(all.result));
         };
       }),
+    store,
   );
 const stored = async () => (await entries()).filter((x) => !x.deleted);
 const drawn = (n) =>
@@ -106,6 +107,23 @@ const readout = async () => {
   return page.textContent("#readout-body");
 };
 
+/** Leave nothing behind for the other parts. */
+const wipe = async () => {
+  await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.open("fishtopo");
+        r.onsuccess = () => {
+          const names = [...r.result.objectStoreNames];
+          const t = r.result.transaction(names, "readwrite");
+          for (const n of names) t.objectStore(n).clear();
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+  );
+  await page.reload();
+  await ready();
+};
 /** Import a file in the open list; what the list says then. */
 const importGpx = async (name, text) => {
   await page.setInputFiles('#sheet input[type="file"]', { name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
@@ -294,21 +312,7 @@ if (!o.part || o.part === "library") {
   await page.click(".mark-form >> text=Delete");
   check((await lines(0)) && (await page.isHidden("#readout")), "a track is deleted");
 
-  // Leave nothing behind for the other parts
-  await page.evaluate(
-    () =>
-      new Promise((ok) => {
-        const r = indexedDB.open("fishtopo");
-        r.onsuccess = () => {
-          const names = [...r.result.objectStoreNames];
-          const t = r.result.transaction(names, "readwrite");
-          for (const n of names) t.objectStore(n).clear();
-          t.oncomplete = () => (r.result.close(), ok());
-        };
-      }),
-  );
-  await page.reload();
-  await ready();
+  await wipe();
 }
 
 if (!o.part || o.part === "tools") {
@@ -467,6 +471,86 @@ if (!o.part || o.part === "tools") {
   await page.reload();
   await ready();
   check((await drawn(1)) && (await stored())[0].name === "Version 1", "marks of the first database version are kept");
+}
+
+if (!o.part || o.part === "record") {
+  // Recording (ADR-094): a boat going north, about 11 m a step
+  await context.grantPermissions(["geolocation"]);
+  let lat = 37.6;
+  const sail = async (p, steps) => {
+    for (let i = 0; i < steps; i++) {
+      await context.setGeolocation({ latitude: (lat += 0.0001), longitude: -122.53, accuracy: 5 });
+      await p.waitForTimeout(1000);
+    }
+  };
+  const tracks = async () => (await entries("tracks")).filter((x) => !x.deleted);
+  const pill = (p) => p.textContent("#record-pill");
+  await context.setGeolocation({ latitude: lat, longitude: -122.53, accuracy: 5 });
+  await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.53, 37.6], zoom: 15 }));
+  await page.click('button[title="Marks and tracks"]');
+  await page.click("text=Record track");
+  await sail(page, 7);
+  check(/^0:\d\d · \d+ yd · [\d.]+ kn$/.test(await pill(page)), `recording: ${await pill(page)}`);
+  await shot("recording");
+  let [t] = await tracks();
+  check(t?.open === true && t.count >= 3, "stored while it runs, as unfinished");
+  await page.click('button[title="Marks and tracks"]');
+  check(!(await page.locator(".library .badge.line").count()), "and not in the list yet");
+  await page.click(".actions >> text=Recording…");
+  await page.waitForFunction(() => !document.getElementById("sheet").getAnimations().length);
+  check(/Distance\d+ yd.*Moving0:0[3-9].*Maximum[\d.]+ kn/.test(await page.textContent("#sheet dl")), `numbers: ${await page.textContent("#sheet dl")}`);
+  await targets("recording sheet");
+  await shot("recording-sheet");
+
+  // A reload goes on, as a new part; then a pause
+  await page.reload();
+  await ready();
+  await page.waitForSelector("#record-pill:not([hidden])");
+  await sail(page, 4);
+  await page.click("#record-pill");
+  await page.click("#sheet >> text=Pause");
+  check((await pill(page)).startsWith("Paused"), "paused");
+  const paused = (await tracks())[0];
+  await sail(page, 3);
+  await page.click("#sheet >> text=Resume");
+  await sail(page, 3);
+  await page.click("#sheet >> text=Stop and save");
+  await page.waitForSelector("#readout >> text=Edit track");
+  [t] = await tracks();
+  const parts = new Set((await entries("points")).map((b) => b.seg)).size;
+  check(!t.open && parts === 3 && t.count > paused.count, `stopped: one track of ${parts} parts, ${t.count} points`);
+  check(/^Track [A-Z][a-z]{2} \d+/.test(t.name) && (await page.textContent("#readout-body")).includes(t.name), `its card is open: ${await page.textContent("#readout-body")}`);
+  const [, average, max] = /average ([\d.]+) kn · max ([\d.]+) kn/.exec(await page.textContent("#readout-body")) ?? [];
+  check(+max >= +average && +average > 10, `the maximum isn't below the average: ${average}, ${max}`);
+  check(await page.isHidden("#record-pill"), "and the pill is gone");
+  await shot("recorded");
+
+  // Only one tab records. Closed without stopping: offered in the next visit
+  const second = await context.newPage();
+  second.on("dialog", (d) => d.accept());
+  const openHere = async (p) => {
+    await p.goto(o.url);
+    await p.waitForSelector('button[title="Marks and tracks"]', { timeout: 30_000 });
+  };
+  await openHere(second);
+  await second.click('button[title="Marks and tracks"]');
+  await second.click("text=Record track");
+  await sail(second, 4);
+  await page.bringToFront();
+  await page.click('button[title="Marks and tracks"]');
+  await page.click("text=Record track");
+  check(await page.waitForSelector("#readout >> text=Another tab is recording").then(() => true, () => false), "a second tab can't record too");
+  await sail(page, 2);
+  await second.close();
+  const third = await context.newPage();
+  await openHere(third);
+  await third.waitForSelector("#sheet >> text=Unfinished track");
+  if (o.shots) await third.screenshot({ path: `${o.shots}/${o.browser}-unfinished.png` });
+  await third.click("#sheet .row >> text=Save");
+  await third.waitForSelector("#readout >> text=Edit track");
+  check((await tracks()).filter((x) => !x.open).length === 2, "an unfinished track can be saved in the next visit");
+  await third.close();
+  await wipe();
 }
 
 if (!o.part || o.part === "view") {

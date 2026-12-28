@@ -98,7 +98,7 @@ How it works: ARCHITECTURE.md.
 - [x] Mark at the GPS position, at one tap (ADR-092) — 2026-12-28
 - [x] One store, ready for tracks; existing marks moved over (ADR-089) — 2026-12-27
 - [x] Managing marks and tracks: search, sort, folders, colours, show / hide (ADR-092) — 2026-12-27
-- [ ] Track recording with the screen on (web): distance, elapsed and moving time, current / average / maximum speed; saved tracks list
+- [x] Track recording with the screen on (web): distance, elapsed and moving time, current / average / maximum speed; saved tracks list (ADR-094) — 2026-12-28
 - [ ] Track recording with the screen locked (native apps, ADR-088)
 - [ ] Simple routes
 - [x] GPX for tracks (ADR-092) — 2026-12-27
@@ -114,7 +114,7 @@ How it works: ARCHITECTURE.md.
 The one list of what comes next; PROGRESS.md only says what is under way.
 1. Tracks, marks and the apps, in this order (Phases 3, 6; ADR-088):
    1. Web: one store for marks and tracks (ADR-089); managing both; GPX for tracks (ADR-092) — done 2026-12-27
-   2. Web: recording with the screen on; mark at the GPS position (done 2026-12-28)
+   2. Web: recording with the screen on (ADR-094); mark at the GPS position — done 2026-12-28
    3. Bare Capacitor shell on Krishna's phone: does GPS keep recording with the screen locked?
    4. Apps: background recording, native storage, store releases (no live updates at first)
 2. Launch spots (Phase 7)

@@ -10,6 +10,7 @@ import { formatDate, mapDate } from "../lib/sun";
 import { button, h, svg } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { exportFile, importFile } from "./files";
+import type { Recorder } from "./record";
 import { closeSheet, openSheet } from "./sheet";
 
 /** What the list needs from the marks on the map (`marks.ts`). */
@@ -23,6 +24,7 @@ export interface Shelf {
   change<T>(work: Promise<T>): Promise<{ result: T } | null>;
   /** Asks for a name; the new folder's id, or null. */
   newFolder(): Promise<string | null>;
+  recorder: Recorder;
   /** Go to it on the map. */
   open(item: Item): void;
 }
@@ -211,7 +213,8 @@ export function wireList(shelf: Shelf) {
         const out = button("Export", () => void exportFile(store, shelf.lib(), today()));
         select.disabled = !items.length;
         out.disabled = !lib.marks.length && !lib.tracks.length;
-        actions.replaceChildren(select, button("New folder", () => void shelf.newFolder()), button("Import", () => file.click()), out);
+        const record = button(shelf.recorder.active() ? "Recording…" : "Record track", () => shelf.recorder.open(), "record");
+        actions.replaceChildren(record, select, button("New folder", () => void shelf.newFolder()), button("Import", () => file.click()), out);
         return;
       }
       // Only what is in view: nothing is changed that the search has left out.

@@ -1,15 +1,17 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, type Library, newId, type Segment, type Track } from "../lib/library";
+import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, averageSpeed, formatDuration, newId, type Segment, type Track } from "../lib/library";
 import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName } from "../lib/marks";
-import { browserStore, isOutdated } from "../lib/store";
+import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
+import { formatSpeed } from "../lib/live";
 import { button, h } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { exportFile } from "./files";
 import { refOf, trackLine, wireList } from "./library";
 import { positionNow } from "./position";
+import { wireRecorder } from "./record";
 import { closeSheet, openSheet } from "./sheet";
 
 const store = browserStore();
@@ -87,7 +89,7 @@ export interface View {
 }
 
 export function wireMarks(map: MlMap, view: View): Marks {
-  let lib: Library & { unreadable: number } = { marks: [], tracks: [], folders: [], unreadable: 0 }; // unreadable entries are left as they are
+  let lib: Stored = { marks: [], tracks: [], folders: [], open: [], unreadable: 0 }; // unreadable entries are left as they are
   let peek: string | null = null; // the item opened from the list: drawn even if hidden, until its card is closed
   let locating: AbortController | null = null; // while waiting for a position to save
   let fresh: { id: string; text: string } | null = null; // saved by saveHere, until its readout is closed
@@ -186,7 +188,20 @@ export function wireMarks(map: MlMap, view: View): Marks {
     return f.id;
   }
 
+  const recorder = wireRecorder({
+    map,
+    store,
+    tracks: () => lib.tracks,
+    async finished(id) {
+      await refresh();
+      const t = lib.tracks.find((x) => x.id === id);
+      if (t) openTrack(t);
+    },
+    say: (text) => view.card([h("div", { role: "alert", className: "nav" }, text)], []),
+  });
+
   const list = wireList({
+    recorder,
     map,
     store,
     lib: () => lib,
@@ -320,8 +335,13 @@ export function wireMarks(map: MlMap, view: View): Marks {
   function trackCard(t: Track) {
     const item: Item & { kind: "track" } = { kind: "track", ...t };
     const times = t.start !== null && t.end !== null ? [h("div", {}, formatSpan(new Date(t.start), new Date(t.end)))] : [];
+    const average = averageSpeed(t);
+    const speeds = [
+      ...(average !== null ? [`Moving ${formatDuration(t.moving!)}`, `average ${formatSpeed(average)}`] : []),
+      ...(t.maxSpeed !== undefined ? [`max ${formatSpeed(t.maxSpeed)}`] : []),
+    ].join(" · ");
     view.card(
-      [h("div", {}, h("b", {}, t.name)), h("div", {}, trackLine(item)), ...times, ...(t.note ? [h("div", { className: "nav note" }, t.note)] : [])],
+      [h("div", {}, h("b", {}, t.name)), h("div", {}, trackLine(item)), ...times, ...(speeds ? [h("div", {}, speeds)] : []), ...(t.note ? [h("div", { className: "nav note" }, t.note)] : [])],
       [button("Edit track", () => editTrack(t))],
     );
     setPeek(t.id);

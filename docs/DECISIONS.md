@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -967,3 +967,15 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Decision:** `sources.bluetopo.scheme` names the release: the one the live build of 2026-12-22 used. Moving to a newer one is a change of its own: build, `notebooks/changes.py`, look, then keep or not.
 **Consequences:** Builds no longer change by themselves. NOAA deletes old releases, so the pinned tiles exist only in `data/raw/bluetopo`: losing that folder means moving to the newest release. Corrections by NOAA reach us only when we look.
 **Alternatives:** the newest release with the old one under it: keeps both, but also keeps what NOAA removed on purpose; worth a look if a later release brings new surveys.
+
+## ADR-094 — Recording tracks on the web, while the page is open
+**2026-12-28 · Accepted** (Krishna; details my call). Step 2 of ADR-088, on the store of ADR-089 and ADR-092.
+**Context:** A web page gets no positions while the phone is locked or another app is in front, and iOS may reload it on the way back.
+**Decision:**
+- **Stored as it goes:** new points every 5 s and when the page is hidden, as a track marked `open`, which the list and the map leave out until it is stopped. A reload in the same tab within 3 hours goes on by itself (still paused if it was paused); otherwise the unfinished track is offered at the next visit: continue, save or delete.
+- **One tab records,** held by a Web Lock.
+- **Points:** at most about one a second, with speed and course only when the device gives them. Positions rougher than 100 m are left out, which changes ADR-089's "kept as recorded" for those. A pause, a reload or a minute without a position starts a new segment.
+- **Numbers** (`Meter` in `lib/library.ts`, also for imported tracks): a move counts once it is larger than the stated GPS error (5 m at least, 50 m at most), so a boat at anchor covers no distance. Moving means 0.5 kn or more; the average is over the moving time. The maximum is the highest speed held for two points in a row, so that one jump of the GPS doesn't set it.
+- The screen is kept on, as in live sharing; both use `ui/gps.ts`.
+**Consequences:** Locking the phone leaves a gap, as the recording sheet says; the apps will close it. The screen and GPS use battery. Tight turns within the GPS's error are cut a little short in the distance; the points keep them, so it can be worked out again.
+**Alternatives:** thinning points as they are recorded: smaller, but it can't be undone; a day is a few MB.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, DEFAULT_HEX, type Folder, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, DEFAULT_HEX, type Folder, formatClock, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, trackName, type Segment, sortItems, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -24,6 +24,28 @@ describe("tracks", () => {
     expect(m).toMatchObject({ start: 1000, end: 9000, count: 4, bbox: [-122.6, 37.5, -122.5, 38.01] });
   });
   it("have no start or end without times", () => expect(measureTrack([seg([NaN, 37, -122], [NaN, 38, -122])])).toMatchObject({ start: null, end: null }));
+  /** One point a second for `n` s, `step` metres north each, with the noise of a GPS. */
+  const run = (n: number, step: number, speed = NaN): Segment =>
+    Array.from({ length: n }, (_, i) => ({ t: i * 1000, lat: 37.5 + (i * step + 2 * Math.sin(i * 1.7)) / 111_195, lon: -122.5, accuracy: 5, speed, course: NaN }));
+  it("don't grow at anchor", () => expect(measureTrack([run(3600, 0)])).toMatchObject({ distance: 0, moving: 0 }));
+  it("have distance, moving time and speeds, also at a slow drift", () => {
+    for (const step of [0.5, 3]) {
+      const m = measureTrack([run(1000, step)]);
+      expect(Math.abs(m.distance / (999 * step) - 1)).toBeLessThan(0.05);
+      expect(m.moving! / 1000).toBeGreaterThan(900);
+      expect(Math.abs(averageSpeed(m)! / step - 1)).toBeLessThan(0.05);
+    }
+  });
+  it("take the device's speeds for the maximum, without single jumps", () => {
+    const s = run(10, 3, 3);
+    s[5]!.speed = 40;
+    expect(measureTrack([s]).maxSpeed).toBeLessThan(4);
+  });
+  it("are named by day", () => {
+    const t = track([seg([1, 37, -122], [2, 38, -122])], { name: "Track Dec 28" }).track;
+    expect([trackName("Dec 28", []), trackName("Dec 28", [t])]).toEqual(["Track Dec 28", "Track Dec 28 (2)"]);
+    expect([42_000, 3_753_000].map(formatClock)).toEqual(["0:42", "1:02:33"]);
+  });
   it("and folders are told from something else", () => {
     const t = track([seg([1, 37, -122], [2, 38, -122])]).track;
     expect(asTrack(t)).toEqual(t);
