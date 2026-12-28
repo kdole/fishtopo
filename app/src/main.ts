@@ -16,6 +16,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type PMTiles, Protocol } from "pmtiles";
 import { basemapStyle, glyphUrl } from "./lib/basemap";
+import { coastUrl } from "./lib/coast";
 import { formatLatLon } from "./lib/coords";
 import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
@@ -139,7 +140,9 @@ async function main() {
   };
   // For pmtiles:// sources; the rest are opened when needed.
   for (const k of new Set([...Object.keys(HEAD), ...Object.keys(manifest.parts ?? {})])) if (k in manifest.layers) protocol.add(open(k));
-  const land = "land-topo" in manifest.layers ? loadCoast(url("land")) : undefined;
+  const coastFile = new URL(url("land"), location.href).href;
+  const coast = coastUrl(coastFile); // one download for the land fill and the land tiles (ADR-087)
+  const land = "land-topo" in manifest.layers ? loadCoast(coast) : undefined;
   const dem = open("bathy-dem"); // one zoom, read directly for tap-for-depth (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
@@ -152,7 +155,8 @@ async function main() {
   const map = new MlMap({
     container,
     style: basemapStyle(location.href),
-    transformRequest: (url, type) => ({ url: type === "Glyphs" ? glyphUrl(url, location.href) : url }),
+    transformRequest: (url, type) =>
+      url === coastFile ? coast.then((url) => ({ url })) : { url: type === "Glyphs" ? glyphUrl(url, location.href) : url },
     ...(view ? { center: toLngLat(view.center), zoom: view.zoom } : startView(outline, container.clientWidth, container.clientHeight)),
     maxPitch: 0,
     dragRotate: false,

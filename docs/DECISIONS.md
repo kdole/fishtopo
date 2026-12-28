@@ -8,7 +8,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 ## Index by topic
 - **Repo, platforms, base map:** 001, 013, 048, 072
 - **Hosting, publishing, deploys:** 002, 003, 014, 042, 043, 044, 061, 075, 077, 085, 086
-- **Security:** 071, 075, 077, 083
+- **Security:** 071, 075, 077, 083, 087
 - **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
 - **Datum:** 004, 030, 058
 - **Sources and their ranking:** 005, 010, 018, 019, 036, 037, 041, 053, 058, 059, 060, 064, 068
@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **App: loading and speed:** 065, 066, 070, 076, 079, 081
+- **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
 
@@ -879,3 +879,10 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - ARCHITECTURE split into an overview and `docs/architecture/`; no hand-kept file list, since every module says what it does. Known flaws in `docs/KNOWN-ISSUES.md`. This log has an index by topic, and replaced entries say so in their status.
 **Consequences:** A folder's `CLAUDE.md` loads only once a file there is read, so the root one says to read it. The `ask` rules match how a command is written: they catch slips, not every form. `publish --dry-run` asks too.
 **Alternatives:** pull requests with required checks (rejected in ADR-075); one file per ADR: the code names ADRs by number, and searching one file is as easy.
+
+## ADR-087 — The coastline is downloaded once
+**2026-12-27 · Accepted** (Krishna, after `land.geojson` came second in Cloudflare's list of paths by data sent). Builds on ADR-065, ADR-066.
+**Context:** The land fill (MapLibre's worker) and the land worker each fetched `land.geojson` (7.3 MB, ~1.96 MB compressed). Chromium answers the second request from its cache; Playwright's WebKit downloaded the file twice. Not checked in real Safari.
+**Decision:** The page downloads it once as a blob (`app/src/lib/coast.ts`, with the retries of ADR-081) and gives both workers the blob's address; MapLibre gets it through an async `transformRequest`. The page never parses the file, so the main thread stays free (ADR-066). `connect-src` in the page's policy gains `blob:`: the workers fetch that address. A blob comes from the page itself, so this opens no outside host.
+**Consequences:** One download in both browsers; `smoke:launch` counts it. The blob stays in memory or the browser's store while the page is open. Every first visit still gets the whole coast: vector tiles remain the real fix.
+**Alternatives:** a custom protocol handing MapLibre the parsed file (copies 284,000 points through the main thread); asking for the second copy after the first and trusting the cache (Safari's is unproven, and it delays the land fill).

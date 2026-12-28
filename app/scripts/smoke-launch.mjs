@@ -90,9 +90,13 @@ async function run(type) {
 
   const context = await browser.newContext(phone);
   const page = await context.newPage();
+  let coasts = 0;
+  context.on("request", (r) => r.url().endsWith("/land.geojson") && coasts++); // the workers' too
   await page.goto(url);
   await page.waitForSelector("#notice[open]");
   await page.waitForFunction(() => window.__fishtopoMap?.getSource("relief") && window.__fishtopoMap.isSourceLoaded("relief") && window.__fishtopoMap.isSourceLoaded("land"), null, { timeout: 30_000 });
+  const cut = await page.waitForFunction(() => window.__fishtopoMap.isSourceLoaded("land-topo"), null, { timeout: 20_000 }).then(() => true, () => false);
+  check(cut && coasts === 1, `the land fill and the land tiles share one download of the coastline (${coasts})`);
   await page.waitForFunction(() => /OpenStreetMap/.test(document.querySelector(".maplibregl-ctrl-attrib").textContent));
   const popup = (await page.textContent(".maplibregl-ctrl-attrib-inner")).trim();
   check(/^Not for navigation.*Other sources$/.test(popup) && popup.split("OpenStreetMap").length === 2, `the info popup, each credit once: ${popup}`);

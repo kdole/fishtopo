@@ -7,7 +7,6 @@
  * Out: `{id, bmp}` or `{id, error}`. */
 import { blank, decodeElevations, dryingAlpha } from "../lib/drying";
 import { readPixels } from "../lib/pixels";
-import { retrying } from "../lib/retry";
 import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -23,9 +22,18 @@ export interface DemParts {
   gaps?: boolean[];
 }
 
-let rings: Promise<WorldRing[]> = Promise.reject(new Error("no coastline"));
-rings.catch(() => {});
+/** The coastline, from the address the page sends once it has the file; tiles asked for before that wait. */
+let coastAt!: (url: string) => void;
+const rings = new Promise<string>((res) => (coastAt = res)).then(readCoast);
+rings.catch(() => {}); // reported by the tiles that wait for it
 const waiting = new Map<number, (b: ArrayBuffer | null) => void>();
+
+async function readCoast(url: string): Promise<WorldRing[]> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`coastline: HTTP ${r.status}`);
+  const { geometry: g } = (await r.json()) as { geometry: { type: string; coordinates: Ring[] | Ring[][] } };
+  return worldRings(g.type === "Polygon" ? [g.coordinates as Ring[]] : (g.coordinates as Ring[][]));
+}
 
 /** The image in `bytes`; a failure says what arrived (Safari's own message names neither). */
 async function decode(bytes: ArrayBuffer, what: string): Promise<ImageBitmap> {
@@ -113,17 +121,7 @@ async function dry(dem: DemParts | null, photo: ArrayBuffer | null): Promise<Ima
 
 self.onmessage = async ({ data: m }) => {
   if (m.type === "coast") {
-    // No land tile shows without it: asked for until it's here (ADR-081).
-    const get = async () => {
-      const r = await fetch(m.url);
-      if (!r.ok) throw Object.assign(new Error(`coastline: HTTP ${r.status}`), { status: r.status });
-      return r.json();
-    };
-    rings = retrying(get, { forever: true })
-      .then((g: { geometry: { type: string; coordinates: Ring[] | Ring[][] } }) =>
-        worldRings(g.geometry.type === "Polygon" ? [g.geometry.coordinates as Ring[]] : (g.geometry.coordinates as Ring[][])),
-      );
-    rings.catch(() => {}); // reported by the tiles that wait for it
+    coastAt(m.url);
     return;
   }
   if ("bytes" in m) {

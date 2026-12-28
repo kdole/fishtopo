@@ -7,7 +7,7 @@ What must stay true. Each rule names what guards it; **by hand** means nothing d
 |---|---|
 | The live site never takes a data address or region from the URL (ADR-071) | `check-build.mjs` (gates the deploy), `smoke:security` |
 | The page runs only its own scripts: no `unsafe` in `script-src`, the one inline script allowed by its hash (ADR-071) | `check-build.mjs`, `smoke:security` |
-| It connects only to the hosts in `connect-src` (`app/public/_headers`); adding one is a decision (ADR-071) | `smoke:security` |
+| It connects only to the hosts in `connect-src` (`app/public/_headers`); adding one is a decision (ADR-071). `blob:` there is the page's own data (ADR-087) | `smoke:security` |
 | Links that come from map data are `https:` only (ADR-071) | `mpa.test.ts` |
 | Text from users, files, links or map data goes in as text, never as HTML (`ui/dom.ts`); `innerHTML` only for our own fixed SVG | by hand: `grep -rn innerHTML app/src` |
 | Links and GPX files are checked when read; what makes no sense is ignored | `viewlink.test.ts`, `marks.test.ts`, `live.test.ts` |

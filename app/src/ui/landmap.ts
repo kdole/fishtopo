@@ -47,15 +47,15 @@ export function landMode(): Mode {
  * a worker (landworker.ts); here only the tile bytes are fetched. */
 const tiles = new Map<string, { get: TileBytes; pm?: PMTiles }>();
 
-/** The worker that cuts land tiles, started with the coastline's URL; null without workers or OffscreenCanvas. */
+/** The worker that cuts land tiles, given the coastline's URL; null without workers or OffscreenCanvas. */
 export interface LandCutter {
   worker: Worker;
   pending: Map<number, { res: (b: ImageBitmap) => void; rej: (e: Error) => void; bytes?: () => Promise<ArrayBuffer | null> }>;
   next: number;
 }
 
-/** Starts the worker and its coastline download. Asked for early: no land tile shows before it's here. */
-export function loadCoast(landUrl: string): LandCutter | null {
+/** Starts the worker, and passes it the coastline once that's here: no land tile shows before. */
+export function loadCoast(coast: Promise<string>): LandCutter | null {
   if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return null;
   const worker = new Worker(new URL("./landworker.ts", import.meta.url), { type: "module" });
   const cut: LandCutter = { worker, pending: new Map(), next: 1 };
@@ -78,7 +78,7 @@ export function loadCoast(landUrl: string): LandCutter | null {
     if (m.error) p.rej(new Error(m.error));
     else p.res(m.bmp);
   };
-  worker.postMessage({ type: "coast", url: new URL(landUrl, location.href).href });
+  void coast.then((url) => worker.postMessage({ type: "coast", url }));
   return cut;
 }
 
