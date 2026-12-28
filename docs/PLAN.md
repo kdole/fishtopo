@@ -95,13 +95,14 @@ How it works: ARCHITECTURE.md.
 - [x] Marks at the tapped spot: name, type, note; stored on the device; GPX export and import (ADR-049) — 2026-12-19
 - [x] Live location sharing by link: name, position, speed, course; encrypted (ADR-082) — live 2026-12-23, checked on two phones
 - [ ] Live location: watch only (someone on shore), sharing with the phone locked (native apps)
-- [ ] Mark at the GPS position
+- [x] Mark at the GPS position, at one tap (ADR-092) — 2026-12-28
 - [x] One store, ready for tracks; existing marks moved over (ADR-089) — 2026-12-27
-- [ ] Managing marks and tracks: search, sort, folders, colours, show / hide
+- [x] Managing marks and tracks: search, sort, folders, colours, show / hide (ADR-092) — 2026-12-27
 - [ ] Track recording with the screen on (web): distance, elapsed and moving time, current / average / maximum speed; saved tracks list
 - [ ] Track recording with the screen locked (native apps, ADR-088)
 - [ ] Simple routes
-- [ ] GPX for tracks and routes
+- [x] GPX for tracks (ADR-092) — 2026-12-27
+- [ ] GPX for routes
 - [ ] Backup and sync in the user's own storage: phone backup, then Google Drive (ADR-091, proposed)
 
 ### Phase 7 — Land: base map and launch spots
@@ -112,8 +113,8 @@ How it works: ARCHITECTURE.md.
 ## Order of work
 The one list of what comes next; PROGRESS.md only says what is under way.
 1. Tracks, marks and the apps, in this order (Phases 3, 6; ADR-088):
-   1. Web: one store for marks and tracks (ADR-089; marks done); managing both; GPX for tracks
-   2. Web: recording with the screen on; mark at the GPS position
+   1. Web: one store for marks and tracks (ADR-089); managing both; GPX for tracks (ADR-092) — done 2026-12-27
+   2. Web: recording with the screen on; mark at the GPS position (done 2026-12-28)
    3. Bare Capacitor shell on Krishna's phone: does GPS keep recording with the screen locked?
    4. Apps: background recording, native storage, store releases (no live updates at first)
 2. Launch spots (Phase 7)

@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091
+- **Marks and tracks:** 049, 088, 089, 091, 092
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -945,6 +945,20 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - iCloud (CloudKit): good on iPhones, but nothing for Android's app. Maybe a second provider.
 - Dropbox: its sign-in needs no server either; fewer people have it.
 - Encrypted copies on our Cloudflare, unlocked by a code or QR as in live sharing (ADR-082): the easiest to use, no sign-in, all platforms. But we would store people's data, if unreadable, and a lost code loses it. The one to choose if Drive's sign-in puts people off.
+
+## ADR-092 — Managing marks and tracks: one list, one level of folders, GPX that restores them
+**2026-12-27 · Accepted** (Krishna saw the design first). Builds on ADR-089.
+**Context:** Marks were a flat list by name. With tracks and imported files it gets long.
+**Decision:**
+- **One list** of marks and tracks: search (name, note, type, folder), marks or tracks only, sort by name, newest or nearest to the map's centre. "Select" changes several at once, only those the search leaves in view.
+- **Folders** one level deep, an item in one or none. A folder is an entry of its own and items hold its id: a rename is one write, and a sync (ADR-091) can merge entry by entry. An id without a folder counts as none, so deleting a folder keeps what is in it and rewrites nothing.
+- **Shown or hidden:** an item is drawn if it and its folder are both shown. One opened from the list is drawn until its card is closed, without changing the setting.
+- **Colours:** eight fixed ones, stored by name. An item without its own takes its folder's. Marks: a ring around the emoji; tracks: a line with a white edge.
+- **Database version 2:** stores `tracks`, `folders` and `points`. Points in batches of up to 2,000, six numbers each (time, position, accuracy, speed, course), as recording will need. A tab with an older version of the app can't save until it is reloaded, and says so.
+- **"Mark my position"** has its own button, a pin with a plus, and saves at one tap, with Undo and Edit after: on the water the spot drifts away while a form is open. The library's button is a list, so that it doesn't look like the one that saves.
+- **GPX:** the extension `https://fishtopo.com/gpx/1` holds folder, colour, hidden, and a point's accuracy, speed and course. Our own files restore their folders, matched by name; several items from another app go in a folder named after the file. The same track (times, number of points, extent) isn't added twice, whatever its name.
+**Consequences:** Elevation, sensor data and colours in other apps' files are not kept. Empty folders aren't in a backup. Routes are left out, and the import says so. Files over 50 MB are refused.
+**Alternatives:** folders in folders: more to handle on a phone for little gain; labels, several per mark: more flexible, but showing and hiding gets hard to follow.
 
 ## ADR-093 — BlueTopo pinned to one release; a newer one only after a comparison
 **2026-12-27 · Accepted** (my call, from Krishna's "careful about regressions"). Changes ADR-010's "newest tiles".

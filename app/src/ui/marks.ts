@@ -1,22 +1,20 @@
+/** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import {
-  isMarkType,
-  type Mark,
-  MARK_TYPES,
-  type MarkType,
-  newMarks,
-  nextName,
-  parseGpx,
-  toGpx,
-} from "../lib/marks";
-import { browserStore } from "../lib/store";
+import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, type Library, newId, type Segment, type Track } from "../lib/library";
+import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName } from "../lib/marks";
+import { browserStore, isOutdated } from "../lib/store";
+import { formatSpan, formatTime } from "../lib/sun";
 import { button, h } from "./dom";
+import { colorPicker, folderSelect } from "./fields";
+import { exportFile } from "./files";
+import { refOf, trackLine, wireList } from "./library";
+import { positionNow } from "./position";
 import { closeSheet, openSheet } from "./sheet";
 
 const store = browserStore();
 
-/** Run a change to the stored marks. Null, with a message, if it couldn't be stored: nothing is changed then. */
+/** Run a change to what is stored. Null, with a message, if it couldn't be stored: nothing is changed then. */
 async function change<T>(work: Promise<T>): Promise<{ result: T } | null> {
   try {
     const result = await work;
@@ -24,15 +22,15 @@ async function change<T>(work: Promise<T>): Promise<{ result: T } | null> {
     return { result };
   } catch (e) {
     console.error(e);
-    alert("Couldn't save. The browser's storage is full or blocked.");
+    alert(isOutdated(e) ? "Couldn't save: FishTopo has been updated. Reload this page." : "Couldn't save. The browser's storage is full or blocked.");
     return null;
   }
 }
 
-/** Map icon for `mark|<type>`: the type's emoji on a white disc. Null for other ids. */
+/** Map icon for `mark|<type>|<colour>`: the type's emoji on a white disc with a ring. Null for other ids. */
 export function markIcon(id: string, ratio: number): ImageData | null {
-  const type = id.startsWith("mark|") ? id.slice(5) : null;
-  if (!isMarkType(type)) return null;
+  const [what, type, color] = id.split("|");
+  if (what !== "mark" || !isMarkType(type) || !color) return null;
   const s = Math.round(30 * ratio);
   const canvas = h("canvas", { width: s, height: s });
   const c = canvas.getContext("2d")!;
@@ -41,35 +39,71 @@ export function markIcon(id: string, ratio: number): ImageData | null {
   c.fillStyle = "#fff";
   c.fill();
   c.lineWidth = 1.5 * ratio;
-  c.strokeStyle = "#14284a";
+  c.strokeStyle = DEFAULT_HEX;
   c.stroke();
+  if (color !== DEFAULT_HEX) {
+    // inside a thin dark edge, so that yellow shows on a pale bottom too
+    c.beginPath();
+    c.arc(s / 2, s / 2, s / 2 - 3.2 * ratio, 0, 2 * Math.PI);
+    c.lineWidth = 3 * ratio;
+    c.strokeStyle = color;
+    c.stroke();
+  }
   c.font = `${Math.round(s * 0.52)}px system-ui, sans-serif`;
   c.textAlign = "center";
   c.textBaseline = "middle";
-  c.fillStyle = "#14284a";
+  c.fillStyle = DEFAULT_HEX;
   c.fillText(MARK_TYPES[type].emoji, s / 2, s / 2 + s * 0.03);
   return c.getImageData(0, 0, s, s);
 }
 
 export interface Marks {
-  /** The mark nearest a screen point, within its icon and a little around it. */
+  /** The mark shown nearest a screen point, within its icon and a little around it. */
   at(p: { x: number; y: number }): Mark | null;
+  /** The readout is on this mark now, or on none: another one that was shown only for it is hidden again. */
+  opened(id: string | null): void;
+  /** A button for each track drawn near a screen point. */
+  tracksAt(p: { x: number; y: number }): HTMLElement[];
   /** Form for a new mark at a spot, or for an existing one. */
   edit(spot: LngLat | Mark): void;
+  /** Save a mark where the user is, at once: it can be named later. */
+  saveHere(): void;
+  /** For a mark just saved that way: how good its position is, and a button to take it back. */
+  justSaved(m: Mark): { line: HTMLElement; undo: HTMLButtonElement } | null;
   openList(): void;
 }
 
-/** `show(ll)` puts the readout on a spot that's on screen; `goTo(ll)` moves the map there first. */
-export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: LngLat) => void): Marks {
-  let marks: Mark[] = [];
-  let unreadable = 0; // stored entries that can't be read; they are left as they are
-  map.addSource("marks", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+const ROUGH_M = 30; // a position worse than this is saved only if the user says so
+
+/** The readout, as marks and tracks use it. */
+export interface View {
+  /** Put it on a spot that's on screen. */
+  show(ll: LngLat): void;
+  /** Move the map there first. */
+  goTo(ll: LngLat): void;
+  /** Fill it with something that isn't about a spot. */
+  card(lines: Node[], actions: HTMLButtonElement[]): void;
+  dismiss(): void;
+}
+
+export function wireMarks(map: MlMap, view: View): Marks {
+  let lib: Library & { unreadable: number } = { marks: [], tracks: [], folders: [], unreadable: 0 }; // unreadable entries are left as they are
+  let peek: string | null = null; // the item opened from the list: drawn even if hidden, until its card is closed
+  let locating: AbortController | null = null; // while waiting for a position to save
+  let fresh: { id: string; text: string } | null = null; // saved by saveHere, until its readout is closed
+  const points = new Map<string, Segment[]>(); // of the tracks drawn so far; a track's points never change
+  const none = { type: "FeatureCollection" as const, features: [] };
+  map.addSource("tracks", { type: "geojson", data: none });
+  const round = { "line-cap": "round", "line-join": "round" } as const;
+  map.addLayer({ id: "tracks-casing", type: "line", source: "tracks", layout: round, paint: { "line-color": "#fff", "line-width": 5.5 } });
+  map.addLayer({ id: "tracks-line", type: "line", source: "tracks", layout: round, paint: { "line-color": ["get", "color"], "line-width": 3 } });
+  map.addSource("marks", { type: "geojson", data: none });
   map.addLayer({
     id: "marks",
     type: "symbol",
     source: "marks",
     layout: {
-      "icon-image": ["concat", "mark|", ["get", "type"]],
+      "icon-image": ["concat", "mark|", ["get", "type"], "|", ["get", "color"]],
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
       "text-field": ["step", ["zoom"], "", 10, ["get", "name"]],
@@ -82,175 +116,275 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
     paint: { "text-color": "#14284a", "text-halo-color": "#fff", "text-halo-width": 1.8 },
   });
 
+  const drawn = <T extends Mark | Track>(items: T[]) => items.filter((i) => i.id === peek || isShown(i, folderOf(lib, i)));
+  let drawing = 0;
+  async function draw() {
+    const id = ++drawing;
+    (map.getSource("marks") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: drawn(lib.marks).map((m) => ({
+        type: "Feature",
+        properties: { id: m.id, name: m.name, type: m.type, color: hexOf(m, folderOf(lib, m)) },
+        geometry: { type: "Point", coordinates: [m.lon, m.lat] },
+      })),
+    });
+    const tracks = drawn(lib.tracks);
+    const missing = tracks.map((t) => t.id).filter((t) => !points.has(t));
+    try {
+      if (missing.length) for (const [t, segments] of await store.points(missing)) points.set(t, segments);
+    } catch (e) {
+      console.error("tracks can't be read", e); // those that could be are drawn
+    }
+    if (id !== drawing) return; // a later look has drawn them
+    (map.getSource("tracks") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: tracks.flatMap((t) =>
+        (points.get(t.id) ?? [])
+          .filter((s) => s.length > 1)
+          .map((s) => ({
+            type: "Feature" as const,
+            properties: { id: t.id, color: hexOf(t, folderOf(lib, t)) },
+            geometry: { type: "LineString" as const, coordinates: s.map((p) => [p.lon, p.lat]) },
+          })),
+      ),
+    });
+  }
+
   let asked = 0;
   let shown = 0;
   const refresh = async () => {
     const id = ++asked;
-    let now: Awaited<ReturnType<typeof store.load>>;
+    let now: typeof lib;
     try {
       now = await store.load();
     } catch (e) {
       console.error("stored marks can't be read", e);
-      now = { marks: [], unreadable: 1 };
+      now = { ...lib, unreadable: 1 }; // what was read before stays on the map
     }
     if (id < shown) return; // a later look came back first
     shown = id;
-    ({ marks, unreadable } = now);
-    (map.getSource("marks") as GeoJSONSource).setData({
-      type: "FeatureCollection",
-      features: marks.map((m) => ({
-        type: "Feature",
-        properties: { id: m.id, name: m.name, type: m.type },
-        geometry: { type: "Point", coordinates: [m.lon, m.lat] },
-      })),
-    });
+    lib = now;
+    for (const t of points.keys()) if (!lib.tracks.some((x) => x.id === t)) points.delete(t);
+    void draw();
+    list.redraw();
   };
+  const setPeek = (id: string | null) => {
+    if (id === peek) return;
+    peek = id;
+    void draw();
+  };
+
+  async function newFolder(): Promise<string | null> {
+    const name = prompt("Name of the new folder")?.trim().slice(0, 80);
+    if (!name) return null;
+    const same = lib.folders.find((f) => f.name === name);
+    if (same) return same.id;
+    const now = new Date().toISOString();
+    const f: Folder = { id: newId(), name, created: now, changed: now };
+    if (!(await change(store.put("folders", [f])))) return null;
+    await refresh();
+    return f.id;
+  }
+
+  const list = wireList({
+    map,
+    store,
+    lib: () => lib,
+    refresh,
+    change,
+    newFolder,
+    open(i) {
+      if (i.kind === "track") return openTrack(i);
+      view.goTo(new LngLat(i.lon, i.lat));
+      setPeek(i.id);
+    },
+  });
   void refresh();
   store.onChange(() => void refresh()); // other tabs
+
+  /** Name, note, folder and colour, with Save and Delete; `more` goes above the note. */
+  function form(old: Mark | Track | null, newName: string, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>) {
+    const name = h("input", { type: "text", maxLength: 80, value: old?.name ?? newName, autocomplete: "off" });
+    const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
+    const color = colorPicker(old?.color, "The folder's color, or the default");
+    const { select, settle } = folderSelect(() => lib, newFolder, old?.folder);
+    let folder = select.value || undefined;
+    let choosing: Promise<void> = Promise.resolve();
+    select.addEventListener("change", () => {
+      choosing = settle().then((f) => {
+        if (f !== null) folder = f;
+      });
+    });
+    let saving = false;
+    const el = h(
+      "form",
+      { className: "mark-form" },
+      h("label", {}, "Name", name),
+      ...more,
+      h("label", {}, "Note", note),
+      h("label", {}, "Folder", select),
+      color.el,
+      h(
+        "div",
+        { className: "row" },
+        h("button", { type: "submit", className: "primary" }, "Save"),
+        ...buttons,
+        ...(old ? [button("Delete", () => confirm(`Delete "${old.name}"?`) && void remove(), "danger")] : []),
+      ),
+    );
+    el.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (saving) return; // a second tap would add the mark twice
+      saving = true;
+      void choosing
+        .then(() => save({ name: name.value.trim() || old?.name || newName, note: note.value.trim(), folder, color: color.value() }))
+        .finally(() => (saving = false));
+    });
+    return el;
+  }
 
   function edit(spot: LngLat | Mark) {
     const old = spot instanceof LngLat ? null : spot;
     const ll = spot instanceof LngLat ? spot : new LngLat(spot.lon, spot.lat);
-    const name = h("input", { type: "text", maxLength: 80, value: old?.name ?? nextName(marks), autocomplete: "off" });
-    const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
     let type: MarkType = old?.type ?? "spot";
-    let saving = false;
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === type });
       radio.addEventListener("change", () => (type = t));
       return h("label", {}, radio, h("span", {}, MARK_TYPES[t].emoji), MARK_TYPES[t].label);
     });
-    const done = async () => {
+    const done = async (id: string | null) => {
       closeSheet();
+      peek = id; // seen once more, even in a hidden folder
       await refresh();
-      show(ll);
+      view.show(ll);
     };
-    const save = async () => {
+    const save = async (f: Fields) => {
       const now = new Date().toISOString();
-      const m: Mark = {
-        id: old?.id ?? newId(),
-        name: name.value.trim() || old?.name || nextName(marks),
-        type,
-        note: note.value.trim(),
-        lat: ll.lat,
-        lon: ll.lng,
-        created: old?.created ?? now,
-        changed: now,
-      };
+      // Hidden or not: as it is now, it may have been switched since.
+      const hidden = lib.marks.find((m) => m.id === old?.id)?.hidden;
+      const m: Mark = { ...old, id: old?.id ?? newId(), ...f, hidden, type, lat: ll.lat, lon: ll.lng, created: old?.created ?? now, changed: now };
       // An edited mark that another tab deleted meanwhile is put back.
-      if (await change(store.put([m]))) await done();
+      if (await change(store.put("marks", [m]))) await done(m.id);
     };
     const remove = async () => {
-      if (!confirm(`Delete "${old!.name}"?`)) return;
-      if (await change(store.remove(old!.id))) await done();
+      if (await change(store.remove([{ kind: "marks", id: old!.id }]))) await done(null);
     };
-    const form = h(
-      "form",
-      { className: "mark-form" },
-      h("label", {}, "Name", name),
-      h("div", { className: "types" }, ...types),
-      h("label", {}, "Note", note),
-      h(
-        "div",
-        { className: "row" },
-        h("button", { type: "submit", className: "primary" }, "Save"),
-        ...(old ? [button("Delete", () => void remove(), "danger")] : []),
-      ),
+    openSheet(
+      old ? "Edit mark" : "New mark",
+      h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)),
+      form(old, nextName(lib.marks), [h("div", { className: "types" }, ...types)], [], save, remove),
     );
-    form.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      if (saving) return; // a second tap would add the mark twice
-      saving = true;
-      void save().finally(() => (saving = false));
-    });
-    openSheet(old ? "Edit mark" : "New mark", h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)), form);
   }
 
-  async function openList(message = "") {
+  async function saveHere() {
+    if (locating) return; // a second tap
+    closeSheet();
+    view.card([h("div", { role: "status" }, "Finding your position…")], []);
+    const wait = (locating = new AbortController()); // closing the card stops it (`opened`)
+    let at: GeolocationCoordinates;
+    try {
+      at = await positionNow(wait.signal);
+    } catch (e) {
+      locating = null;
+      view.card([h("div", { role: "alert", className: "nav" }, (e as Error).message)], []);
+      return;
+    }
+    const good = `${Math.ceil(at.accuracy / 0.3048)} ft`;
+    if (at.accuracy > ROUGH_M && !confirm(`Your position is only known to about ${good}. Save the mark anyway?`)) {
+      view.dismiss();
+      return;
+    }
+    const now = new Date().toISOString();
+    const m: Mark = { id: newId(), name: nextName(lib.marks), type: "spot", note: "", lat: at.latitude, lon: at.longitude, created: now, changed: now };
+    const saved = await change(store.put("marks", [m]));
+    locating = null;
+    if (!saved) return view.dismiss();
     await refresh();
-    const rows = [...marks]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-      .map((m) => {
-        const go = () => {
-          closeSheet();
-          goTo(new LngLat(m.lon, m.lat));
-        };
-        const b = button("", go);
-        b.append(h("span", {}, MARK_TYPES[m.type].emoji), m.name);
-        return h("li", {}, b);
-      });
-    const file = h("input", { type: "file", accept: ".gpx,application/gpx+xml,application/xml,text/xml", hidden: true });
-    file.addEventListener("change", async () => {
-      const f = file.files?.[0];
-      if (f) await openList(await importFile(f));
-    });
-    const out = button("Export GPX", () => void exportFile(marks));
-    out.disabled = !marks.length;
-    openSheet(
-      "Marks",
-      ...(message ? [h("div", { className: "message", role: "status" }, message)] : []),
-      ...(rows.length ? [h("ul", { className: "mark-list" }, ...rows)] : []),
-      ...(rows.length || unreadable ? [] : [h("div", {}, "No marks yet. Tap the map, then Save mark.")]),
-      ...(unreadable ? [h("div", {}, "Some marks can't be read in this browser. What is stored was left as it is.")] : []),
-      h("div", { className: "row" }, out, button("Import GPX", () => file.click()), file),
-      h("div", { className: "hint" }, "Marks are kept only in this browser. Export them now and then as a backup."),
+    const ll = new LngLat(m.lon, m.lat);
+    const onScreen = map.getBounds().contains(ll);
+    if (!onScreen) view.goTo(ll); // its readout follows once the map is drawn
+    peek = m.id;
+    fresh = { id: m.id, text: `Saved ${formatTime(new Date(now))}, position good to ${good}` };
+    if (onScreen) view.show(ll);
+  }
+
+  /** The whole track on screen, clear of the card and the buttons on the right. */
+  function openTrack(t: Track) {
+    const [w, s, e, n] = t.bbox;
+    trackCard(t);
+    const { clientHeight, clientWidth } = map.getContainer();
+    const padding = { top: Math.min(60, clientHeight * 0.1), bottom: Math.min(230, clientHeight * 0.4), left: Math.min(40, clientWidth * 0.1), right: 70 };
+    map.fitBounds([w, s, e, n], { padding, maxZoom: 16, animate: false });
+  }
+
+  function trackCard(t: Track) {
+    const item: Item & { kind: "track" } = { kind: "track", ...t };
+    const times = t.start !== null && t.end !== null ? [h("div", {}, formatSpan(new Date(t.start), new Date(t.end)))] : [];
+    view.card(
+      [h("div", {}, h("b", {}, t.name)), h("div", {}, trackLine(item)), ...times, ...(t.note ? [h("div", { className: "nav note" }, t.note)] : [])],
+      [button("Edit track", () => editTrack(t))],
     );
+    setPeek(t.id);
+  }
+
+  function editTrack(t: Track) {
+    const ref = refOf({ kind: "track", ...t });
+    const save = async (f: Fields) => {
+      if (!(await change(store.patch([ref], f)))) return;
+      closeSheet();
+      await refresh();
+      const now = lib.tracks.find((x) => x.id === t.id);
+      if (now) trackCard(now);
+      else view.dismiss(); // deleted in another tab
+    };
+    const remove = async () => {
+      if (!(await change(store.remove([ref])))) return;
+      closeSheet();
+      view.dismiss();
+      await refresh();
+    };
+    const out = button("Export GPX", () => void exportFile(store, { marks: [], tracks: lib.tracks.filter((x) => x.id === t.id), folders: lib.folders }, t.name));
+    openSheet("Edit track", form(t, t.name, [], [out], save, remove));
   }
 
   return {
     // By position, not by what's drawn: a mark just saved isn't on the map for a few frames.
     at(p) {
-      const near = marks
+      const near = drawn(lib.marks)
         .map((m) => {
           const q = map.project([m.lon, m.lat]);
           return { m, d: Math.hypot(q.x - p.x, q.y - p.y) };
         })
         .filter((x) => x.d < 22)
-        .sort((a, b) => a.d - b.d);
+        // of several at the same spot, the one chosen in the list
+        .sort((a, b) => Math.round(a.d) - Math.round(b.d) || Number(b.m.id === peek) - Number(a.m.id === peek));
       return near[0]?.m ?? null;
     },
+    opened(id) {
+      locating?.abort();
+      locating = null;
+      if (id !== fresh?.id) fresh = null;
+      if (id !== peek) setPeek(null);
+    },
+    tracksAt({ x, y }) {
+      const r = 10;
+      const hits = map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], { layers: ["tracks-casing"] });
+      const ids = [...new Set(hits.map((f) => f.properties.id as string))].slice(0, 3);
+      return lib.tracks.filter((t) => ids.includes(t.id)).map((t) => button(`Track: ${t.name}`, () => trackCard(t), "track-link"));
+    },
     edit,
-    openList: () => void openList(),
+    saveHere: () => void saveHere(),
+    justSaved(m) {
+      if (m.id !== fresh?.id) return null;
+      const undo = async () => {
+        if (!(await change(store.remove([{ kind: "marks", id: m.id }])))) return;
+        view.dismiss();
+        await refresh();
+      };
+      return { line: h("div", { className: "nav", role: "status" }, fresh.text), undo: button("Undo", () => void undo()) };
+    },
+    openList: list.open,
   };
 }
 
-/** Random id; crypto.randomUUID is missing on plain-http pages (phone testing against the dev server). */
-function newId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function importFile(f: File): Promise<string> {
-  let found: Mark[];
-  try {
-    found = parseGpx(await f.text(), new Date(), newId);
-  } catch (e) {
-    console.warn(e);
-    return `Couldn't read ${f.name}: it isn't a GPX file.`;
-  }
-  if (!found.length) return `${f.name} has no waypoints.`;
-  const done = await change(store.add((have) => newMarks(have, found)));
-  if (!done) return "Nothing was imported.";
-  const added = done.result.length;
-  const skipped = found.length - added;
-  return `${added} imported${skipped ? `, ${skipped} already here` : ""}.`;
-}
-
-async function exportFile(marks: Mark[]) {
-  const file = new File([toGpx(marks)], "fishtopo-marks.gpx", { type: "application/gpx+xml" });
-  // Phones: the share sheet (Files, AirDrop, mail), where the browser takes GPX files. Else a download.
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      return;
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return; // closed by the user
-      console.warn(e);
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = h("a", { href: url, download: file.name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+type Fields = Pick<Mark, "name" | "note" | "folder" | "color">;

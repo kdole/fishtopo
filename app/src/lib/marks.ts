@@ -1,4 +1,4 @@
-/** Marks (waypoints): the data, checks on what was stored, and GPX (ADR-049, ADR-089). No DOM use except in parseGpx. */
+/** Marks (waypoints): the data and checks on what was stored (ADR-049, ADR-089). Folders, tracks: library.ts; files: gpx.ts. */
 
 export const MARK_TYPES = {
   spot: { label: "Spot", emoji: "⭐" },
@@ -9,7 +9,14 @@ export const MARK_TYPES = {
 } as const;
 export type MarkType = keyof typeof MARK_TYPES;
 
-export interface Mark {
+/** What marks and tracks share, to manage them (ADR-092). Missing means none, or shown. */
+export interface Filed {
+  folder?: string; // a folder's id; one that doesn't exist counts as none
+  color?: string; // a key of COLORS (library.ts); unknown ones are kept and drawn as if missing
+  hidden?: boolean;
+}
+
+export interface Mark extends Filed {
   id: string;
   name: string;
   type: MarkType;
@@ -21,7 +28,9 @@ export interface Mark {
 }
 
 export const isMarkType = (t: unknown): t is MarkType => typeof t === "string" && Object.hasOwn(MARK_TYPES, t);
-const validPosition = (lat: unknown, lon: unknown) =>
+export const validFiled = (f: Partial<Filed>) =>
+  [f.folder, f.color].every((v) => v === undefined || typeof v === "string") && [undefined, true, false].includes(f.hidden);
+export const validPosition = (lat: unknown, lon: unknown) =>
   typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
 /** A stored entry as a mark, or null if it isn't one we can read (damaged, or from a newer version). */
@@ -30,7 +39,8 @@ export function asMark(r: unknown): Mark | null {
   const ok =
     [m.id, m.name, m.note, m.created, m.changed].every((v) => typeof v === "string") &&
     isMarkType(m.type) &&
-    validPosition(m.lat, m.lon);
+    validPosition(m.lat, m.lon) &&
+    validFiled(m);
   return ok ? (m as Mark) : null;
 }
 
@@ -64,52 +74,4 @@ export function newMarks(have: Mark[], incoming: Mark[]): Mark[] {
   const key = (m: Mark) => `${(+m.lat.toFixed(7)).toFixed(5)},${(+m.lon.toFixed(7)).toFixed(5)},${m.name}`;
   const seen = new Set(have.map(key));
   return incoming.filter((m) => !seen.has(key(m)) && seen.add(key(m)));
-}
-
-const escapeXml = (s: string) =>
-  s
-    // control characters XML 1.0 can't hold
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-
-export function toGpx(marks: Mark[]): string {
-  const wpts = marks.map(
-    (m) =>
-      `  <wpt lat="${m.lat.toFixed(7)}" lon="${m.lon.toFixed(7)}">\n    <time>${escapeXml(m.created)}</time>\n` +
-      `    <name>${escapeXml(m.name)}</name>\n${m.note ? `    <desc>${escapeXml(m.note)}</desc>\n` : ""}` +
-      `    <type>${m.type}</type>\n  </wpt>\n`,
-  );
-  return (
-    '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<gpx version="1.1" creator="FishTopo" xmlns="http://www.topografix.com/GPX/1/1">\n' +
-    `${wpts.join("")}</gpx>\n`
-  );
-}
-
-/** Waypoints of a GPX file, from FishTopo or another app. Tracks and routes are ignored. */
-export function parseGpx(text: string, now: Date, newId: () => string): Mark[] {
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "gpx") throw new Error("not a GPX file");
-  return [...doc.getElementsByTagNameNS("*", "wpt")].flatMap((w, i) => {
-    const child = (tag: string) => [...w.children].find((c) => c.localName === tag)?.textContent?.trim() ?? "";
-    const lat = parseFloat(w.getAttribute("lat") ?? "");
-    const lon = parseFloat(w.getAttribute("lon") ?? "");
-    if (!validPosition(lat, lon)) return []; // NaN fails the comparison too
-    const type = child("type");
-    const time = new Date(child("time"));
-    return [
-      {
-        id: newId(),
-        name: child("name") || `Waypoint ${i + 1}`,
-        type: isMarkType(type) ? type : "spot",
-        note: child("desc") || child("cmt"),
-        lat,
-        lon,
-        created: (Number.isNaN(time.getTime()) ? now : time).toISOString(),
-        changed: now.toISOString(),
-      },
-    ];
-  });
 }

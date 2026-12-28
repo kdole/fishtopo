@@ -10,7 +10,7 @@ What must stay true. Each rule names what guards it; **by hand** means nothing d
 | It connects only to the hosts in `connect-src` (`app/public/_headers`); adding one is a decision (ADR-071). `blob:` there is the page's own data (ADR-087) | `smoke:security` |
 | Links that come from map data are `https:` only (ADR-071) | `mpa.test.ts` |
 | Text from users, files, links or map data goes in as text, never as HTML (`ui/dom.ts`); `innerHTML` only for our own fixed SVG | by hand: `grep -rn innerHTML app/src` |
-| Links and GPX files are checked when read; what makes no sense is ignored | `viewlink.test.ts`, `marks.test.ts`, `live.test.ts` |
+| Links and GPX files are checked when read; what makes no sense is ignored | `viewlink.test.ts`, `live.test.ts`, `smoke:tools` (GPX files) |
 
 ## Live location sharing
 | Rule | Guarded by |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, toGpx } from "./marks";
+import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks } from "./marks";
 
 /** The text the app stored until 2026-12: marks without a time of change. */
 const oldText = (...marks: Mark[]) => JSON.stringify({ version: 1, marks: marks.map(({ changed: _, ...m }) => m) });
@@ -34,7 +34,7 @@ describe("marks", () => {
   });
   it("tell a stored mark from something else", () => {
     expect(asMark(mark())).toEqual(mark());
-    for (const bad of [null, 1, {}, mark({ lat: NaN }), { ...mark(), changed: undefined }]) expect(asMark(bad)).toBeNull();
+    for (const bad of [null, 1, {}, mark({ lat: NaN }), { ...mark(), changed: undefined }, { ...mark(), folder: 3 }, { ...mark(), hidden: "yes" }]) expect(asMark(bad)).toBeNull();
   });
   it("number new names past the highest", () => {
     expect(nextName([])).toBe("Mark 1");
@@ -47,11 +47,5 @@ describe("marks", () => {
   it("know our own backup again, whatever the rounding", () => {
     const m = mark({ lat: 37.12345499996, lon: -122.51234500004 }); // 7 decimals carry both to the next 5th
     expect(newMarks([m], [mark({ id: "x", lat: +m.lat.toFixed(7), lon: +m.lon.toFixed(7) })])).toEqual([]);
-  });
-  it("escape GPX text and drop characters XML can't hold", () => {
-    const g = toGpx([mark({ name: "Tom & <Jo>\u0007", note: "20 ft" })]);
-    expect(g).toContain("<name>Tom &amp; &lt;Jo&gt;</name>");
-    expect(g).toContain('<wpt lat="37.6000000" lon="-122.5150000">');
-    expect(g).toContain("<desc>20 ft</desc>");
   });
 });

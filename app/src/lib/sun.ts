@@ -86,6 +86,19 @@ export function formatTime(t: Date | null): string {
   }).format(new Date(Math.round(t.getTime() / 60_000) * 60_000)); // nearest minute, as almanacs print
 }
 
+/** "Dec 20, 2026" */
+export const formatDate = (t: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, dateStyle: "medium" }).format(t);
+
+/** "Dec 20, 2026, 7:20 AM" */
+const formatDateTime = (t: Date) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, dateStyle: "medium", timeStyle: "short" }).format(t);
+
+/** "7:00 AM PST to 9:10 AM PST", with the dates if they differ */
+export function formatSpan(from: Date, to: Date): string {
+  const as = mapDate(from) === mapDate(to) ? formatTime : formatDateTime;
+  return `${as(from)} to ${as(to)}`;
+}
+
 /** windy.com at a spot: wind (its default layer) on the map, waves and swell in the forecast bar below. */
 export function windyUrl(lat: number, lon: number): string {
   const p = [lat.toFixed(3), lon.toFixed(3)];

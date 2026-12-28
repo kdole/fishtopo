@@ -2,7 +2,8 @@
 // and in, delete) and sun times. Uses a fresh browser profile, so no real marks are touched.
 //   node scripts/smoke-tools.mjs [--url http://localhost:5173/] [--browser webkit] [--width 390 --height 844]
 //     [--shots DIR]   (saves a screenshot of each tool)
-//     [--part tools|view]   (half of it: measure, marks, sun; or layers, sheets, share. They can run side by side)
+//     [--part tools|library|view]   (a third of it: measure, marks, sun; or folders, tracks, the list; or layers,
+//     sheets, share. They can run side by side)
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -27,14 +28,20 @@ page.setDefaultTimeout(20_000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-page.on("dialog", (d) => d.accept());
+let answer = ""; // to the next question for a name
+let refuse = false;
+let asked = ""; // the last question
+page.on("dialog", (d) => {
+  asked = d.message();
+  return refuse ? d.dismiss() : d.accept(d.type() === "prompt" ? answer : undefined);
+});
 const check = (ok, what) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
   if (!ok) errors.push(what);
 };
 const shot = (name) => o.shots && page.screenshot({ path: `${o.shots}/${o.browser}-${name}.png` });
 const ready = async () => {
-  await page.waitForSelector('button[title="Marks"]', { timeout: 30_000 });
+  await page.waitForSelector('button[title="Marks and tracks"]', { timeout: 30_000 });
   await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.52, 37.6], zoom: 14 }));
   await page.waitForFunction(() => window.__fishtopoMap.loaded() && window.__fishtopoMap.areTilesLoaded());
   await page.waitForFunction(() => !document.querySelector(".maplibregl-compact-show"));
@@ -99,11 +106,212 @@ const readout = async () => {
   return page.textContent("#readout-body");
 };
 
+/** Import a file in the open list; what the list says then. */
+const importGpx = async (name, text) => {
+  await page.setInputFiles('#sheet input[type="file"]', { name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
+  await page.waitForFunction((n) => {
+    const t = document.querySelector("#sheet .message")?.textContent;
+    return t && t !== n;
+  }, importGpx.last ?? "");
+  return (importGpx.last = await page.textContent("#sheet .message"));
+};
+
 await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
 await page.goto(o.url);
 await ready();
 
-if (o.part !== "view") {
+if (!o.part || o.part === "library") {
+  // Mark my position: saved at one tap, with a way back; a rough position is asked about; closing the card stops it
+  const gps = async (latitude, longitude, accuracy) => context.setGeolocation({ latitude, longitude, accuracy });
+  await context.grantPermissions(["geolocation"]);
+  await gps(37.603, -122.518, 4);
+  await page.click('button[title="Mark my position"]');
+  await page.waitForSelector("#readout >> text=Undo");
+  const here = await readout();
+  check(/Mark 1Saved \d+:\d\d [AP]M P[SD]T, position good to 14 ft/.test(here), `my position is saved: ${here}`);
+  check((await stored()).length === 1 && Math.abs((await stored())[0].lat - 37.603) < 1e-6, "where the GPS says");
+  await shot("mark-here");
+  await targets("mark just saved");
+  await page.click("#readout >> text=Undo");
+  check((await drawn(0)) && !(await stored()).length && (await page.isHidden("#readout")), "undo takes it back");
+  await gps(37.8, -122.7, 5); // off screen
+  await page.click('button[title="Mark my position"]');
+  await page.waitForSelector("#readout >> text=Undo");
+  check(await page.evaluate(() => window.__fishtopoMap.getBounds().contains([-122.7, 37.8])), "the map goes there if it's off screen");
+  await page.click("#readout >> text=Undo");
+  await drawn(0);
+  await gps(37.603, -122.518, 100);
+  refuse = true;
+  await page.click('button[title="Mark my position"]');
+  await page.waitForFunction(() => document.getElementById("readout").hidden, null, { timeout: 15_000 });
+  check(/about 329 ft/.test(asked) && !(await stored()).length, `a rough position is asked about: ${asked}`);
+  refuse = false;
+  asked = "";
+  await page.click('button[title="Mark my position"]');
+  await page.click("#readout .close");
+  await page.waitForTimeout(6_000); // longer than it waits for a better position
+  check(!asked && !(await stored()).length, "closing the card stops it");
+  await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.52, 37.6], zoom: 14 }));
+
+  // Folders, tracks and the list (ADR-092). Two tracks (one without times, one in two parts) and a route of another app
+  const all = (store) =>
+    page.evaluate(
+      (s) =>
+        new Promise((ok) => {
+          const r = indexedDB.open("fishtopo");
+          r.onsuccess = () => {
+            const q = r.result.transaction(s).objectStore(s).getAll();
+            q.onsuccess = () => (r.result.close(), ok(q.result.filter((x) => !x.deleted)));
+          };
+        }),
+      store,
+    );
+  const lines = (n) =>
+    page.waitForFunction((k) => window.__fishtopoMap.getSource("tracks")?.serialize().data.features?.length === k, n, { timeout: 10_000 }).then(() => true, () => false);
+  const until = async (what, test) => {
+    for (let i = 0; i < 50; i++) {
+      if (await test()) return check(true, what);
+      await page.waitForTimeout(100);
+    }
+    check(false, what);
+  };
+  const pt = (lat, lon, time) => `<trkpt lat="${lat}" lon="${lon}">${time ? `<ele>1</ele><time>2026-12-20T${time}Z</time>` : ""}</trkpt>`;
+  const trip =
+    '<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="Other"><rte><name>R</name></rte>' +
+    `<trk><name>Drift</name><trkseg>${pt(37.6, -122.53, "15:00:00")}${pt(37.61, -122.53, "15:30:00")}</trkseg><trkseg>${pt(37.612, -122.53, "16:00:00")}${pt(37.62, -122.53, "17:10:00")}</trkseg></trk>` +
+    `<trk><name>Old route</name><trkseg>${pt(37.59, -122.54)}${pt(37.6, -122.55)}</trkseg></trk>` +
+    '<wpt lat="37.605" lon="-122.535"><name>Trip spot</name></wpt></gpx>';
+  await page.click('button[title="Marks and tracks"]');
+  const harbor = '<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="37.5" lon="-122.5"><name>Harbor &amp; co</name><cmt>slip</cmt></wpt></gpx>';
+  await importGpx("harbor.gpx", harbor);
+  const said = await importGpx("Dec trip.gpx", trip);
+  check(said === "Imported 1 mark and 2 tracks into “Dec trip”. 1 route was left out: FishTopo has no routes yet.", `import of tracks: ${said}`);
+  check(await lines(3), "tracks are drawn, one line per part");
+  const row = (name) => page.locator(".library li:not(.inside)", { hasText: name }).first();
+  check(/1\.\d+ nm · 2 h 10 min · Dec 20, 2026/.test(await row("Drift").textContent()), `track in the list: ${await row("Drift").textContent()}`);
+  check(/^Track: |^Old route\d\.\d+ nm$/.test(await row("Old route").textContent()), "one without times has its distance only");
+  await shot("library");
+  await targets("library");
+  check((await importGpx("Dec trip.gpx", trip)).startsWith("Nothing new: 3 already here."), "the same file again adds nothing");
+
+  // Search, filter
+  await page.fill(".find input", "trip drift");
+  check((await page.locator(".library .main").count()) === 1 && (await row("Drift").textContent()).includes("Dec trip"), "search by name and folder");
+  await shot("library-search");
+  await page.fill(".find input", "");
+  await page.click(".segments >> text=Tracks");
+  check((await page.locator(".library li:not(.inside):not(.folder)").count()) === 2, "tracks only");
+  await page.click(".segments >> text=All");
+
+  // Folder: hide, colour, rename; then a hidden track opened from the list
+  await row("Dec trip").locator(".eye").click();
+  check((await lines(0)) && (await drawn(1)), "hiding a folder hides what is in it");
+  await row("Drift").locator(".main").click();
+  check((await lines(2)) && (await page.textContent("#readout-body")).includes("7:00 AM PST to 9:10 AM PST"), "a hidden track shows while its card is open");
+  await shot("track-card");
+  await targets("track card");
+  await page.click("#readout .close");
+  check(await lines(0), "and is hidden again after");
+  await page.click('button[title="Marks and tracks"]');
+  await row("Dec trip").locator(".eye").click();
+  check(await lines(3), "showing the folder shows them again");
+  await row("Dec trip").locator(".more").click();
+  await page.fill('.mark-form input[type="text"]', "Pedro");
+  await page.click('.colors label[title="Orange"]');
+  await shot("folder-form");
+  await targets("folder form");
+  await page.click(".mark-form >> text=Save");
+  await row("Pedro").waitFor();
+  const colors = () => page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => f.properties.color).join());
+  await until("the folder's color is its tracks'", async () => (await colors()) === "#f57c00,#f57c00,#f57c00");
+
+  // Several at once: into a new folder, and a colour of their own
+  await page.click(".actions >> text=Select");
+  await row("Old route").locator("input").check();
+  await row("Harbor & co").locator("input").check();
+  check((await page.textContent(".chosen span")) === "2 selected", "two are chosen");
+  await shot("library-select");
+  await targets("choosing");
+  answer = "Second";
+  await page.selectOption('.actions select[aria-label="Move to folder"]', { label: "New folder…" });
+  await until("they are moved to a new folder", async () => {
+    const id = (await all("folders")).find((f) => f.name === "Second")?.id;
+    return id && [...(await all("marks")), ...(await all("tracks"))].filter((x) => x.folder === id).length === 2;
+  });
+  await page.selectOption('.actions select[aria-label="Color"]', { label: "Blue" });
+  await until("and get a color of their own", async () => (await colors()).includes("#1e6fe0"));
+  await page.click(".actions >> text=Hide");
+  check((await lines(2)) && (await drawn(1)), "and are hidden");
+  await page.click(".chosen >> text=Done");
+  await shot("library-folders");
+
+  // The backup, after everything is deleted, brings it all back
+  const summary = async () => {
+    const names = new Map((await all("folders")).map((f) => [f.id, f.name]));
+    const items = [...(await all("marks")), ...(await all("tracks"))].map((x) => [x.name, names.get(x.folder), x.color, x.hidden, x.start, x.count, x.distance?.toFixed(1), x.created]);
+    return JSON.stringify([items.sort((a, b) => (a[0] < b[0] ? -1 : 1)), (await all("folders")).map((f) => [f.name, f.color]).sort()]);
+  };
+  const was = await summary();
+  const [full] = await Promise.all([page.waitForEvent("download"), page.click(".actions >> text=Export")]);
+  const backup = readFileSync(await full.path(), "utf8");
+  check(/^fishtopo-\d{4}-\d\d-\d\d\.gpx$/.test(full.suggestedFilename()), "the backup's name has the date");
+  await page.click(".actions >> text=Select");
+  await page.click(".chosen >> text=All");
+  await page.click(".actions >> text=Delete");
+  await until("all are deleted, with their points", async () => !(await all("marks")).length && !(await all("tracks")).length && !(await all("points")).length);
+  await page.click(".chosen >> text=Done");
+  for (const f of ["Pedro", "Second"]) {
+    await row(f).locator(".more").click();
+    await page.click(".mark-form >> text=Delete");
+    await row(f).waitFor({ state: "detached" });
+  }
+  check((await importGpx("backup.gpx", backup)) === "Imported 2 marks and 2 tracks.", "the backup is imported");
+  check((await summary()) === was, "with folders, colors, hidden ones, times and points as they were");
+
+  // Deleting a folder keeps what is in it
+  await row("Pedro").locator(".more").click();
+  await page.click(".mark-form >> text=Delete");
+  await row("Pedro").waitFor({ state: "detached" });
+  check((await all("tracks")).length === 2 && (await lines(2)), "deleting a folder keeps its tracks");
+
+  // A track from the map: named in the readout; rename, delete
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.53, 37.605], zoom: 14 }));
+  await page.waitForFunction(() => window.__fishtopoMap.queryRenderedFeatures({ layers: ["tracks-casing"] }).length > 0);
+  await page.waitForTimeout(400);
+  await tap(-122.53, 37.608);
+  await readout();
+  await targets("readout on a track");
+  await shot("readout-track");
+  await page.click("#readout .track-link");
+  await page.click("#readout >> text=Edit track");
+  await page.fill('.mark-form input[type="text"]', "Drift 2");
+  await targets("track form");
+  await shot("track-form");
+  await page.click(".mark-form >> text=Save");
+  await until("a track is renamed", async () => (await page.textContent("#readout-body")).includes("Drift 2"));
+  await page.click("#readout >> text=Edit track");
+  await page.click(".mark-form >> text=Delete");
+  check((await lines(0)) && (await page.isHidden("#readout")), "a track is deleted");
+
+  // Leave nothing behind for the other parts
+  await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.open("fishtopo");
+        r.onsuccess = () => {
+          const names = [...r.result.objectStoreNames];
+          const t = r.result.transaction(names, "readwrite");
+          for (const n of names) t.objectStore(n).clear();
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+  );
+  await page.reload();
+  await ready();
+}
+
+if (!o.part || o.part === "tools") {
   // Measure: three points, 0.6 + 0.6 nm north (0.01° of latitude each)
   await tap(-122.52, 37.593);
   await readout();
@@ -160,23 +368,15 @@ if (o.part !== "view") {
   check((await stored()).length === 1 && (await stored())[0].name === "Reef 2", "edit changes the same mark");
 
   // GPX out, then the same file plus another app's file in
-  await page.click('button[title="Marks"]');
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("text=Export GPX")]);
+  await page.click('button[title="Marks and tracks"]');
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".actions >> text=Export")]);
   const gpx = readFileSync(await dl.path(), "utf8");
   check(gpx.includes("<name>Reef 2</name>") && gpx.includes("<type>fish</type>"), "GPX export has the mark");
-  const importGpx = async (name, text) => {
-    await page.setInputFiles('#sheet input[type="file"]', { name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
-    await page.waitForFunction((n) => {
-      const t = document.querySelector("#sheet .message")?.textContent;
-      return t && t !== n;
-    }, importGpx.last ?? "");
-    return (importGpx.last = await page.textContent("#sheet .message"));
-  };
-  check((await importGpx("own.gpx", gpx)) === "0 imported, 1 already here.", "importing the export adds nothing");
+  check((await importGpx("own.gpx", gpx)) === "Nothing new: 1 already here.", "importing the export adds nothing");
   const other =
     '<gpx xmlns="http://www.topografix.com/GPX/1/0"><wpt lat="37.5" lon="-122.5"><name>Harbor &amp; co</name><cmt>slip</cmt><sym>Anchor</sym></wpt>' +
     '<wpt lat="x" lon="1"/></gpx>';
-  check((await importGpx("other.gpx", other)) === "1 imported.", "another app's waypoint imports, a bad one is skipped");
+  check((await importGpx("other.gpx", other)) === "Imported 1 mark.", "another app's waypoint imports, a bad one is skipped");
   check((await stored()).some((x) => x.name === "Harbor & co" && x.note === "slip"), "its name and comment are kept");
   check((await importGpx("bad.gpx", "hello")).includes("isn't a GPX file"), "a file that isn't GPX says so");
   check((await stored()).length === 2, "and changes nothing");
@@ -216,9 +416,9 @@ if (o.part !== "view") {
   const second = await context.newPage(); // another tab: deletes one of them
   await second.addInitScript(() => localStorage.setItem("fishtopo.notice", "1"));
   await second.goto(o.url);
-  await second.waitForSelector('button[title="Marks"]', { timeout: 30_000 });
+  await second.waitForSelector('button[title="Marks and tracks"]', { timeout: 30_000 });
   second.on("dialog", (d) => d.accept());
-  await second.click('button[title="Marks"]');
+  await second.click('button[title="Marks and tracks"]');
   await second.click(".mark-list >> text=Old 1");
   await second.waitForSelector("#readout:not([hidden]) >> text=Edit mark");
   const picked = (await second.textContent("#readout-body")).includes("Old 1") ? "Old 1" : "Old 2"; // same spot
@@ -240,14 +440,36 @@ if (o.part !== "view") {
   await page.click(".mark-form >> text=Save");
   await page.waitForSelector("#sheet", { state: "hidden" });
   check((await drawn(3)) && (await stored()).length === 3, "a new mark is saved beside an unreadable old text");
-  await page.click('button[title="Marks"]');
+  await page.click('button[title="Marks and tracks"]');
   check(await page.waitForSelector("#sheet >> text=Some marks can't be read").then(() => true, () => false), "the list says some can't be read");
   await page.keyboard.press("Escape");
   errors.splice(before); // the console errors are expected here
   check((await page.evaluate(() => localStorage.getItem("fishtopo.marks"))) === "damaged", "unreadable stored marks are left alone");
+
+  // A database from before tracks and folders (version 1) keeps its marks
+  await page.evaluate(
+    (m) =>
+      new Promise((ok, fail) => {
+        localStorage.removeItem("fishtopo.marks");
+        const gone = indexedDB.deleteDatabase("fishtopo");
+        gone.onerror = () => fail(gone.error);
+        gone.onsuccess = () => {
+          const r = indexedDB.open("fishtopo", 1);
+          r.onupgradeneeded = () => {
+            r.result.createObjectStore("marks", { keyPath: "id" }).put(m);
+            r.result.createObjectStore("meta");
+          };
+          r.onsuccess = () => (r.result.close(), ok());
+        };
+      }),
+    { ...oldMark("v1", "Version 1"), changed: "2026-12-27T20:00:00.000Z" },
+  );
+  await page.reload();
+  await ready();
+  check((await drawn(1)) && (await stored())[0].name === "Version 1", "marks of the first database version are kept");
 }
 
-if (o.part !== "tools") {
+if (!o.part || o.part === "view") {
   // Share: a view with a pin, Photo and hazards off opens the same in a fresh profile
   await page.evaluate(() => localStorage.removeItem("fishtopo.marks"));
   await page.reload();

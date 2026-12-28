@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  asFolder, asTrack, DEFAULT_HEX, type Folder, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, type Segment, sortItems, toAdd, type Track,
+} from "./library";
+import type { Mark } from "./marks";
+
+const T = "2026-12-19T20:00:00.000Z";
+const mark = (over: Partial<Mark> = {}): Mark => ({ id: "m", name: "Reef", type: "fish", note: "", lat: 37.6, lon: -122.5, created: T, changed: T, ...over });
+const folder = (over: Partial<Folder> = {}): Folder => ({ id: "f", name: "Pedro", created: T, changed: T, ...over });
+const seg = (...at: [number, number, number][]): Segment => at.map(([t, lat, lon]) => ({ t, lat, lon, accuracy: NaN, speed: NaN, course: NaN }));
+const track = (segments: Segment[], over: Partial<Track> = {}): NewTrack => ({
+  segments,
+  track: { id: "t", name: "Drift", note: "", created: T, changed: T, ...measureTrack(segments), ...over },
+});
+const lib = (over: Partial<Library> = {}): Library => ({ marks: [], tracks: [], folders: [], ...over });
+const found = (over: Partial<Found> = {}): Found => ({ own: false, routes: 0, marks: [], tracks: [], folders: [], ...over });
+let n = 0;
+const add = (have: Library, f: Found) => toAdd(have, f, "Trip", new Date(T), () => `new${++n}`);
+
+describe("tracks", () => {
+  it("are measured without the gaps between segments", () => {
+    const m = measureTrack([seg([1000, 37.5, -122.5], [2000, 37.51, -122.5]), seg([9000, 38, -122.6], [NaN, 38.01, -122.6])]);
+    expect(m.distance / 1852).toBeCloseTo(1.2, 1);
+    expect(m).toMatchObject({ start: 1000, end: 9000, count: 4, bbox: [-122.6, 37.5, -122.5, 38.01] });
+  });
+  it("have no start or end without times", () => expect(measureTrack([seg([NaN, 37, -122], [NaN, 38, -122])])).toMatchObject({ start: null, end: null }));
+  it("and folders are told from something else", () => {
+    const t = track([seg([1, 37, -122], [2, 38, -122])]).track;
+    expect(asTrack(t)).toEqual(t);
+    expect(asFolder(folder())).toEqual(folder());
+    for (const bad of [null, 1, {}, { ...t, bbox: [1, 2] }, { ...t, start: "x" }, { ...t, distance: NaN }]) expect(asTrack(bad)).toBeNull();
+    for (const bad of [null, 1, {}, { ...folder(), name: 1 }, { ...folder(), hidden: 1 }]) expect(asFolder(bad)).toBeNull();
+  });
+});
+
+describe("folders", () => {
+  it("hide what is in them, without changing it", () => {
+    expect(isShown({}, folder())).toBe(true);
+    expect(isShown({}, folder({ hidden: true }))).toBe(false);
+    expect(isShown({ hidden: true }, null)).toBe(false);
+  });
+  it("give their colour to what has none of its own", () => {
+    const f = folder({ color: "green" });
+    expect(hexOf({}, f)).toBe("#2e7d32");
+    expect(hexOf({ color: "blue" }, f)).toBe("#1e6fe0");
+    expect(hexOf({ color: "mauve" }, f)).toBe("#2e7d32");
+    expect(hexOf({ color: "toString" }, null)).toBe(DEFAULT_HEX);
+  });
+});
+
+describe("the list", () => {
+  const item = (over: Partial<Mark>): Item => ({ kind: "mark", ...mark(over) });
+  it("finds every word, in name, note, type or folder", () => {
+    const i = item({ name: "Peñón", note: "West ledge" });
+    for (const q of ["", "penon", "LEDGE fish", "pedro west "]) expect(matches(i, folder(), q)).toBe(true);
+    expect(matches(i, folder(), "ledge east")).toBe(false);
+    expect(matches(i, null, "pedro")).toBe(false);
+  });
+  it("sorts by name with numbers, time or distance", () => {
+    const items = [item({ name: "Mark 10", lat: 37.6 }), item({ name: "Mark 9", lat: 37.8, created: "2026-12-20T00:00:00Z" }), item({ name: "mark 1", lat: 37.5 })];
+    const names = (s: "name" | "newest" | "nearest") => sortItems(items, s, [-122.5, 37.79]).map((i) => i.name);
+    expect(names("name")).toEqual(["mark 1", "Mark 9", "Mark 10"]);
+    expect(names("newest")).toEqual(["Mark 9", "mark 1", "Mark 10"]);
+    expect(names("nearest")).toEqual(["Mark 9", "Mark 10", "mark 1"]);
+  });
+  it("writes durations", () => expect([2_700_000, 7_800_000].map(formatDuration)).toEqual(["45 min", "2 h 10 min"]));
+});
+
+describe("importing", () => {
+  const drift = track([seg([1000, 37.5, -122.5], [2000, 37.51, -122.5])]);
+  it("puts several items of another app in a folder named after the file", () => {
+    const a = add(lib(), found({ marks: [mark()], tracks: [drift] }));
+    expect(a.folders.map((f) => f.name)).toEqual(["Trip"]);
+    expect([a.marks[0]!.folder, a.tracks[0]!.track.folder]).toEqual([a.folders[0]!.id, a.folders[0]!.id]);
+  });
+  it("puts a single one in no folder", () => expect(add(lib(), found({ marks: [mark()] }))).toMatchObject({ folders: [], marks: [mark()] }));
+  it("uses a folder of the same name that is here", () => {
+    const a = add(lib({ folders: [folder({ id: "x", name: "Trip" })] }), found({ marks: [mark(), mark({ name: "B" })] }));
+    expect([a.folders.length, a.marks[1]!.folder]).toEqual([0, "x"]);
+  });
+  it("restores the folders of our own files, those with something new only", () => {
+    const f = found({ own: true, folders: [folder(), folder({ id: "g", name: "Old" })], marks: [mark({ folder: "f" }), mark({ name: "B" })] });
+    const a = add(lib(), f);
+    expect([a.folders.map((x) => x.name), a.marks.map((m) => m.folder)]).toEqual([["Pedro"], ["f", undefined]]);
+  });
+  it("knows a track again after it was renamed", () => {
+    const have = lib({ tracks: [{ ...drift.track, name: "Renamed" }] });
+    expect(add(have, found({ tracks: [drift] })).tracks).toEqual([]);
+    expect(add(lib(), found({ tracks: [drift, drift] })).tracks.length).toBe(1);
+  });
+});

@@ -182,10 +182,11 @@ async function main() {
     addLayers(map, manifest, url);
     wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
-    tools.marks = wireMarks(map, readout.show, readout.goTo);
+    tools.marks = wireMarks(map, readout);
     tools.measure = wireMeasure(map);
     if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
-    map.addControl(toolbar([["Marks", ICON_MARKS, tools.marks.openList]]), "top-right");
+    map.addControl(toolbar([["Mark my position", ICON_SAVE_HERE, tools.marks.saveHere]]), "top-right");
+    map.addControl(toolbar([["Marks and tracks", ICON_LIBRARY, tools.marks.openList]]), "top-right");
   });
   const tools: Tools = {};
   const readout = wireReadout(map, dem, manifest, tools);
@@ -503,7 +504,9 @@ function scaleControl(): IControl {
 
 const ICON_LAYERS = svg('<path d="M10 2.5l7.5 4.2L10 10.9 2.5 6.7zM2.5 10.2l7.5 4.2 7.5-4.2M2.5 13.6l7.5 4.2 7.5-4.2"/>');
 const ICON_LIVE = svg('<circle cx="10" cy="10" r="2"/><path d="M6.5 13.5a5 5 0 0 1 0-7M13.5 6.5a5 5 0 0 1 0 7M3.9 16.1a8.6 8.6 0 0 1 0-12.2M16.1 3.9a8.6 8.6 0 0 1 0 12.2"/>');
-const ICON_MARKS = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10z"/><circle cx="10" cy="8" r="1.8"/>');
+const ICON_SAVE_HERE = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10zM10 5.4v5.2M7.4 8h5.2"/>');
+/** A list, of a pin and a track: the library, not a button that drops a pin. */
+const ICON_LIBRARY = svg('<path d="M4.7 9.2S7.4 6.6 7.4 4.5a2.7 2.7 0 0 0-5.4 0c0 2.1 2.7 4.7 2.7 4.7zM1.8 17c.4-3.6 2.6-3.6 2.9-1.8s2.6 1.6 2.9-2M11 5.5h7.2M11 15h7.2"/>');
 
 /** A group of buttons on the right edge: [name, icon, action]. */
 function toolbar(items: [string, string, () => void][]): IControl {
@@ -537,6 +540,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     tap++;
     mark.remove();
     out.hidden = true;
+    tools.marks?.opened(null);
   };
   const measure = (from: LngLat) => {
     dismiss();
@@ -550,6 +554,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   const show = (at: LngLat) => {
     const id = ++tap;
     const saved = tools.marks?.at(map.project(at)) ?? null;
+    tools.marks?.opened(saved?.id ?? null);
     const ll = saved ? new LngLat(saved.lon, saved.lat) : at;
     mark.setLngLat(ll).addTo(map);
     // Everything but the depth is known now: show it at once, the depth when its tile is in.
@@ -564,7 +569,8 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       });
     const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
-    const found = () => [...confidenceNote(map, ll), ...name, ...note, ...navaidLines(map, ll), ...mpaLines(map, ll)];
+    const saving = saved && tools.marks?.justSaved(saved);
+    const found = () => [...confidenceNote(map, ll), ...name, ...(saving ? [saving.line] : []), ...note, ...(tools.marks?.tracksAt(map.project(ll)) ?? []), ...navaidLines(map, ll), ...mpaLines(map, ll)];
     let shown = found();
     body.replaceChildren(line, ...shown);
     // Tapped before all of it was in: a hazard or protected area must not stay unsaid.
@@ -579,7 +585,8 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       }, 700);
     if (!answersLoaded(map)) lookAgain();
     const { marks } = tools;
-    actions.replaceChildren(
+    if (saving) actions.replaceChildren(button("Edit mark", () => marks?.edit(saved)), saving.undo);
+    else actions.replaceChildren(
       ...(marks ? [button(saved ? "Edit mark" : "Save mark", () => marks.edit(saved ?? ll))] : []),
       ...(tools.measure ? [button("Measure", () => measure(ll))] : []),
       button("Sun, weather", () => openSun(ll.lat, ll.lng)),
@@ -598,7 +605,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     else if (tools.measure?.active()) tools.measure.add(ev.lngLat);
     else show(ev.lngLat);
   });
-  out.append(closeButton("Close depth readout", dismiss));
+  out.append(closeButton("Close", dismiss));
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
     const info = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
@@ -623,6 +630,15 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
   return {
     show,
     showWhenDrawn,
+    dismiss,
+    /** Something that isn't about a spot: a track. */
+    card(lines: Node[], buttons: HTMLButtonElement[]) {
+      tools.measure?.stop();
+      dismiss();
+      body.replaceChildren(...lines);
+      actions.replaceChildren(...buttons);
+      out.hidden = false;
+    },
     goTo(ll: LngLat) {
       tools.measure?.stop();
       showWhenDrawn(ll);

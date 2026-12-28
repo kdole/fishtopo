@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, formatTime, mapDate, sunTimes, windyUrl } from "./sun";
+import { addDays, formatSpan, formatTime, mapDate, sunTimes, windyUrl } from "./sun";
 
 // US Naval Observatory, aa.usno.navy.mil/api/rstt/oneday at 37.6, -122.515, in PST (UTC-8) all year
 const USNO: Record<string, [string, string, string, string]> = {
@@ -28,4 +28,12 @@ describe("sun times", () => {
   });
   it("links to windy.com", () =>
     expect(windyUrl(37.6, -122.515)).toBe("https://www.windy.com/37.600/-122.515/waves?37.600,-122.515,10"));
+});
+
+describe("spans of time", () => {
+  const span = (a: string, b: string) => formatSpan(new Date(a), new Date(b)).replace(/\u202f/g, " ");
+  it("have the date only if it changes at the map", () => {
+    expect(span("2026-12-20T15:00:00Z", "2026-12-21T01:10:00Z")).toBe("7:00 AM PST to 5:10 PM PST");
+    expect(span("2026-12-20T15:00:00Z", "2026-12-21T09:10:00Z")).toMatch(/^Dec 20, 2026.* to Dec 21, 2026.*1:10 AM$/);
+  });
 });
