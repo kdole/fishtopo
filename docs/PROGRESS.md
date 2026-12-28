@@ -7,12 +7,12 @@ _Last updated: 2026-12-27. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261223T060405Z` live, `20261223T005055Z` the only one to roll back to; 4.6 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks with GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 182 (2026-12-25), app 110 (2026-12-27), all pass. Smoke tests pass on the live site in both browsers (last full run 2026-12-24).
+- **Tests:** pipeline 182 (2026-12-25), app 110 (2026-12-27), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-27: the coastline is downloaded once instead of twice in WebKit (ADR-087); pushed, live once the deploy is approved. To check: real Safari on the live site.
+- 2026-12-27: the coastline is downloaded once instead of twice in WebKit (ADR-087); live, checked in Safari (Krishna).
 - 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
 - 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
 - 2026-12-25: R2 cleaned up, 17.6 → 4.6 GB; `fishtopo prune` (ADR-085).
