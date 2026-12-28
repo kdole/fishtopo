@@ -46,7 +46,7 @@ Say which checks ran and which didn't.
 ## Ask Krishna first
 - `git commit` and `git push` (pushing app changes to main starts a deploy, which Krishna then approves on GitHub, ADR-075).
 - `fishtopo publish` (also `--rollback`) and `fishtopo prune --delete`: they change the live data. Also anything else that changes Cloudflare, R2 or GitHub settings.
-- `.claude/settings.json` asks before the push, publish, delete and deploy commands. It catches slips, not every way to write a command: the rule is this list.
+- `.claude/settings.json` asks before the publish, delete and deploy commands. Pushes don't prompt: auto mode is told (in `~/.claude/settings.json`) to block one Krishna didn't ask for. Both catch slips, not every way to write a command: the rule is this list.
 
 ## Gotchas
 - Use absolute paths in Bash (`/Users/krishna/Documents/code/fishtopo/...`); the working directory persists between calls.

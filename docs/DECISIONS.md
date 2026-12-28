@@ -880,6 +880,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - ARCHITECTURE split into an overview and `docs/architecture/`; no hand-kept file list, since every module says what it does. Known flaws in `docs/KNOWN-ISSUES.md`. This log has an index by topic, and replaced entries say so in their status.
 **Consequences:** A folder's `CLAUDE.md` loads only once a file there is read, so the root one says to read it. The `ask` rules match how a command is written: they catch slips, not every form. `publish --dry-run` asks too.
 **Alternatives:** pull requests with required checks (rejected in ADR-075); one file per ADR: the code names ADRs by number, and searching one file is as easy.
+**Update 2026-12-28:** `git push` no longer prompts every time (Krishna: too many prompts; a push was usually already asked for, and app deploys wait for approval on GitHub). A `soft_deny` rule for auto mode in `~/.claude/settings.json` blocks pushes Krishna didn't ask for. A model judges that, so it is less certain than a prompt. It isn't in the repo, since auto mode ignores rules in project settings. Publish, prune and wrangler still ask.
 
 ## ADR-087 — The coastline is downloaded once
 **2026-12-27 · Accepted** (Krishna, after `land.geojson` came second in Cloudflare's list of paths by data sent). Builds on ADR-065, ADR-066.
