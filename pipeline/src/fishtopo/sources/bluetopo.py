@@ -65,7 +65,10 @@ def fetch(
     """Tiles (and their attribute tables) under `bbox` (or a lon/lat geometry); their published SHA-256s go into `checksums`."""
     d = raw_dir / "bluetopo"
     checksums = {} if checksums is None else checksums
-    key = _latest_scheme_key(src_cfg["bucket_url"], src_cfg["scheme_prefix"])
+    if pin := src_cfg.get("scheme"):  # one release, not the newest (ADR-093)
+        key = src_cfg["scheme_prefix"] + pin
+    else:
+        key = _latest_scheme_key(src_cfg["bucket_url"], src_cfg["scheme_prefix"])
     gpkg = download(f"{src_cfg['bucket_url']}/{key}", d / "scheme" / Path(key).name)
     paths = []
     for t in tiles_for_bbox(gpkg, bbox):

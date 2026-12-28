@@ -17,6 +17,8 @@ SOURCE_CLASS = {
     "noaa_bag": 5,
     "usace": 6,
     "usgs_sfbay": 7,
+    "usgs_": 1,  # single surveys, like CSMP's (after usgs_sfbay: the first prefix that fits counts)
+    "noaa_topobathy": 1,
     "gmrt": 8,
 }
 N_CLASSES = 1 + max(SOURCE_CLASS.values())

@@ -17,7 +17,9 @@ old, new = [a for a in sys.argv[1:] if not a.startswith("--")]
 
 
 def pixels(data):
-    a = np.asarray(Image.open(io.BytesIO(data))).astype("float64")
+    im = Image.open(io.BytesIO(data))
+    # an opaque tile is stored without alpha: give it one, so it compares with one that has some
+    a = np.asarray(im if dem else im.convert("RGBA")).astype("float64")
     if dem:
         return (a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768)[..., None]
     if a.shape[2] == 4:  # colour under transparent pixels doesn't show

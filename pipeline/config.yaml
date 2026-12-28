@@ -435,7 +435,7 @@ regions:
     min_zoom: 6               # relief from z6: the map opens on the whole region (ADR-066)
     max_zoom: 16
     relief_max_zoom: 17
-    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, csmp_drakesbay, csmp_pointreyes, csmp_tomales, csmp_bodega, csmp_fortross, csmp_saltpoint, csmp_pigeonpoint, csumb_sangregorio, csmp_sangregorio, csmp_scottcreek, csmp_santacruz, csmp_aptos, csmp_montereycanyon, csmp_monterey, csumb_bigsur, csmp_aptos_3m, csmp_montereycanyon_5m, csmp_monterey_5m, usace_2010, usace_2014, usgs_sfbay, bluetopo, gmrt]
+    sources: [noaa_bag, csmp_pacifica, csmp_halfmoonbay, csmp_sanfrancisco, csmp_bolinas, csmp_drakesbay, csmp_pointreyes, csmp_tomales, usgs_tomales, csmp_bodega, csmp_fortross, csmp_saltpoint, csmp_pigeonpoint, csumb_sangregorio, csmp_sangregorio, csmp_scottcreek, csmp_santacruz, csmp_aptos, csmp_montereycanyon, csmp_monterey, csumb_bigsur, csumb_cabrillo, usgs_rittenburg, csumb_cordell, usgs_escarpment, csmp_aptos_3m, csmp_montereycanyon_5m, csmp_monterey_5m, usace_2010, usace_2014, usgs_sfbay, bluetopo, noaa_topobathy, gmrt]
 
 # Merge priority, high → low (ADR-018). BlueTopo's modern surveys are one layer; its low-confidence areas are filled after the merge (ADR-022).
 priority:
@@ -447,6 +447,7 @@ priority:
   - {source: csmp_drakesbay, erode_edge_m: 4}   # Duxbury → Point Reyes
   - {source: csmp_pointreyes, erode_edge_m: 4}  # Point Reyes, both sides
   - {source: csmp_tomales, erode_edge_m: 4}     # Point Reyes Beach → Tomales Point
+  - {source: usgs_tomales, erode_edge_m: 4}     # Tomales Bay south of the CSMP grid (ADR-090)
   - {source: csmp_bodega, erode_edge_m: 4}      # Tomales Point → Bodega Head and north
   - {source: csmp_fortross, erode_edge_m: 4}    # Bodega Head → Salt Point
   - {source: csmp_saltpoint, erode_edge_m: 4}   # → Gualala
@@ -459,6 +460,11 @@ priority:
   - {source: csmp_montereycanyon, erode_edge_m: 4}
   - {source: csmp_monterey, erode_edge_m: 4}
   - {source: csumb_bigsur, erode_edge_m: 4}   # Point Lobos → past Point Sur
+  - {source: csumb_cabrillo, erode_edge_m: 4}   # Point Cabrillo, 1 m (ADR-090)
+  - {source: usgs_rittenburg, erode_edge_m: 4}  # Rittenburg Bank, 2 m
+  - source: csumb_cordell                       # Cordell Bank, 3 m; its outermost beams are noisy
+    erode_edge_m: 15
+    drop_scraps: {max_m2: 5000, within_m: 250}  # single cells of B00016, 4-6 m too deep, stood as pits beside it
   - {source: csmp_aptos_3m, erode_edge_m: 4}
   - {source: csmp_montereycanyon_5m, erode_edge_m: 4}
   - {source: csmp_monterey_5m, erode_edge_m: 4}
@@ -466,6 +472,8 @@ priority:
   - {source: usace_2014}                        # topobathy lidar: surf zone, rocks, beaches (ADR-053)
   - {source: usgs_sfbay}                        # SF Bay: sonar of 1999-2020, interpolated between its swaths (ADR-058)
   - {source: bluetopo}
+  - {source: usgs_escarpment, erode_edge_m: 4}  # Farallon Escarpment, 10 m: below BlueTopo's modern 4 m surveys on the shelf (ADR-090)
+  - {source: noaa_topobathy, clean_edge_px: 2}  # only where BlueTopo has no modern survey (ADR-090)
   - {source: gmrt}                              # deep water BlueTopo only has chart soundings for (ADR-060)
 # Normalize → merge runs per block (ADR-020, ADR-027); each block is merged with this overlap, then cut back.
 blocks:
@@ -536,6 +544,9 @@ sources:
     url: https://pubs.usgs.gov/ds/781/OffshoreTomalesPoint/data/Bathymetry_OffshoreTomalesPoint.zip
     tif: Bathymetry_OffshoreTomalesPoint/Bathymetry_OffshoreTomalesPoint.tif
     vertical_datum: NAVD88
+    adjust:                         # inside Tomales Bay it is 1.7 m too deep, in the right place (ADR-090)
+      - add_m: 1.7
+        area: [[-122.9846, 38.2401], [-122.9846, 38.2315], [-122.9749, 38.2180], [-122.9429, 38.1819], [-122.9178, 38.1458], [-122.8916, 38.1098], [-122.8175, 38.0917], [-122.8173, 38.1728], [-122.9143, 38.2400]]
   csmp_bodega:
     url: https://pubs.usgs.gov/ds/781/OffshoreBodegaHead/data/Bathymetry_OffshoreBodegaHead.zip
     tif: Bathymetry_OffshoreBodegaHead/Bathymetry_OffshoreBodegaHead.tif
@@ -607,6 +618,54 @@ sources:
       soberanes: {zip: BigSur2006update/SoberanesPt/SoberanesPt_2mbathy_hill_slope.zip, grid: ArcViewGrids/sp_2mbathy}
       hurricane: {zip: BigSur2006update/HurricanePt/HurricanePt_2mbathy_hill_slope.zip, grid: ArcViewGrids/hp_2mbathy}
       pointsur: {zip: BigSur2006update/PointSur/PointSur_2mbathy_hill_slope.zip, grid: ArcViewGrids/ps_2mbathy}
+      kasler: {zip: BigSur2006update/KaslerPt/KaslerPt_2mbathy_hill_slope.zip, grid: ArcViewGrids/kp_2mbathy}   # Rocky Point → Hurricane Point (ADR-090)
+  csumb_cabrillo:                   # ADR-090; `edge_m`: the grid's edges at k·res + this, so it lands on a level's own lattice
+    url: https://web.archive.org/web/20100716id_/http://arcims.csumb.edu/DATA_DOWNLOAD
+    dir: csumb
+    vertical_datum: MLLW
+    grids:
+      cabrillo: {zip: ptcab_1mbathy.zip, grid: ptcab_1mbathy, edge_m: 0.5, fill_holes_m2: 500}
+  csumb_cordell:                    # 2006; within about 1 m of NOAA's modern sonar around it, by way of the 1985 surveys (ADR-090)
+    url: https://web.archive.org/web/20100716id_/http://arcims.csumb.edu/DATA_DOWNLOAD
+    dir: csumb
+    vertical_datum: MLLW
+    grids:
+      cordell: {zip: CordellBank2006/CordellBank06_3mbathy_hill_slope.zip, grid: cb2_3mbathy, fill_holes_m2: 1000}
+  usgs_tomales:                     # USGS OFR 2008-1237 (ADR-090)
+    url: https://pubs.usgs.gov/of/2008/1237/data
+    dir: usgs_grids
+    vertical_datum: NAVD88
+    grids:
+      tomales:
+        zip: tb_bathy_asc.zip
+        grid: tb_bathy.asc
+        edge_m: 2
+        adjust:                     # cut north of 38.18° N: toward the mouth it slides up to 70 m south of its place
+          - area: [[-123.05, 38.18], [-122.80, 38.18], [-122.80, 38.26], [-123.05, 38.26]]
+  usgs_rittenburg:                  # USGS OFR 2014-1234 (ADR-090)
+    url: https://pubs.usgs.gov/of/2014/1234/data
+    dir: usgs_grids
+    vertical_datum: NAVD88
+    grids:
+      rittenburg: {zip: USGS_rittenburgbank_bathy_2m.zip, grid: usgs_rittenburgbank_bathy_2m.asc, fill_holes_m2: 1000}
+  usgs_escarpment:
+    url: https://pubs.usgs.gov/of/2014/1234/data
+    dir: usgs_grids
+    vertical_datum: NAVD88
+    grids:
+      escarpment: {zip: USGS_escarpment_bathy_10m.zip, grid: USGS_escarpment_bathy_10m.asc}
+  noaa_topobathy:                   # NOAA's 2009-2011 merged lidar and sonar, gaps left empty (ADR-090)
+    url: https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/dem/California_Topobathy_DEM_2011_2616
+    vrt: California_Topobathy_DEM_2011_EPSG-26910.vrt
+    vertical_datum: NAVD88
+    out_level: [2.0, 0.0]
+    max_elev_m: -1.5                # above this: land, surf, the lidar's sea surface
+    min_area_m2: 2000
+    areas:                          # [W, S, E, N] where it has something the surveys above it lack
+      - [-122.0200, 36.2940, -121.8829, 36.5362]
+      - [-123.6780, 38.6486, -123.3863, 38.8932]
+      - [-123.8413, 39.3369, -123.8071, 39.3912]
+      - [-123.8426, 39.4450, -123.7912, 39.5265]
   csmp_aptos_3m:
     url: https://cmgds.marine.usgs.gov/data/csmp/OffshoreAptos/data/BathymetryB_CSUMB_OffshoreAptos.zip
     tif: BathymetryB_CSUMB_OffshoreAptos/BathymetryB_CSUMB_OffshoreAptos/BathymetryB_CSUMB_OffshoreAptos.tif
@@ -655,6 +714,9 @@ sources:
   bluetopo:
     bucket_url: https://noaa-ocs-nationalbathymetry-pds.s3.amazonaws.com
     scheme_prefix: BlueTopo/_BlueTopo_Tile_Scheme/
+    # The release to use; without this, the newest. 2026-12-24 dropped 43 km² (San Rafael canal, South Bay
+    # sloughs) and added nothing. NOAA has deleted this one: it's only in data/raw/bluetopo (ADR-093)
+    scheme: BlueTopo_Tile_Scheme_20261222_151712.gpkg
     modern_min_year: 1990           # older surveys, *.interpolated and chart-derived = low confidence
     modern_max_h_uncert_m: 100      # and coarser compilations: GMRT's 61 m grid (500 m in the RAT; multibeam 5 m) drew a waffle (ADR-040)
     low_confidence_sigma_m: 20      # smoothing there (TIN facets, sparse soundings): the least, for any survey

@@ -11,7 +11,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Security:** 071, 075, 077, 083, 087
 - **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
 - **Datum:** 004, 030, 058
-- **Sources and their ranking:** 005, 010, 018, 019, 036, 037, 041, 053, 058, 059, 060, 064, 068
+- **Sources and their ranking:** 005, 010, 018, 019, 036, 037, 041, 053, 058, 059, 060, 064, 068, 090, 093
 - **Merge, seams, fills:** 010, 021, 022, 032, 034, 040, 052, 054, 067, 069
 - **Land mask and coast:** 011, 039
 - **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067
@@ -916,6 +916,21 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** Marks load asynchronously. Marks on fishtopo.com don't appear in the apps by themselves (another origin): they move by GPX. The browser stays a place that can lose data; the apps are the durable one.
 **Alternatives:** tracks in IndexedDB and marks left in `localStorage`: two stores to manage and back up; SQLite in the browser: a large download, on the same clearable storage; accounts and sync: a non-goal (PLAN).
 
+## ADR-090 — Surveys for the gaps other charts fill; NOAA's statewide merge under the modern surveys
+**2026-12-27 · Accepted** (Krishna asked for the areas and for before/after pictures before publishing; details my call). Adds to ADR-064.
+**Context:** Navionics showed detail where we interpolated old soundings: Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay. The surveys are public, but outside BlueTopo and the USGS map areas.
+**Decision:**
+- Single survey grids join the CSMP ones, above BlueTopo: CSUMB Point Cabrillo (1 m), Kasler Point (2 m), Cordell Bank (3 m), USGS Rittenburg (2 m), Tomales Bay (4 m). A coarse one ranks below: the Farallon Escarpment (10 m) sits just under BlueTopo's modern 4 m surveys. Above them it blurred 16 km² of shelf and left a false crease where the two met.
+- NOAA's 2009–2011 merged grid ranks below BlueTopo's modern surveys, so it can only replace interpolated water. Only `areas` where it adds something are read, averaged to 2 m, nothing above −1.5 m.
+- Tomales Bay: USGS published one survey twice, once in the wrong depth (CSMP, 1.7 m too deep) and once in the wrong place (OFR 2008-1237, up to 70 m off near the mouth). We keep CSMP and raise it; the other is used only south of 38.18° N.
+- A new source is checked against independent surveys for depth **and** sideways shift: the Tomales shift showed only as red and blue pairs along the channels in the difference picture.
+- `fill_holes_m2`: pinholes inside a survey are filled from its own depths before its edge is trimmed, which would widen them.
+- `tidy_bluetopo` in the merge, set per source in `priority`: `clean_edge_px` drops BlueTopo's survey cells beside its chart fill or a topo-only lidar's sea surface where the new source has data. Resampling mixes the two, and the blend carried that false slope on: a ridge up to 12 m high across Caspar's cove. `drop_scraps` drops small leftovers of old sonar beside a new survey: single cells of B00016 stood as pits 4–6 m deep around Cordell Bank.
+- Checked against NOAA's chart soundings, where the depth changed: off Point Cabrillo the typical error went from 3.4 to 1.8 m, and soundings shown more than 3 m too shallow from 62 to 14; in Tomales Bay from 1.5 to 0.4 m. Near Fort Bragg (1.2 → 1.5 m) and Big Sur (1.2 → 1.9 m, mostly deeper; more than 3 m too shallow 23 → 31) it rose: there the old fill was drawn from the same soundings, and charts lean shallow, so that isn't an independent check.
+- `notebooks/changes.py` compares two merges block by block and draws every area with major changes. It doesn't show lost detail when the depths agree: also count the area where a modern survey gave way to a coarser one (tiles missing at a deep zoom gave it away).
+**Consequences:** Every block merges again once (new code). The Farallon Islands still wait for CSUMB's 2007 grid. The 1985 surveys around Cordell are too deep (KNOWN-ISSUES).
+**Alternatives:** NOAA's merged grid above BlueTopo: it holds older versions of surveys we have; NOAA's 1 m grids of 2007–2009 (~4 GB): 1 m only in the shallows, later; the OFR grid moved into place near the mouth: its shift isn't constant.
+
 ## ADR-091 — Backup and sync in the user's own storage
 **2026-12-27 · Proposed** (Krishna's idea: synced and backed up, without us storing or being liable for the data). Builds on ADR-089; to be built after the apps.
 **Context:** Marks and tracks live on one device. Without accounts, a lost phone or a cleared browser loses them. Fishing spots are private: we don't want to hold them.
@@ -930,3 +945,10 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - iCloud (CloudKit): good on iPhones, but nothing for Android's app. Maybe a second provider.
 - Dropbox: its sign-in needs no server either; fewer people have it.
 - Encrypted copies on our Cloudflare, unlocked by a code or QR as in live sharing (ADR-082): the easiest to use, no sign-in, all platforms. But we would store people's data, if unreadable, and a lost code loses it. The one to choose if Drive's sign-in puts people off.
+
+## ADR-093 — BlueTopo pinned to one release; a newer one only after a comparison
+**2026-12-27 · Accepted** (my call, from Krishna's "careful about regressions"). Changes ADR-010's "newest tiles".
+**Context:** Every full build took NOAA's newest release. Between 22 and 24 December it replaced 182 of our 446 tiles. Compared cell by cell, those lost 43 km² of data, land included, and gained none: on the map, San Rafael's canal, sloughs at the south end of the bay, and the shore strip near Oakland's airport went missing.
+**Decision:** `sources.bluetopo.scheme` names the release: the one the live build of 2026-12-22 used. Moving to a newer one is a change of its own: build, `notebooks/changes.py`, look, then keep or not.
+**Consequences:** Builds no longer change by themselves. NOAA deletes old releases, so the pinned tiles exist only in `data/raw/bluetopo`: losing that folder means moving to the newest release. Corrections by NOAA reach us only when we look.
+**Alternatives:** the newest release with the old one under it: keeps both, but also keeps what NOAA removed on purpose; worth a look if a later release brings new surveys.

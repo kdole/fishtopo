@@ -35,6 +35,8 @@ def fetch(src_cfg: dict, raw_dir: Path) -> list[Path]:
         tif = fix_georef(tif, src_cfg["georef"]["crs"], src_cfg["georef"]["origin"])
     if "resampled" in src_cfg:
         tif = restored(tif, src_cfg["resampled"])
+    if "adjust" in src_cfg:
+        tif = adjusted(tif, src_cfg["adjust"])
     if "heave" in src_cfg:
         tif = without_heave(tif, src_cfg["heave"])
     if "upsampled" in src_cfg:
@@ -85,6 +87,26 @@ def derived(src: Path, tag: str, how: dict, make) -> Path:
         d.write(z, 1)
     tmp.replace(dst)
     return dst
+
+
+def adjusted(src: Path, areas: list[dict]) -> Path:
+    """`src` corrected inside lon/lat polygons (`area`) where it's known to be wrong: raised by `add_m`,
+    or cut out where that isn't given."""
+    from rasterio.features import geometry_mask
+    from rasterio.warp import transform_geom
+
+    with rasterio.open(src) as s:
+        crs = s.crs
+
+    def make(z, tr):
+        for a in areas:
+            ring = [*a["area"], a["area"][0]]
+            g = {"type": "Polygon", "coordinates": [ring]}
+            inside = ~geometry_mask([transform_geom("EPSG:4326", crs, g)], z.shape, tr)
+            z[inside] += a.get("add_m", np.nan)
+        return z, tr
+
+    return derived(src, "adjusted", {"adjust": areas}, make)
 
 
 def without_heave(src: Path, how: dict) -> Path:

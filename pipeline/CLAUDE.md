@@ -18,6 +18,7 @@ How it works: `docs/architecture/pipeline.md`; publishing: `docs/architecture/pu
 ### Looking and comparing
 - Tiles without the app: `uv run python notebooks/preview.py data/out/pedro-point/bathy-relief.pmtiles 16 OUT.png`
 - A merge change leaves the DEM unchanged: copy `data/work/<region>/` aside first, then `uv run python notebooks/compare_dem.py OLD_DIR data/work/<region> [block_size_m]`
+- Two merges, block by block, with before/after pictures of every area with major changes: `uv run --with matplotlib python notebooks/changes.py OLD_WORK data/work/<region> OUT_DIR` (~1 min; ADR-090)
 - Steps along block edges: `uv run python notebooks/block_seams.py REGION` (~20 s; `norcal` takes many minutes)
 - Two builds' tiles: `uv run python notebooks/compare_tiles.py OLD NEW [--dem]`
 - Region polygon for an open-coast region (prints YAML vertices): `uv run python notebooks/make_polygon.py data/raw/osm/coastline_<region>.json OUT.png [--south S] [--north N] [--bbox W S E N]`; `norcal`'s stages: `uv run python notebooks/make_stage_polygon.py OUT.png [--south S] [--north N]`

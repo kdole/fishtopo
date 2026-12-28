@@ -38,7 +38,9 @@ STEPS = (
     *LAYER_STEPS,
 )  # confidence: needs the merge (ADR-073)
 OPT_IN_STEPS = ("land-topo", "land-photo")  # only when named: big downloads (ADR-050)
-CSUMB_ATTRIBUTION = "Seafloor off San Gregorio and Big Sur: Seafloor Mapping Lab, California State University Monterey Bay."
+CSUMB_ATTRIBUTION = "Seafloor off San Gregorio, Big Sur, Point Cabrillo and Cordell Bank: Seafloor Mapping Lab, California State University Monterey Bay."
+USGS_ATTRIBUTION = "Tomales Bay, Rittenburg Bank and Farallon Escarpment: U.S. Geological Survey (OFR 2008-1237, 2014-1234)."
+TOPOBATHY_ATTRIBUTION = "Gaps near shore: NOAA 2009-2011 California topobathy."
 BATHY_ATTRIBUTION = "Bathymetry: NOAA surveys H12110/H12113, USGS / CSUMB Seafloor Mapping Lab (CSMP), USACE JALBTCX lidar, NOAA BlueTopo. Not for navigation."
 SFBAY_ATTRIBUTION = (
     "SF Bay: U.S. Geological Survey (Fregoso, Jaffe and Foxgrover 2021)."
@@ -323,6 +325,8 @@ def bathy_attribution(sources) -> str:
     extra = [
         ("usgs_sfbay", SFBAY_ATTRIBUTION),
         ("csumb_bigsur", CSUMB_ATTRIBUTION),
+        ("usgs_rittenburg", USGS_ATTRIBUTION),
+        ("noaa_topobathy", TOPOBATHY_ATTRIBUTION),
         ("gmrt", GMRT_ATTRIBUTION),
     ]
     return " ".join([*(a for n, a in extra if n in sources), BATHY_ATTRIBUTION])

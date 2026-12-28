@@ -35,7 +35,17 @@ from .config import (
     levels,
     need_level,
 )
-from .sources import bluetopo, csmp, csumb, gmrt, land, noaa_bag, usace, usgs_sfbay
+from .sources import (
+    bluetopo,
+    csmp,
+    csumb,
+    gmrt,
+    land,
+    noaa_bag,
+    noaa_topobathy,
+    usace,
+    usgs_sfbay,
+)
 
 log = logging.getLogger(__name__)
 
@@ -62,8 +72,10 @@ def fetch(cfg: dict, reg: Region, raw: Path, checksums: dict | None = None) -> d
             got[name] = usace.fetch(s, raw, reg.area_lonlat())
         elif name == "usgs_sfbay":
             got[name] = usgs_sfbay.fetch(s, raw, reg.area_lonlat())
-        elif name.startswith("csumb"):
+        elif name.startswith(("csumb", "usgs_")):  # single grids in zips
             got[name] = csumb.fetch(s, raw)
+        elif name == "noaa_topobathy":
+            got[name] = noaa_topobathy.fetch(s, raw, reg.area_lonlat())
         elif name == "gmrt":
             got[name] = gmrt.fetch(s, raw, reg.area_lonlat())
         else:
@@ -602,6 +614,47 @@ def erode_edges(z: np.ndarray, px: int) -> np.ndarray:
     return np.where(keep, z, np.nan)
 
 
+def tidy_bluetopo(
+    prio: list[dict], ordered: list[np.ndarray], layers: dict, res: float
+) -> None:
+    """Drop the BlueTopo survey pixels that would spoil the merge beside another source (ADR-090), in
+    `ordered`. By that source's `priority` entry:
+    - `clean_edge_px`: where it has data, those this near BlueTopo's low-confidence water, chart fill or
+      a topo-only lidar's sea surface (ADR-041): resampling mixed the two, and the feather would carry
+      the false slope on into this source's data;
+    - `drop_scraps`: {max_m2, within_m}: pieces up to this size, this near its data. A few old soundings
+      metres off would stand as pits in the fill beside a new survey."""
+    from scipy.ndimage import binary_dilation, distance_transform_edt, label
+
+    at = {p["source"]: i for i, p in enumerate(prio)}
+    if "bluetopo" not in at:
+        return
+    for p, z in zip(prio, list(ordered)):
+        has = ~np.isnan(z)
+        bt = ordered[at["bluetopo"]]
+        if not has.any() or np.isnan(bt).all():
+            continue
+        drop = np.zeros(z.shape, dtype=bool)
+        if px := p.get("clean_edge_px"):
+            low = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0) > 2
+            drop |= has & binary_dilation(low, iterations=px)
+        if scraps := p.get("drop_scraps"):
+            lab, _ = label(~np.isnan(bt), np.ones((3, 3)))
+            small = np.bincount(lab.ravel()) * res**2 <= scraps["max_m2"]
+            small[0] = False
+            scrap = small[lab] & (
+                distance_transform_edt(~has) * res <= scraps["within_m"]
+            )
+            if scrap.any():  # to the fill, as the old soundings around them
+                t, c = ("bluetopo_trend", None, 0, 0), ("bluetopo_class", None, 0, 0)
+                across = int(np.ceil(np.sqrt(scraps["max_m2"]) / res))
+                layers[t] = np.where(scrap, merge.extend(layers[t], across), layers[t])
+                layers[c] = np.where(scrap, 4, layers[c])
+                drop |= scrap
+        if drop.any():
+            ordered[at["bluetopo"]] = np.where(drop, np.nan, bt)
+
+
 def _lattice(path: Path) -> tuple[float, float]:
     with rasterio.open(path) as d:
         res = abs(d.transform.a)
@@ -652,7 +705,9 @@ def normalize(
                 layers[("bluetopo_trend", None, 0, 0)] = empty
                 layers[("bluetopo_class", None, 0, 0)] = empty
             cells[name] = offsets[name] = empty
-        elif name.startswith(("csmp", "csumb", "usace", "usgs", "gmrt")):
+        elif name.startswith(
+            ("csmp", "csumb", "usace", "usgs", "gmrt", "noaa_topobathy")
+        ):
             layers[(name, None, 0, 0)], cells[name], offsets[name] = _stack_files(
                 paths, reg
             )
@@ -822,6 +877,7 @@ def merge_block(
         elif vd != "MLLW":
             raise ValueError(f"{p['source']}: unsupported vertical datum {vd}")
         ordered.append(z)
+    tidy_bluetopo(prio, ordered, layers, reg.res)
     tension = cfg["fill_tension_per_m2"] * reg.res**2
     z, layer_idx = merge.feather_merge(
         ordered, cfg["feather_m"] / reg.res, tension, cfg.get("fill_land_cap_m")
@@ -869,7 +925,7 @@ def merge_block(
             z = chart_rocks.raise_fill(
                 z, filled, rocks, reg.transform, cfg["chart_rocks"]
             )
-    # Class raster (merge.SOURCE_CLASS): 1 CSMP and CSUMB, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 7 USGS SF Bay, 8 GMRT, 0 none.
+    # Class raster (merge.SOURCE_CLASS): 1 CSMP, CSUMB, USGS and NOAA merged grids, 2/3/4 BlueTopo modern/chart/old, 5 NOAA BAG, 6 USACE lidar, 7 USGS SF Bay, 8 GMRT, 0 none.
     bt_cls = np.nan_to_num(layers[("bluetopo_class", None, 0, 0)], nan=0).astype(
         "uint8"
     )

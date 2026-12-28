@@ -4,9 +4,9 @@ Part of [ARCHITECTURE.md](../ARCHITECTURE.md). As built; the numbers are in `pip
 
 ## 1. Fetch
 
-- NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip (a grid with `georef` in config is read through `<tif>.georef.vrt` carrying the corrected CRS and corner, ADR-036; one with `upsampled` is split once into its true-resolution part and a smoothed coarse part on the 4 m lattice, `<stem>.split-<hash>.{native,coarse}.tif`, stacked finest first with per-pixel cell sizes, ADR-037); BlueTopo tiles from the newest tile-scheme GeoPackage (SHA-256 checked); OSM coastline for the padded bbox from Overpass.
+- NOAA survey BAGs from NCEI (each downloaded whole, cropped to the region grid + margin as `data/raw/noaa_bag/<grid>.<region>.tif`, then deleted; re-cropped if the bounds change); CSMP zip (a grid with `georef` in config is read through `<tif>.georef.vrt` carrying the corrected CRS and corner, ADR-036; one with `upsampled` is split once into its true-resolution part and a smoothed coarse part on the 4 m lattice, `<stem>.split-<hash>.{native,coarse}.tif`, stacked finest first with per-pixel cell sizes, ADR-037); BlueTopo tiles from the tile-scheme GeoPackage named in config (ADR-093; SHA-256 checked); OSM coastline for the padded bbox from Overpass.
 - Files already present are skipped.
-- Also, where a region's config lists them: CSUMB's own grids (ADR-064), USACE coastal lidar (ADR-053), USGS's SF Bay models (ADR-058), GMRT for deep water (ADR-060). One module each in `sources/`.
+- Also, where a region's config lists them: CSUMB's own grids (ADR-064), USACE coastal lidar (ADR-053), USGS's SF Bay models (ADR-058), GMRT for deep water (ADR-060), single survey grids of CSUMB and USGS (`sources/csumb.py`) and NOAA's 2009–2011 merged grid, below BlueTopo's modern surveys (ADR-090). A grid known to be wrong in one place is corrected or cut there by `adjust` polygons in config.
 
 ## Blocks, region extent and cache (steps 2–6)
 
@@ -41,7 +41,7 @@ Part of [ARCHITECTURE.md](../ARCHITECTURE.md). As built; the numbers are in `pip
 
 ## 5. Merge
 
-- NOAA BAG over CSMP over USACE lidar (ADR-053) over BlueTopo modern; low-confidence fills last, built on the coarser level's result with land reaching 30 m (ADR-052), then raised at charted rocks and islets (ADR-054) (`priority` in config; NOAA and CSMP edges trimmed 4 m); each layer unchanged up to its edge; within 60 m outside it, the lower surface is shifted by a tension-spline correction that matches the actual difference at the edge (ADR-021, ADR-022; solvers in `fill.py`).
+- NOAA BAG over CSMP over USACE lidar (ADR-053) over BlueTopo modern; low-confidence fills last, built on the coarser level's result with land reaching 30 m (ADR-052), then raised at charted rocks and islets (ADR-054) (`priority` in config; NOAA and CSMP edges trimmed 4 m; BlueTopo's smeared edge cells and small leftovers beside a new source dropped by `tidy_bluetopo`, ADR-090); each layer unchanged up to its edge; within 60 m outside it, the lower surface is shifted by a tension-spline correction that matches the actual difference at the edge (ADR-021, ADR-022; solvers in `fill.py`).
 - Then low-confidence areas are filled (ADR-034; `build.fill_low_confidence`): trend + a correction (merged surface − trend around the gap, known values above `fill_land_cap_m` taken as the cap, ADR-032) that fades to 0 within `fill_fade_m`: the known differences extended by a normalized Gaussian × smoothstep taper, joined to the exact edge by a tension-spline solve in a 6 px band.
 - Each pixel depends only on data within ~1.8 × `fill_fade_m`, so blocks match a whole-region build.
 - On a finer level the fill is solved only within `fine_blend_m` + 3 cells of data needing that level; farther fill pixels take the coarser result and bound the solve (`build.beyond_reach`).

@@ -1,17 +1,18 @@
 # Progress
 
-_Last updated: 2026-12-27. Current state only; the dated log is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
+_Last updated: 2026-12-28. Current state only; the dated log is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
 - **Live:** https://fishtopo.com (ADR-043), region `norcal`, the **full planned area**: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, land map 10 miles inland (ADR-057).
-- **Data on R2:** build `20261223T060405Z` live, `20261223T005055Z` the only one to roll back to; 4.6 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
+- **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks with GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 182 (2026-12-25), app 110 (2026-12-27), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 110 (2026-12-27), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-28: new surveys for the gaps Navionics fills (Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay, Fort Bragg → Gualala; ADR-090), BlueTopo pinned to one release (ADR-093). Live, after Krishna's look at the before/after pictures. Don't delete `data/raw/bluetopo`: NOAA no longer serves that release.
 - 2026-12-27: marks moved from `localStorage` to IndexedDB (ADR-089); built and tested, **not deployed**; try on a real iPhone.
 - 2026-12-27: order of work changed: tracks and marks on the web before the apps, no live updates at first (ADR-088).
 - 2026-12-27: the coastline is downloaded once instead of twice in WebKit (ADR-087); live, checked in Safari (Krishna).
@@ -50,6 +51,7 @@ In [PLAN §Order of work](PLAN.md); first up: managing marks and tracks on the w
 8. NAD83 → WGS84: all layers use the null transformation; pin one explicitly (matters beside OSM / GPS at z18)?
 
 ## Waiting for / watch
+- Better grids: the Farallon Islands (CSUMB's 2007 survey; Krishna emailed Carrie 2026-12-27) and SAF2010, Fort Bragg → Point Delgada (draft to Chris Goldfinger, OSU, 2026-12-28; raw files only at NCEI, data-sources.md).
 - MPA changes granted in October 2026 are in rulemaking: recheck §632 when they are adopted (ADR-055).
 - NOAA's end date for S-57, once announced (ADR-046).
 - CSUMB and USGS PCMSC, asked 2026-12-16: 1 m or native 2 m grids for CC-07 / 08 / 09, San Gregorio's 25 m part. Not needed any more for CC-07 / 08 at 2 m (ADR-064).
