@@ -1,7 +1,6 @@
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import {
-  deserialize,
   isMarkType,
   type Mark,
   MARK_TYPES,
@@ -9,31 +8,25 @@ import {
   newMarks,
   nextName,
   parseGpx,
-  serialize,
   toGpx,
 } from "../lib/marks";
+import { browserStore } from "../lib/store";
 import { button, h } from "./dom";
 import { closeSheet, openSheet } from "./sheet";
 
-const KEY = "fishtopo.marks";
+const store = browserStore();
 
-function load(): Mark[] {
-  const text = localStorage.getItem(KEY);
-  return text === null ? [] : deserialize(text);
-}
-
-/** Change the stored marks, starting from what's stored now (another tab may have changed them).
- * False, with a message, if they can't be read or written: nothing is overwritten then. */
-function change(fn: (marks: Mark[]) => Mark[]): boolean {
+/** Run a change to the stored marks. Null, with a message, if it couldn't be stored: nothing is changed then. */
+async function change<T>(work: Promise<T>): Promise<{ result: T } | null> {
   try {
-    localStorage.setItem(KEY, serialize(fn(load())));
+    const result = await work;
+    void navigator.storage?.persist?.().catch(() => false); // ask the browser not to clear it (ADR-049)
+    return { result };
   } catch (e) {
     console.error(e);
-    alert("Couldn't save. The browser's storage is full or blocked, or the saved marks can't be read.");
-    return false;
+    alert("Couldn't save. The browser's storage is full or blocked.");
+    return null;
   }
-  void navigator.storage?.persist?.().catch(() => false); // ask the browser not to clear it (ADR-049)
-  return true;
 }
 
 /** Map icon for `mark|<type>`: the type's emoji on a white disc. Null for other ids. */
@@ -69,7 +62,7 @@ export interface Marks {
 /** `show(ll)` puts the readout on a spot that's on screen; `goTo(ll)` moves the map there first. */
 export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: LngLat) => void): Marks {
   let marks: Mark[] = [];
-  let unreadable = false;
+  let unreadable = 0; // stored entries that can't be read; they are left as they are
   map.addSource("marks", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
     id: "marks",
@@ -89,15 +82,20 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
     paint: { "text-color": "#14284a", "text-halo-color": "#fff", "text-halo-width": 1.8 },
   });
 
-  const refresh = () => {
+  let asked = 0;
+  let shown = 0;
+  const refresh = async () => {
+    const id = ++asked;
+    let now: Awaited<ReturnType<typeof store.load>>;
     try {
-      marks = load();
-      unreadable = false;
+      now = await store.load();
     } catch (e) {
-      console.error("stored marks can't be read", e); // left as they are; change() refuses to overwrite them
-      marks = [];
-      unreadable = true;
+      console.error("stored marks can't be read", e);
+      now = { marks: [], unreadable: 1 };
     }
+    if (id < shown) return; // a later look came back first
+    shown = id;
+    ({ marks, unreadable } = now);
     (map.getSource("marks") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: marks.map((m) => ({
@@ -107,8 +105,8 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
       })),
     });
   };
-  refresh();
-  window.addEventListener("storage", (ev) => (ev.key === KEY || ev.key === null) && refresh()); // other tabs
+  void refresh();
+  store.onChange(() => void refresh()); // other tabs
 
   function edit(spot: LngLat | Mark) {
     const old = spot instanceof LngLat ? null : spot;
@@ -116,17 +114,19 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
     const name = h("input", { type: "text", maxLength: 80, value: old?.name ?? nextName(marks), autocomplete: "off" });
     const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
     let type: MarkType = old?.type ?? "spot";
+    let saving = false;
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === type });
       radio.addEventListener("change", () => (type = t));
       return h("label", {}, radio, h("span", {}, MARK_TYPES[t].emoji), MARK_TYPES[t].label);
     });
-    const done = () => {
+    const done = async () => {
       closeSheet();
-      refresh();
+      await refresh();
       show(ll);
     };
-    const save = () => {
+    const save = async () => {
+      const now = new Date().toISOString();
       const m: Mark = {
         id: old?.id ?? newId(),
         name: name.value.trim() || old?.name || nextName(marks),
@@ -134,15 +134,15 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
         note: note.value.trim(),
         lat: ll.lat,
         lon: ll.lng,
-        created: old?.created ?? new Date().toISOString(),
+        created: old?.created ?? now,
+        changed: now,
       };
       // An edited mark that another tab deleted meanwhile is put back.
-      const ok = change((all) => (all.some((x) => x.id === m.id) ? all.map((x) => (x.id === m.id ? m : x)) : [...all, m]));
-      if (ok) done();
+      if (await change(store.put([m]))) await done();
     };
-    const remove = () => {
+    const remove = async () => {
       if (!confirm(`Delete "${old!.name}"?`)) return;
-      if (change((all) => all.filter((x) => x.id !== old!.id))) done();
+      if (await change(store.remove(old!.id))) await done();
     };
     const form = h(
       "form",
@@ -154,18 +154,20 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
         "div",
         { className: "row" },
         h("button", { type: "submit", className: "primary" }, "Save"),
-        ...(old ? [button("Delete", remove, "danger")] : []),
+        ...(old ? [button("Delete", () => void remove(), "danger")] : []),
       ),
     );
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
-      save();
+      if (saving) return; // a second tap would add the mark twice
+      saving = true;
+      void save().finally(() => (saving = false));
     });
     openSheet(old ? "Edit mark" : "New mark", h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)), form);
   }
 
-  function openList(message = "") {
-    refresh();
+  async function openList(message = "") {
+    await refresh();
     const rows = [...marks]
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
       .map((m) => {
@@ -180,16 +182,16 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
     const file = h("input", { type: "file", accept: ".gpx,application/gpx+xml,application/xml,text/xml", hidden: true });
     file.addEventListener("change", async () => {
       const f = file.files?.[0];
-      if (f) openList(await importFile(f));
+      if (f) await openList(await importFile(f));
     });
     const out = button("Export GPX", () => void exportFile(marks));
     out.disabled = !marks.length;
     openSheet(
       "Marks",
       ...(message ? [h("div", { className: "message", role: "status" }, message)] : []),
-      rows.length
-        ? h("ul", { className: "mark-list" }, ...rows)
-        : h("div", {}, unreadable ? "Your marks can't be read in this browser. What is stored was left as it is." : "No marks yet. Tap the map, then Save mark."),
+      ...(rows.length ? [h("ul", { className: "mark-list" }, ...rows)] : []),
+      ...(rows.length || unreadable ? [] : [h("div", {}, "No marks yet. Tap the map, then Save mark.")]),
+      ...(unreadable ? [h("div", {}, "Some marks can't be read in this browser. What is stored was left as it is.")] : []),
       h("div", { className: "row" }, out, button("Import GPX", () => file.click()), file),
       h("div", { className: "hint" }, "Marks are kept only in this browser. Export them now and then as a backup."),
     );
@@ -208,7 +210,7 @@ export function wireMarks(map: MlMap, show: (ll: LngLat) => void, goTo: (ll: Lng
       return near[0]?.m ?? null;
     },
     edit,
-    openList: () => openList(),
+    openList: () => void openList(),
   };
 }
 
@@ -226,13 +228,9 @@ async function importFile(f: File): Promise<string> {
     return `Couldn't read ${f.name}: it isn't a GPX file.`;
   }
   if (!found.length) return `${f.name} has no waypoints.`;
-  let added = 0;
-  const ok = change((all) => {
-    const fresh = newMarks(all, found);
-    added = fresh.length;
-    return [...all, ...fresh];
-  });
-  if (!ok) return "Nothing was imported.";
+  const done = await change(store.add((have) => newMarks(have, found)));
+  if (!done) return "Nothing was imported.";
+  const added = done.result.length;
   const skipped = found.length - added;
   return `${added} imported${skipped ? `, ${skipped} already here` : ""}.`;
 }

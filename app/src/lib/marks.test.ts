@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deserialize, type Mark, newMarks, nextName, serialize, toGpx } from "./marks";
+import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, toGpx } from "./marks";
+
+/** The text the app stored until 2026-12: marks without a time of change. */
+const oldText = (...marks: Mark[]) => JSON.stringify({ version: 1, marks: marks.map(({ changed: _, ...m }) => m) });
 
 const mark = (over: Partial<Mark> = {}): Mark => ({
   id: "a",
@@ -9,16 +12,29 @@ const mark = (over: Partial<Mark> = {}): Mark => ({
   lat: 37.6,
   lon: -122.515,
   created: "2026-12-19T20:00:00.000Z",
+  changed: "2026-12-19T20:00:00.000Z",
   ...over,
 });
 
 describe("marks", () => {
-  it("survive storage", () => expect(deserialize(serialize([mark()]))).toEqual([mark()]));
-  it("refuse data they can't read in full", () => {
-    expect(() => deserialize("{")).toThrow();
-    expect(() => deserialize('{"version":2,"marks":[]}')).toThrow();
-    expect(() => deserialize(serialize([mark({ lat: 95 })]))).toThrow();
-    expect(() => deserialize(serialize([mark({ type: "toString" as "fish" })]))).toThrow();
+  it("are read from the old text, last changed when created", () => expect(readOldMarks(oldText(mark()))).toEqual([mark()]));
+  it("refuse an old text they can't read in full", () => {
+    expect(() => readOldMarks("{")).toThrow();
+    expect(() => readOldMarks("null")).toThrow();
+    expect(() => readOldMarks('{"version":2,"marks":[]}')).toThrow();
+    expect(() => readOldMarks('{"version":1,"marks":[null]}')).toThrow();
+    expect(() => readOldMarks(oldText(mark(), mark({ lat: 95 })))).toThrow();
+    expect(() => readOldMarks(oldText(mark({ type: "toString" as "fish" })))).toThrow();
+  });
+  it("move all at first, then only what the old app wrote since", () => {
+    const [a, b, c] = [mark(), mark({ id: "b" }), mark({ id: "c" })];
+    expect(movedMarks(null, oldText(a, b))).toEqual([a, b]);
+    expect(movedMarks(oldText(a, b), oldText(a, b))).toEqual([]);
+    expect(movedMarks(oldText(a, b), oldText(a, { ...b, name: "Reef" }, c))).toEqual([{ ...b, name: "Reef" }, c]);
+  });
+  it("tell a stored mark from something else", () => {
+    expect(asMark(mark())).toEqual(mark());
+    for (const bad of [null, 1, {}, mark({ lat: NaN }), { ...mark(), changed: undefined }]) expect(asMark(bad)).toBeNull();
   });
   it("number new names past the highest", () => {
     expect(nextName([])).toBe("Mark 1");

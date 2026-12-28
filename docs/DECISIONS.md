@@ -6,7 +6,7 @@ When a new entry replaces all or part of an old one, say so in the old one's sta
 This file is too long to read whole: pick from the index, then read that entry (`grep -n '^## ADR-042'`).
 
 ## Index by topic
-- **Repo, platforms, base map:** 001, 013, 048, 072
+- **Repo, platforms, base map:** 001, 013, 048, 072, 088
 - **Hosting, publishing, deploys:** 002, 003, 014, 042, 043, 044, 061, 075, 077, 085, 086
 - **Security:** 071, 075, 077, 083, 087
 - **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
@@ -18,6 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
+- **Marks and tracks:** 049, 088, 089, 091
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -458,13 +459,13 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** Positions read the same as on the chart plotter and on the radio. Future coordinate displays (waypoints, GPS position, GPX) use the same formatter.
 
 ## ADR-048 — Three platforms from one codebase: web, iOS, Android; for others too
-**2026-12-19 · Accepted** (Krishna: "I'm good with the 3-platform plan: web, ios, android. developer fee is OK"; "This is for others as well").
+**2026-12-19 · Accepted** (Krishna: "I'm good with the 3-platform plan: web, ios, android. developer fee is OK"; "This is for others as well"). Track recording "for the native apps first" replaced by ADR-088.
 **Context:** Web apps on iOS can't follow the GPS with the screen locked, which track recording needs. Several people already use the site.
 **Decision:** The web app at fishtopo.com stays. iOS and Android apps wrap the same code with Capacitor, for background GPS and on-device storage. Track recording is built for the native apps first. No accounts: each user's data stays on their device and moves by GPX.
 **Consequences:** Features go into the shared web code and work in a plain browser unless they need native GPS. "Personal use" no longer holds when reading licences: assume public, free use.
 
 ## ADR-049 — Marks in the browser's storage, GPX as backup; rhumb-line measuring; sun times computed on the device
-**2026-12-19 · Accepted** (Krishna asked for the features; details my call)
+**2026-12-19 · Accepted** (Krishna asked for the features; details my call). How marks are stored: replaced by ADR-089.
 **Context:** Marks must work offline, without accounts. A browser may delete a site's storage (Safari does after a week without a visit, unless the site is on the home screen).
 **Decision:**
 - Marks: name, type, note and position, as versioned JSON in `localStorage` behind one small module (`app/src/lib/marks.ts`), so native storage can replace it. The app asks the browser for persistent storage and says marks live only on this device. GPX export and import from the first version. Depth isn't stored: the readout looks it up, so it follows better bathymetry.
@@ -886,3 +887,46 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Decision:** The page downloads it once as a blob (`app/src/lib/coast.ts`, with the retries of ADR-081) and gives both workers the blob's address; MapLibre gets it through an async `transformRequest`. The page never parses the file, so the main thread stays free (ADR-066). `connect-src` in the page's policy gains `blob:`: the workers fetch that address. A blob comes from the page itself, so this opens no outside host.
 **Consequences:** One download in both browsers; `smoke:launch` counts it. The blob stays in memory or the browser's store while the page is open. Every first visit still gets the whole coast: vector tiles remain the real fix.
 **Alternatives:** a custom protocol handing MapLibre the parsed file (copies 284,000 points through the main thread); asking for the second copy after the first and trusting the cache (Safari's is unproven, and it delays the land fill).
+
+## ADR-088 — Tracks and marks on the web first, then the apps; no live updates at first
+**2026-12-27 · Accepted** (Krishna). Changes ADR-048's "track recording is built for the native apps first".
+**Context:** Track recording and better track and mark management are wanted, and so are the apps. Nearly all of it is shared web code, quicker to refine in a browser than through store releases. Only recording with the screen locked needs native code, and that is the riskiest part.
+**Decision:**
+1. Web: the new store (ADR-089), then managing marks and tracks, and GPX for tracks.
+2. Web: recording while the page is open and the screen on.
+3. A bare Capacitor shell on Krishna's phone, to test GPS with the screen locked before anything else native. It can be tried earlier.
+4. Apps: background recording, then the store releases.
+- No live updates (new web code downloaded by an installed app) at first: app code changes go through a store release. Map data on R2 and the live relay still change without one.
+- The first release includes the native parts we expect to need: background location, file storage, sharing, keeping the screen on.
+**Consequences:** Installed versions stay in use for a long time, so published data and the live protocol must keep working with them. Adding live updates later takes one store release. Apple's guideline 2.5.2 bars downloaded code that "introduces or changes features", while its developer agreement (3.3.1) allows interpreted code that keeps the app's primary purpose: read both again if we want them.
+**Alternatives:** the apps first (the plan until now): slower to refine, and web users wait; live updates from the start: signing, rollback and version checks to build before we know we need them.
+
+## ADR-089 — Marks and tracks in one store: IndexedDB on the web, native storage in the apps
+**2026-12-27 · Accepted** (Krishna). Replaces the storage part of ADR-049. Marks are built; tracks, folders and the durability points come with their features.
+**Context:** Marks are one JSON text in `localStorage`, which is too small for tracks and rewritten whole on every change. IndexedDB has the room, but is no safer: both are deleted together when a browser clears a site. Safari does so after 7 days of use without a visit to the site, except for home-screen web apps. In an iOS app's web view the system may clear both when space is short (Capacitor's storage guide).
+**Decision:**
+- **One async interface** in `app/src/lib/`, the only way to marks and tracks. IndexedDB behind it on the web; in the apps SQLite or files outside the web view, chosen with the shell (ADR-088, step 3). Web-view storage never holds the only copy there.
+- **Marks:** one entry each, as now plus a last-changed time, and later an optional folder. Deleting one leaves its id and the time, nothing else: a later sync (ADR-091) must not bring it back.
+- **Tracks:** a summary (id, name, note, colour, folder, shown or hidden, start, end, statistics) apart from the points, so the list opens without reading points.
+- **Points:** time (ms, UTC), latitude, longitude, accuracy (m); speed (m/s) and true course when the GPS gives them. Kept as recorded; filtering and statistics are worked out from them and can be redone. A pause or a lost signal starts a new segment.
+- **Recording** appends small numbered batches, so a crash loses seconds, not the trip; an unfinished track is offered again at the next start. In the apps the native side writes the points itself, and the page reads them when it wakes.
+- **GPX 1.1:** `trk` / `trkseg` / `trkpt` with time; what GPX has no field for goes in an extension of our own. Tracks from other apps may lack times: then distance only.
+- **Moving the old marks:** all in one transaction, so all or none. The old `localStorage` text stays as it is for a few releases; if a tab still running the old app writes to it, what is new or different is moved too. If it can't be read in full, nothing is moved, and new marks can still be saved.
+- **Durability:** ask for persistent storage (as now), show whether it was granted, and offer a GPX backup after a recording and when much has changed since the last one.
+**Consequences:** Marks load asynchronously. Marks on fishtopo.com don't appear in the apps by themselves (another origin): they move by GPX. The browser stays a place that can lose data; the apps are the durable one.
+**Alternatives:** tracks in IndexedDB and marks left in `localStorage`: two stores to manage and back up; SQLite in the browser: a large download, on the same clearable storage; accounts and sync: a non-goal (PLAN).
+
+## ADR-091 — Backup and sync in the user's own storage
+**2026-12-27 · Proposed** (Krishna's idea: synced and backed up, without us storing or being liable for the data). Builds on ADR-089; to be built after the apps.
+**Context:** Marks and tracks live on one device. Without accounts, a lost phone or a cleared browser loses them. Fishing spots are private: we don't want to hold them.
+**Decision:**
+1. **The phone's own backup first:** the apps keep their data where iCloud Backup and Android's Auto Backup include it (Android has a size limit: check it against tracks). Covers a lost phone; no sign-in, nothing to run.
+2. **Then sync through the user's Google Drive**, opt-in, on web, iOS and Android. We ask only for access to the app's own files. Data goes from the device to Google; none of it passes through us.
+3. One small interface, so another provider can be added. Devices merge entry by entry: the newest change wins, deletions included; a track's points never change once recorded.
+- In a browser Google gives a page access for a short time only, and a new one needs a tap; lasting access needs a server that keeps users' keys, which is what we want to avoid. So the web app syncs when the user taps. The apps should be able to keep access and sync by themselves (to check).
+**Consequences:** A Google project with its consent screen, and Google's hosts in `connect-src` (docs/SECURITY.md). Sign-in by redirect, so none of Google's scripts run in our page. Privacy note in About to change. GPX export stays, for everyone else.
+**Open:** a hidden app folder or a file the user can see; encrypt before upload (safer, but a lost key loses the data)?
+**Alternatives:**
+- iCloud (CloudKit): good on iPhones, but nothing for Android's app. Maybe a second provider.
+- Dropbox: its sign-in needs no server either; fewer people have it.
+- Encrypted copies on our Cloudflare, unlocked by a code or QR as in live sharing (ADR-082): the easiest to use, no sign-in, all platforms. But we would store people's data, if unreadable, and a lost code loses it. The one to choose if Drive's sign-in puts people off.

@@ -1,4 +1,4 @@
-/** Marks (waypoints): the data, its storage format and GPX (ADR-049). No DOM use except in parseGpx. */
+/** Marks (waypoints): the data, checks on what was stored, and GPX (ADR-049, ADR-089). No DOM use except in parseGpx. */
 
 export const MARK_TYPES = {
   spot: { label: "Spot", emoji: "⭐" },
@@ -17,27 +17,39 @@ export interface Mark {
   lat: number; // decimal degrees, WGS 84
   lon: number;
   created: string; // ISO time
+  changed: string; // ISO time of the last edit; decides which copy wins once devices sync (ADR-089)
 }
 
 export const isMarkType = (t: unknown): t is MarkType => typeof t === "string" && Object.hasOwn(MARK_TYPES, t);
 const validPosition = (lat: unknown, lon: unknown) =>
   typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
-const VERSION = 1;
-export const serialize = (marks: Mark[]) => JSON.stringify({ version: VERSION, marks });
+/** A stored entry as a mark, or null if it isn't one we can read (damaged, or from a newer version). */
+export function asMark(r: unknown): Mark | null {
+  const m = (r ?? {}) as Partial<Mark>;
+  const ok =
+    [m.id, m.name, m.note, m.created, m.changed].every((v) => typeof v === "string") &&
+    isMarkType(m.type) &&
+    validPosition(m.lat, m.lon);
+  return ok ? (m as Mark) : null;
+}
 
-/** Throws on anything it can't read in full, so the caller never overwrites marks it didn't understand. */
-export function deserialize(text: string): Mark[] {
+/** Marks as stored until 2026-12, one JSON text. Throws on anything it can't read in full. */
+export function readOldMarks(text: string): Mark[] {
   const d = JSON.parse(text) as { version?: unknown; marks?: unknown } | null;
-  if (d?.version !== VERSION || !Array.isArray(d.marks)) throw new Error("unknown marks format");
-  for (const m of d.marks as Partial<Mark>[]) {
-    const ok =
-      [m.id, m.name, m.note, m.created].every((v) => typeof v === "string") &&
-      isMarkType(m.type) &&
-      validPosition(m.lat, m.lon);
-    if (!ok) throw new Error("damaged mark");
-  }
-  return d.marks as Mark[];
+  if (d?.version !== 1 || !Array.isArray(d.marks)) throw new Error("unknown marks format");
+  return (d.marks as Partial<Mark>[]).map((old) => {
+    const m = asMark({ ...old, changed: old?.created });
+    if (!m) throw new Error("damaged mark");
+    return m;
+  });
+}
+
+/** What to take over from the old text: marks that are new or different since `before`, the text last moved.
+ * The rest are in the store already, where they may have been edited or deleted since. */
+export function movedMarks(before: string | null, text: string): Mark[] {
+  const seen = new Map((before === null ? [] : readOldMarks(before)).map((m) => [m.id, JSON.stringify(m)]));
+  return readOldMarks(text).filter((m) => seen.get(m.id) !== JSON.stringify(m));
 }
 
 /** "Mark 4": one past the highest number in use. */
@@ -96,6 +108,7 @@ export function parseGpx(text: string, now: Date, newId: () => string): Mark[] {
         lat,
         lon,
         created: (Number.isNaN(time.getTime()) ? now : time).toISOString(),
+        changed: now.toISOString(),
       },
     ];
   });

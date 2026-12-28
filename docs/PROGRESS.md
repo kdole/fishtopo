@@ -12,6 +12,8 @@ _Last updated: 2026-12-27. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-27: marks moved from `localStorage` to IndexedDB (ADR-089); built and tested, **not deployed**; try on a real iPhone.
+- 2026-12-27: order of work changed: tracks and marks on the web before the apps, no live updates at first (ADR-088).
 - 2026-12-27: the coastline is downloaded once instead of twice in WebKit (ADR-087); live, checked in Safari (Krishna).
 - 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
 - 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
@@ -24,7 +26,7 @@ _Last updated: 2026-12-27. Current state only; the dated log is in [archive/prog
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next
-In [PLAN §Order of work](PLAN.md); first up: Capacitor apps. Nothing is under way.
+In [PLAN §Order of work](PLAN.md); first up: managing marks and tracks on the web, then recording, then the apps (ADR-088).
 
 **Small to-dos**
 - Depth colours past 3,000 ft: options for Krishna.
@@ -37,6 +39,7 @@ In [PLAN §Order of work](PLAN.md); first up: Capacitor apps. Nothing is under w
 - DNS: no CAA record (low).
 
 ## Open questions (for Krishna)
+0. Sync through the user's Google Drive, after the apps (ADR-091)? Visible file or hidden folder; encrypted or not?
 1. Is the privacy note in About right (ADR-072)?
 2. The 2024 aerial photos are live, but no licence is stated for that year (data-sources.md). Ask USDA for written confirmation?
 3. Offline: draw a box and see its size, or automatically keep what you've looked at? And z17–18 relief and photos: online only, lower quality, or optional (ADR-015)?

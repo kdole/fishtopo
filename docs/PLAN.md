@@ -13,7 +13,7 @@ Static files only (PMTiles), ~$0/month to run (plus app-store fees). Free, for K
 ## Non-goals (for now)
 - Navigation-grade charting. The app is a fishing and planning aid, labelled "Not for navigation".
 - Coverage beyond Cape Mendocino → Point Sur (all of California later, maybe: see ADR-020 for what that would add).
-- Accounts, sync, payments.
+- Accounts, payments, storing users' data ourselves (sync through the user's own storage: ADR-091, proposed).
 
 ## Phases & milestones
 
@@ -96,9 +96,13 @@ How it works: ARCHITECTURE.md.
 - [x] Live location sharing by link: name, position, speed, course; encrypted (ADR-082) — live 2026-12-23, checked on two phones
 - [ ] Live location: watch only (someone on shore), sharing with the phone locked (native apps)
 - [ ] Mark at the GPS position
-- [ ] Track recording: distance, elapsed and moving time, current / average / maximum speed; saved tracks list
+- [x] One store, ready for tracks; existing marks moved over (ADR-089) — 2026-12-27
+- [ ] Managing marks and tracks: search, sort, folders, colours, show / hide
+- [ ] Track recording with the screen on (web): distance, elapsed and moving time, current / average / maximum speed; saved tracks list
+- [ ] Track recording with the screen locked (native apps, ADR-088)
 - [ ] Simple routes
 - [ ] GPX for tracks and routes
+- [ ] Backup and sync in the user's own storage: phone backup, then Google Drive (ADR-091, proposed)
 
 ### Phase 7 — Land: base map and launch spots
 - [x] Better land base map, to recognise landmarks from the water and find beaches to launch from: our shaded topo (z16) with a switch to NAIP photos (z18 near the sea), published 2026-12-20 (ADR-050)
@@ -107,7 +111,11 @@ How it works: ARCHITECTURE.md.
 
 ## Order of work
 The one list of what comes next; PROGRESS.md only says what is under way.
-1. Capacitor apps, then GPS position and track recording (Phases 3, 6; ADR-048)
+1. Tracks, marks and the apps, in this order (Phases 3, 6; ADR-088):
+   1. Web: one store for marks and tracks (ADR-089; marks done); managing both; GPX for tracks
+   2. Web: recording with the screen on; mark at the GPS position
+   3. Bare Capacitor shell on Krishna's phone: does GPS keep recording with the screen locked?
+   4. Apps: background recording, native storage, store releases (no live updates at first)
 2. Launch spots (Phase 7)
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer (Phase 4, 2c)
 4. Better inshore data and processing fixes (2a, 2c)
@@ -125,6 +133,6 @@ Done: measure tool, marks, sun times, windy.com link (2026-12-19); land base map
 | Inshore strip (kayak water) has only chart-derived or lidar data | BlueTopo fills it at 4 m; native lidar/multibeam in Phase 2 |
 | Datum error | Per-pixel MLLW offset over long regions and in bays (ADR-004, ADR-020); datum read from each file's metadata; cross-check where sources overlap (CSMP vs modern BlueTopo: median −8 cm); tests against tide-station datums |
 | Tiles too big for phones | WebP, max zoom per source resolution, size budget (ADR-015) |
-| Marks and tracks exist only on the phone; a browser can delete a site's storage | GPX export from the first version; native storage if Capacitor is chosen |
+| Marks and tracks exist only on the phone; a browser can delete a site's storage | GPX export from the first version, backup reminders; native storage in the apps (ADR-089); backup and sync in the user's own storage (ADR-091, proposed) |
 | Launch-spot data copied without permission, or out of date | Licence confirmed before publishing; show source and date; ask BASK |
 | Users treat it as a chart | "Not for navigation" in the app, tile metadata, README |
