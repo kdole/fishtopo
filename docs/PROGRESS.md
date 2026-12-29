@@ -12,7 +12,7 @@ _Last updated: 2026-12-28. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-28: recording tracks with the screen on (ADR-094); tested with simulated positions, deploy waits for approval; try it on a real iPhone: a whole trip, switching apps, locking, battery.
+- 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.
 - 2026-12-28: "Mark my position" button, saved at one tap; the library button is now a list (ADR-092); live; try it outdoors on a phone.
 - 2026-12-28: new surveys for the gaps Navionics fills (Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay, Fort Bragg → Gualala; ADR-090), BlueTopo pinned to one release (ADR-093). Live, after Krishna's look at the before/after pictures. Don't delete `data/raw/bluetopo`: NOAA no longer serves that release.
 - 2026-12-27: managing marks and tracks on the web: list with search, sort, folders, colours, show / hide; GPX for tracks (ADR-092); live 2026-12-28; try the list, its search box and the menus on a real iPhone.
