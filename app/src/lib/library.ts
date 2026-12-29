@@ -1,6 +1,6 @@
 /** Marks, tracks and folders together: what is shown, in which colour, and how the list finds and orders them (ADR-092). */
 import { leg, type LonLat } from "./geo";
-import { type Filed, type Mark, MARK_TYPES, newMarks, validFiled, validPosition } from "./marks";
+import { type Filed, type Mark, MARK_TYPES, newMarks, typeOf, validFiled, validPosition } from "./marks";
 
 /** Colours to choose from: apart from the protected areas' red, purple and fuchsia, and from each other. */
 export const COLORS = {
@@ -15,6 +15,8 @@ export const COLORS = {
 } as const;
 export type Color = keyof typeof COLORS;
 export const DEFAULT_HEX = "#14284a";
+/** A mark's silhouette on its colour: white, dark on the two pale colours. */
+export const inkOn = (hex: string) => (hex === COLORS.yellow.hex || hex === COLORS.pink.hex ? DEFAULT_HEX : "#fff");
 export const isColor = (c: unknown): c is Color => typeof c === "string" && Object.hasOwn(COLORS, c);
 
 export interface Folder {
@@ -186,7 +188,7 @@ export const itemsOf = (lib: Library): Item[] => [
 export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> {
   const last = lib.marks.reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
   const folder = last && folderOf(lib, last);
-  return { type: last && last.type !== "launch" ? last.type : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
+  return { type: last ? typeOf(last) : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
 }
 
 /** Drawn on the map: shown itself, and its folder too. */
@@ -202,7 +204,7 @@ const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCa
 
 /** Whether every word of the search is in the item's name, note, type or folder. */
 export function matches(item: Item, folder: Folder | null, query: string): boolean {
-  const kind = item.kind === "mark" ? MARK_TYPES[item.type].label : "track";
+  const kind = item.kind === "mark" ? MARK_TYPES[typeOf(item)] : "track";
   const text = plain([item.name, item.note, kind, folder?.name ?? ""].join("\n"));
   return plain(query).split(/\s+/).every((w) => text.includes(w));
 }

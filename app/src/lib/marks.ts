@@ -1,16 +1,22 @@
 /** Marks (waypoints): the data and checks on what was stored (ADR-049, ADR-089). Folders, tracks: library.ts; files: gpx.ts. */
 
+/** What a mark can be, in the order of the form; the icons are in markpaths.ts (ADR-095). `fish` was the only fish until 2026-12-28. */
 export const MARK_TYPES = {
-  spot: { label: "Spot", emoji: "⭐" },
-  fish: { label: "Fish", emoji: "🐟" },
-  crab: { label: "Crab", emoji: "🦀" },
-  anchor: { label: "Anchor", emoji: "⚓" },
-  danger: { label: "Danger", emoji: "⚠️" },
-  launch: { label: "Launch", emoji: "🛶" }, // not offered since 2026-12-28; stays so that marks saved with it can be read
+  spot: "Spot",
+  rockfish: "Rockfish",
+  lingcod: "Lingcod",
+  halibut: "Halibut",
+  salmon: "Salmon",
+  striper: "Striper",
+  bluefin: "Bluefin",
+  albacore: "Albacore",
+  crab: "Crab",
+  squid: "Squid",
+  fish: "Other fish",
+  anchor: "Anchor",
+  danger: "Danger",
 } as const;
 export type MarkType = keyof typeof MARK_TYPES;
-/** The types to choose from; an old one only for a mark that has it. */
-export const typesFor = (current: MarkType) => (Object.keys(MARK_TYPES) as MarkType[]).filter((t) => t !== "launch" || t === current);
 
 /** What marks and tracks share, to manage them (ADR-092). Missing means none, or shown. */
 export interface Filed {
@@ -22,7 +28,7 @@ export interface Filed {
 export interface Mark extends Filed {
   id: string;
   name: string;
-  type: MarkType;
+  type: string; // a MarkType, or one this version doesn't have: kept, and shown as a spot (`typeOf`)
   note: string;
   lat: number; // decimal degrees, WGS 84
   lon: number;
@@ -31,17 +37,18 @@ export interface Mark extends Filed {
 }
 
 export const isMarkType = (t: unknown): t is MarkType => typeof t === "string" && Object.hasOwn(MARK_TYPES, t);
+/** The type to show: a spot for one from a newer version, or the old "launch". */
+export const typeOf = (m: { type: string }): MarkType => (isMarkType(m.type) ? m.type : "spot");
 export const validFiled = (f: Partial<Filed>) =>
   [f.folder, f.color].every((v) => v === undefined || typeof v === "string") && [undefined, true, false].includes(f.hidden);
 export const validPosition = (lat: unknown, lon: unknown) =>
   typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
-/** A stored entry as a mark, or null if it isn't one we can read (damaged, or from a newer version). */
+/** A stored entry as a mark, or null if it isn't one we can read (damaged). */
 export function asMark(r: unknown): Mark | null {
   const m = (r ?? {}) as Partial<Mark>;
   const ok =
-    [m.id, m.name, m.note, m.created, m.changed].every((v) => typeof v === "string") &&
-    isMarkType(m.type) &&
+    [m.id, m.name, m.type, m.note, m.created, m.changed].every((v) => typeof v === "string") &&
     validPosition(m.lat, m.lon) &&
     validFiled(m);
   return ok ? (m as Mark) : null;

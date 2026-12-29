@@ -4,10 +4,10 @@ import { formatDistance } from "../lib/geo";
 import {
   COLORS, countText, type Folder, folderOf, formatDuration, hexOf, isShown, type Item, itemsOf, type Library, matches, type Sort, sortFolders, sortItems, SORTS,
 } from "../lib/library";
-import { MARK_TYPES } from "../lib/marks";
+import { typeOf } from "../lib/marks";
 import type { Patch, Ref, Store } from "../lib/store";
 import { formatDate, mapDate } from "../lib/sun";
-import { button, h, svg } from "./dom";
+import { button, h, markBadge, svg } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { exportFile, importFile } from "./files";
 import type { Recorder } from "./record";
@@ -43,7 +43,8 @@ const icon = (b: HTMLButtonElement, paths: string, label: string) => {
 
 /** The colour and type of an item, as on the map. */
 function badge(i: Item, folder: Folder | null) {
-  const el = h("span", { className: i.kind === "mark" ? "badge" : "badge line", ariaHidden: "true" }, i.kind === "mark" ? MARK_TYPES[i.type].emoji : "");
+  if (i.kind === "mark") return markBadge(typeOf(i), hexOf(i, folder), true);
+  const el = h("span", { className: "badge line", ariaHidden: "true" });
   el.style.setProperty("--color", hexOf(i, folder));
   return el;
 }

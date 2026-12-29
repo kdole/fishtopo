@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -958,7 +958,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - **Database version 2:** stores `tracks`, `folders` and `points`. Points in batches of up to 2,000, six numbers each (time, position, accuracy, speed, course), as recording will need. A tab with an older version of the app can't save until it is reloaded, and says so.
 - **"Mark my position"** has its own button, a pin with a plus, and saves at one tap, with Undo and Edit after: on the water the spot drifts away while a form is open. The library's button is a list, so that it doesn't look like the one that saves.
 - **A new mark starts like the newest one** (2026-12-28, Krishna's idea): its type, folder and colour, as they are now, both in the form and at one tap. Read from the marks, so nothing more is stored. Not a hidden folder: the mark would vanish. The one-tap message names the folder. An imported mark without a time counts as made at the import.
-- **Crab replaces Launch** among the types (2026-12-28, Krishna). Marks saved as Launch keep it and its canoe: without the type they couldn't be read.
+- **Crab replaces Launch** among the types (2026-12-28, Krishna). How old Launch marks are kept and shown: ADR-095.
 - **GPX:** the extension `https://fishtopo.com/gpx/1` holds folder, colour, hidden, and a point's accuracy, speed and course. Our own files restore their folders, matched by name; several items from another app go in a folder named after the file. The same track (times, number of points, extent) isn't added twice, whatever its name.
 **Consequences:** Elevation, sensor data and colours in other apps' files are not kept. Empty folders aren't in a backup. Routes are left out, and the import says so. Files over 50 MB are refused.
 **Alternatives:** folders in folders: more to handle on a phone for little gain; labels, several per mark: more flexible, but showing and hiding gets hard to follow.
@@ -981,3 +981,17 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - The screen is kept on, as in live sharing; both use `ui/gps.ts`.
 **Consequences:** Locking the phone leaves a gap, as the recording sheet says; the apps will close it. The screen and GPS use battery. Tight turns within the GPS's error are cut a little short in the distance; the points keep them, so it can be worked out again.
 **Alternatives:** thinning points as they are recorded: smaller, but it can't be undone; a day is a few MB.
+
+## ADR-095 — Our own mark icons instead of emoji, and types by species
+**2026-12-28 · Accepted** (Krishna chose the look and went through the drawings). Updates the types and the icons of ADR-049 and ADR-092.
+**Context:** Emoji look different on every system, there is one fish for all fish, and in a thin ring the mark's colour hardly showed.
+**Decision:**
+- **13 types:** spot, rockfish, lingcod, halibut, salmon, striper, bluefin, albacore, crab, squid, other fish, anchor, danger. The old `fish` is "Other fish".
+- **Look:** a white silhouette on a disc of the mark's colour with a white border, 30 px; dark on yellow and pink. What identifies a species is drawn larger than life, so that it shows at that size.
+- **One path per icon** in `lib/markpaths.ts` (12 kB compressed), drawn on a canvas for the map and as SVG in the list, the form and the readout. The file is generated; the drawing script and its reference pictures are only on Krishna's Mac (`pipeline/data/scratch/mark-icons/`), as some of the pictures aren't ours to pass on.
+- **A type this version doesn't have** is kept and shown as a spot: the old Launch, and types added later. Before, such a mark couldn't be read. GPX files of our own keep such a type too.
+- **Sources:** public domain pictures and our own drawings, each named in the script. PhyloPic was dropped: a "public domain" outline there was a tracing of CDFW's.
+- **Rockfish and halibut** were drawn over the illustrations on CDFW's species pages, then stretched and simplified; the halibut's jaw follows a photo of Krishna's. No permission asked (Krishna): what the icons share with them is the species' anatomy, proportions and the usual side view, which copyright doesn't protect; shading, colour and texture aren't used. Not legal advice. If anyone objects, redraw the two from old plates.
+
+**Consequences:** A tab still running the version before this can't read marks of the new types until it is reloaded; it leaves them as they are. The squid plate's date on Wikimedia Commons can't be right; its real source is still to be found, but needn't hold this up.
+**Alternatives:** an icon for launch spots (canoe, ramp, beach): none was clear at 30 px. A crab truer to a Dungeness: Krishna preferred the simpler one.

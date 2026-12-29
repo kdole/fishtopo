@@ -23,7 +23,6 @@ import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource
 import { decodeTerrarium, formatDepth } from "./lib/depth";
 import { allowedIntro, colorExpression, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
 import { fetchManifest, NoManifest } from "./lib/manifest";
-import { MARK_TYPES } from "./lib/marks";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
@@ -567,7 +566,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       .then((depth) => {
         if (id === tap) line.textContent = `${depth} · ${formatLatLon(ll.lat, ll.lng)}`;
       });
-    const name = saved ? [h("div", { className: "nav" }, h("b", {}, `${MARK_TYPES[saved.type].emoji} ${saved.name}`))] : [];
+    const name = saved ? [h("div", { className: "nav saved" }, tools.marks!.badge(saved), h("b", {}, saved.name))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
     const saving = saved && tools.marks?.justSaved(saved);
     const found = () => [...confidenceNote(map, ll), ...name, ...(saving ? [saving.line] : []), ...note, ...(tools.marks?.tracksAt(map.project(ll)) ?? []), ...navaidLines(map, ll), ...mpaLines(map, ll)];

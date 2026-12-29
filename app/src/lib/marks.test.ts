@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, typesFor } from "./marks";
+import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, typeOf } from "./marks";
 
 /** The text the app stored until 2026-12: marks without a time of change. */
 const oldText = (...marks: Mark[]) => JSON.stringify({ version: 1, marks: marks.map(({ changed: _, ...m }) => m) });
@@ -24,7 +24,7 @@ describe("marks", () => {
     expect(() => readOldMarks('{"version":2,"marks":[]}')).toThrow();
     expect(() => readOldMarks('{"version":1,"marks":[null]}')).toThrow();
     expect(() => readOldMarks(oldText(mark(), mark({ lat: 95 })))).toThrow();
-    expect(() => readOldMarks(oldText(mark({ type: "toString" as "fish" })))).toThrow();
+    expect(() => readOldMarks(oldText({ ...mark(), type: 3 as unknown as string }))).toThrow();
   });
   it("move all at first, then only what the old app wrote since", () => {
     const [a, b, c] = [mark(), mark({ id: "b" }), mark({ id: "c" })];
@@ -36,10 +36,12 @@ describe("marks", () => {
     expect(asMark(mark())).toEqual(mark());
     for (const bad of [null, 1, {}, mark({ lat: NaN }), { ...mark(), changed: undefined }, { ...mark(), folder: 3 }, { ...mark(), hidden: "yes" }]) expect(asMark(bad)).toBeNull();
   });
-  it("keep the old launch type, but offer it only to a mark that has it", () => {
-    expect(asMark(mark({ type: "launch" }))).toEqual(mark({ type: "launch" }));
-    expect(typesFor("spot")).toEqual(["spot", "fish", "crab", "anchor", "danger"]);
-    expect(typesFor("launch")).toContain("launch");
+  it("keep a type this version doesn't have, like the old launch, and show it as a spot", () => {
+    for (const type of ["launch", "octopus", "toString", ""]) {
+      expect(asMark(mark({ type }))).toEqual(mark({ type }));
+      expect(typeOf(mark({ type }))).toBe("spot");
+    }
+    expect(typeOf(mark({ type: "rockfish" }))).toBe("rockfish");
   });
   it("number new names past the highest", () => {
     expect(nextName([])).toBe("Mark 1");

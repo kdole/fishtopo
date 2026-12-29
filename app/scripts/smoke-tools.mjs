@@ -347,16 +347,16 @@ if (!o.part || o.part === "tools") {
   const readoutCross = await cross("#readout");
   await page.click("#readout >> text=Save mark");
   await page.fill('.mark-form input[type="text"]', "Reef <b>&");
-  await page.click(".mark-form label:has-text('Fish')");
+  await page.click(".mark-form label:has-text('Rockfish')");
   await page.fill(".mark-form textarea", "Ledge on the west side");
   await shot("mark-form");
   await targets("mark form");
   const sheetCross = await cross("#sheet");
   check(sheetCross === readoutCross, `the × is the same on the readout and the sheet: ${readoutCross} / ${sheetCross}`);
   await page.click(".mark-form >> text=Save");
-  check((await readout()).includes("🐟 Reef <b>&"), "saved mark shows in the readout, name as plain text");
+  check((await readout()).includes("Reef <b>&") && (await page.isVisible('#readout .badge[aria-label="Rockfish"]')), "saved mark shows in the readout, name as plain text");
   const [m] = await stored();
-  check(m?.type === "fish" && Math.abs(m.lat - at[1]) < 1e-4 && Math.abs(m.lon - at[0]) < 1e-4, "stored at the tapped spot");
+  check(m?.type === "rockfish" && Math.abs(m.lat - at[1]) < 1e-4 && Math.abs(m.lon - at[0]) < 1e-4, "stored at the tapped spot");
   await page.reload();
   await ready();
   await page.waitForFunction(() => window.__fishtopoMap.queryRenderedFeatures({ layers: ["marks"] }).length > 0);
@@ -385,7 +385,7 @@ if (!o.part || o.part === "tools") {
   await readout();
   await page.click("#readout >> text=Save mark");
   const form = await page.$eval(".mark-form", (f) => [f.querySelector(".types :checked").value, f.querySelector("select").selectedOptions[0].text, f.querySelector(".colors :checked").ariaLabel].join());
-  check(form === "fish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
+  check(form === "rockfish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
   await page.keyboard.press("Escape");
   await page.waitForSelector("#sheet", { state: "hidden" });
   await context.grantPermissions(["geolocation"]);
@@ -402,7 +402,7 @@ if (!o.part || o.part === "tools") {
   await page.click('button[title="Marks and tracks"]');
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".actions >> text=Export")]);
   const gpx = readFileSync(await dl.path(), "utf8");
-  check(gpx.includes("<name>Reef 2</name>") && gpx.includes("<type>fish</type>"), "GPX export has the mark");
+  check(gpx.includes("<name>Reef 2</name>") && gpx.includes("<type>rockfish</type>"), "GPX export has the mark");
   check((await importGpx("own.gpx", gpx)) === "Nothing new: 1 already here.", "importing the export adds nothing");
   const other =
     '<gpx xmlns="http://www.topografix.com/GPX/1/0"><wpt lat="37.5" lon="-122.5"><name>Harbor &amp; co</name><cmt>slip</cmt><sym>Anchor</sym></wpt>' +
@@ -498,6 +498,22 @@ if (!o.part || o.part === "tools") {
   await page.reload();
   await ready();
   check((await drawn(1)) && (await stored())[0].name === "Version 1", "marks of the first database version are kept");
+
+  // A type this version doesn't have (the old Launch): shown as a spot, kept through an edit and a backup
+  const gpxOf = (creator, name) => `<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="${creator}"><wpt lat="37.6" lon="-122.514"><name>${name}</name><type>launch</type></wpt></gpx>`;
+  await page.click('button[title="Marks and tracks"]');
+  await importGpx("ours.gpx", gpxOf("FishTopo", "Ramp"));
+  await importGpx("theirs.gpx", gpxOf("Other app", "Theirs").replace("</gpx>", '<wpt lat="37.61" lon="-122.514"><name>Two</name></wpt></gpx>')); // two: another message to wait for
+  const typeNamed = async (name) => (await stored()).find((x) => x.name === name)?.type;
+  check((await typeNamed("Ramp")) === "launch" && (await typeNamed("Theirs")) === "spot", "an old type is kept from our own files, not from another app's");
+  await page.click(".mark-list >> text=Ramp");
+  await page.waitForSelector("#readout:not([hidden]) >> text=Edit mark");
+  await page.click("#readout >> text=Edit mark");
+  check((await page.$eval(".types :checked", (r) => r.value)) === "spot", "a mark of an old type is shown as a spot");
+  await page.fill('.mark-form input[type="text"]', "Ramp 2");
+  await page.click(".mark-form >> text=Save");
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  check((await typeNamed("Ramp 2")) === "launch", "and keeps its type when edited");
 }
 
 if (!o.part || o.part === "record") {

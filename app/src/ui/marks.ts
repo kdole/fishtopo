@@ -1,12 +1,13 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
-import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typesFor } from "../lib/marks";
+import { DEFAULT_HEX, type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
+import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typeOf } from "../lib/marks";
+import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
 import { formatSpeed } from "../lib/live";
-import { button, h } from "./dom";
+import { button, h, markBadge } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { exportFile } from "./files";
 import { refOf, trackLine, wireList } from "./library";
@@ -29,39 +30,31 @@ async function change<T>(work: Promise<T>): Promise<{ result: T } | null> {
   }
 }
 
-/** Map icon for `mark|<type>|<colour>`: the type's emoji on a white disc with a ring. Null for other ids. */
+/** Map icon for `mark|<type>|<colour>`: the type's silhouette on a disc of that colour. Null for other ids. */
 export function markIcon(id: string, ratio: number): ImageData | null {
   const [what, type, color] = id.split("|");
   if (what !== "mark" || !isMarkType(type) || !color) return null;
   const s = Math.round(30 * ratio);
   const canvas = h("canvas", { width: s, height: s });
   const c = canvas.getContext("2d")!;
+  c.scale(s / 30, s / 30);
   c.beginPath();
-  c.arc(s / 2, s / 2, s / 2 - 1.5 * ratio, 0, 2 * Math.PI);
-  c.fillStyle = "#fff";
+  c.arc(15, 15, 14.2, 0, 2 * Math.PI);
+  c.fillStyle = color;
   c.fill();
-  c.lineWidth = 1.5 * ratio;
-  c.strokeStyle = DEFAULT_HEX;
+  c.lineWidth = 1.6;
+  c.strokeStyle = "#fff";
   c.stroke();
-  if (color !== DEFAULT_HEX) {
-    // inside a thin dark edge, so that yellow shows on a pale bottom too
-    c.beginPath();
-    c.arc(s / 2, s / 2, s / 2 - 3.2 * ratio, 0, 2 * Math.PI);
-    c.lineWidth = 3 * ratio;
-    c.strokeStyle = color;
-    c.stroke();
-  }
-  c.font = `${Math.round(s * 0.52)}px system-ui, sans-serif`;
-  c.textAlign = "center";
-  c.textBaseline = "middle";
-  c.fillStyle = DEFAULT_HEX;
-  c.fillText(MARK_TYPES[type].emoji, s / 2, s / 2 + s * 0.03);
+  c.fillStyle = inkOn(color);
+  c.fill(new Path2D(MARK_PATHS[type]), "evenodd");
   return c.getImageData(0, 0, s, s);
 }
 
 export interface Marks {
   /** The mark shown nearest a screen point, within its icon and a little around it. */
   at(p: { x: number; y: number }): Mark | null;
+  /** Its icon as on the map. */
+  badge(m: Mark): HTMLElement;
   /** The readout is on this mark now, or on none: another one that was shown only for it is hidden again. */
   opened(id: string | null): void;
   /** A button for each track drawn near a screen point. */
@@ -126,7 +119,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       type: "FeatureCollection",
       features: drawn(lib.marks).map((m) => ({
         type: "Feature",
-        properties: { id: m.id, name: m.name, type: m.type, color: hexOf(m, folderOf(lib, m)) },
+        properties: { id: m.id, name: m.name, type: typeOf(m), color: hexOf(m, folderOf(lib, m)) },
         geometry: { type: "Point", coordinates: [m.lon, m.lat] },
       })),
     });
@@ -262,11 +255,11 @@ export function wireMarks(map: MlMap, view: View): Marks {
     const old = spot instanceof LngLat ? null : spot;
     const ll = spot instanceof LngLat ? spot : new LngLat(spot.lon, spot.lat);
     const look = old ?? nextLook(lib);
-    let type: MarkType = look.type;
-    const types = typesFor(type).map((t) => {
-      const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === type });
+    let type = look.type; // one this version doesn't have stays, unless another is chosen
+    const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
+      const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === typeOf(look) });
       radio.addEventListener("change", () => (type = t));
-      return h("label", {}, radio, h("span", {}, MARK_TYPES[t].emoji), MARK_TYPES[t].label);
+      return h("label", {}, radio, markBadge(t, DEFAULT_HEX), MARK_TYPES[t]);
     });
     const done = async (id: string | null) => {
       closeSheet();
@@ -370,6 +363,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
   }
 
   return {
+    badge: (m) => markBadge(typeOf(m), hexOf(m, folderOf(lib, m)), true),
     // By position, not by what's drawn: a mark just saved isn't on the map for a few frames.
     at(p) {
       const near = drawn(lib.marks)

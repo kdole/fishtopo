@@ -64,6 +64,7 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
   const root = doc.documentElement;
   if (doc.querySelector("parsererror") || root.localName !== "gpx") throw new Error("not a GPX file");
   const changed = now.toISOString();
+  const own = root.getAttribute("creator") === "FishTopo"; // its types are ours, also ones this version doesn't have
   const all = (el: Element, name: string) => [...el.children].filter((c) => c.localName === name && c.namespaceURI !== NS);
   const child = (el: Element, name: string) => all(el, name)[0]?.textContent?.trim() ?? "";
   /** Our own fields, wherever the extension put them. */
@@ -106,7 +107,7 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
       {
         id: newId(),
         name: child(w, "name") || `Waypoint ${i + 1}`,
-        type: isMarkType(type) ? type : "spot",
+        type: isMarkType(type) || (type && own) ? type : "spot",
         note: child(w, "desc") || child(w, "cmt"),
         ...at,
         created: iso(gpxTime(child(w, "time"))),
