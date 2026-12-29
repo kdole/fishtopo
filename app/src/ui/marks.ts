@@ -1,7 +1,7 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, averageSpeed, formatDuration, newId, type Segment, type Track } from "../lib/library";
+import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
 import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName } from "../lib/marks";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
@@ -217,12 +217,12 @@ export function wireMarks(map: MlMap, view: View): Marks {
   void refresh();
   store.onChange(() => void refresh()); // other tabs
 
-  /** Name, note, folder and colour, with Save and Delete; `more` goes above the note. */
-  function form(old: Mark | Track | null, newName: string, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>) {
-    const name = h("input", { type: "text", maxLength: 80, value: old?.name ?? newName, autocomplete: "off" });
+  /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note. */
+  function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>) {
+    const name = h("input", { type: "text", maxLength: 80, value: start.name, autocomplete: "off" });
     const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
-    const color = colorPicker(old?.color, "The folder's color, or the default");
-    const { select, settle } = folderSelect(() => lib, newFolder, old?.folder);
+    const color = colorPicker(start.color, "The folder's color, or the default");
+    const { select, settle } = folderSelect(() => lib, newFolder, start.folder);
     let folder = select.value || undefined;
     let choosing: Promise<void> = Promise.resolve();
     select.addEventListener("change", () => {
@@ -252,7 +252,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       if (saving) return; // a second tap would add the mark twice
       saving = true;
       void choosing
-        .then(() => save({ name: name.value.trim() || old?.name || newName, note: note.value.trim(), folder, color: color.value() }))
+        .then(() => save({ name: name.value.trim() || start.name, note: note.value.trim(), folder, color: color.value() }))
         .finally(() => (saving = false));
     });
     return el;
@@ -261,7 +261,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
   function edit(spot: LngLat | Mark) {
     const old = spot instanceof LngLat ? null : spot;
     const ll = spot instanceof LngLat ? spot : new LngLat(spot.lon, spot.lat);
-    let type: MarkType = old?.type ?? "spot";
+    const look = old ?? nextLook(lib);
+    let type: MarkType = look.type;
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === type });
       radio.addEventListener("change", () => (type = t));
@@ -287,7 +288,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
     openSheet(
       old ? "Edit mark" : "New mark",
       h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)),
-      form(old, nextName(lib.marks), [h("div", { className: "types" }, ...types)], [], save, remove),
+      form(old, { ...look, name: old?.name ?? nextName(lib.marks) }, [h("div", { className: "types" }, ...types)], [], save, remove),
     );
   }
 
@@ -310,7 +311,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       return;
     }
     const now = new Date().toISOString();
-    const m: Mark = { id: newId(), name: nextName(lib.marks), type: "spot", note: "", lat: at.latitude, lon: at.longitude, created: now, changed: now };
+    const m: Mark = { id: newId(), name: nextName(lib.marks), ...nextLook(lib), note: "", lat: at.latitude, lon: at.longitude, created: now, changed: now };
     const saved = await change(store.put("marks", [m]));
     locating = null;
     if (!saved) return view.dismiss();
@@ -319,7 +320,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
     const onScreen = map.getBounds().contains(ll);
     if (!onScreen) view.goTo(ll); // its readout follows once the map is drawn
     peek = m.id;
-    fresh = { id: m.id, text: `Saved ${formatTime(new Date(now))}, position good to ${good}` };
+    const folder = folderOf(lib, m);
+    fresh = { id: m.id, text: `Saved${folder ? ` in “${folder.name}”` : ""} ${formatTime(new Date(now))}, position good to ${good}` };
     if (onScreen) view.show(ll);
   }
 
@@ -364,7 +366,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       await refresh();
     };
     const out = button("Export GPX", () => void exportFile(store, { marks: [], tracks: lib.tracks.filter((x) => x.id === t.id), folders: lib.folders }, t.name));
-    openSheet("Edit track", form(t, t.name, [], [out], save, remove));
+    openSheet("Edit track", form(t, t, [], [out], save, remove));
   }
 
   return {

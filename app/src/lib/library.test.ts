@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, averageSpeed, DEFAULT_HEX, type Folder, formatClock, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, trackName, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, DEFAULT_HEX, type Folder, formatClock, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, trackName, type Segment, sortItems, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -52,6 +52,21 @@ describe("tracks", () => {
     expect(asFolder(folder())).toEqual(folder());
     for (const bad of [null, 1, {}, { ...t, bbox: [1, 2] }, { ...t, start: "x" }, { ...t, distance: NaN }]) expect(asTrack(bad)).toBeNull();
     for (const bad of [null, 1, {}, { ...folder(), name: 1 }, { ...folder(), hidden: 1 }]) expect(asFolder(bad)).toBeNull();
+  });
+});
+
+describe("a new mark", () => {
+  const old = mark({ id: "old", type: "anchor", created: "2026-12-18T20:00:00.000Z", changed: "2026-12-28T20:00:00.000Z" });
+  const last = mark({ folder: "f", color: "blue" });
+  it("is a plain spot at first", () => expect(nextLook(lib())).toEqual({ type: "spot" }));
+  it("starts like the newest one, not the last edited", () => {
+    const want = { type: "fish", folder: "f", color: "blue" };
+    expect(nextLook(lib({ marks: [old, last], folders: [folder()] }))).toEqual(want);
+    expect(nextLook(lib({ marks: [last, old], folders: [folder()] }))).toEqual(want);
+  });
+  it("doesn't go in a folder that is hidden or gone", () => {
+    expect(nextLook(lib({ marks: [last], folders: [folder({ hidden: true })] })).folder).toBeUndefined();
+    expect(nextLook(lib({ marks: [last] })).folder).toBeUndefined();
   });
 });
 

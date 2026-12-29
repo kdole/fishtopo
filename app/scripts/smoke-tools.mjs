@@ -249,6 +249,8 @@ if (!o.part || o.part === "library") {
   await row("Harbor & co").locator("input").check();
   check((await page.textContent(".chosen span")) === "2 selected", "two are chosen");
   await shot("library-select");
+  const tops = await page.$$eval(".actions .line:nth-child(2) > *", (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  check(tops.length === 4 && new Set(tops).size === 1, "move, color, show and hide are on one line");
   await targets("choosing");
   answer = "Second";
   await page.selectOption('.actions select[aria-label="Move to folder"]', { label: "New folder…" });
@@ -371,6 +373,31 @@ if (!o.part || o.part === "tools") {
   await readout();
   check((await stored()).length === 1 && (await stored())[0].name === "Reef 2", "edit changes the same mark");
 
+  // A new mark starts like the last one, as it is after editing: in the form, and at one tap
+  await page.click("#readout >> text=Edit mark");
+  answer = "Reefs";
+  await page.selectOption(".mark-form select", { label: "New folder…" });
+  await page.click('.mark-form label[title="Blue"]');
+  await page.click(".mark-form >> text=Save");
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await page.waitForTimeout(400);
+  await tap(-122.512, 37.598);
+  await readout();
+  await page.click("#readout >> text=Save mark");
+  const form = await page.$eval(".mark-form", (f) => [f.querySelector(".types :checked").value, f.querySelector("select").selectedOptions[0].text, f.querySelector(".colors :checked").ariaLabel].join());
+  check(form === "fish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.603, longitude: -122.518, accuracy: 4 });
+  await page.click('button[title="Mark my position"]');
+  await page.waitForSelector("#readout >> text=Undo");
+  check((await readout()).includes("Saved in “Reefs”"), "my position goes in the same folder, and says so");
+  const [one, two] = await stored();
+  check(one.type === two.type && one.folder && one.folder === two.folder && one.color === two.color, "with the same type and color");
+  await page.click("#readout >> text=Undo");
+  await drawn(1);
+
   // GPX out, then the same file plus another app's file in
   await page.click('button[title="Marks and tracks"]');
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".actions >> text=Export")]);
@@ -393,8 +420,8 @@ if (!o.part || o.part === "tools") {
   await page.click("#readout >> text=Edit mark");
   await page.click(".mark-form >> text=Delete");
   check(!(await readout()).includes("Reef 2") && (await stored()).length === 1, "delete removes it");
-  const gone = (await entries()).filter((x) => x.deleted);
-  check(gone.length === 1 && gone[0].id === m.id && !("lat" in gone[0]) && !("name" in gone[0]), "only a note that it was deleted stays");
+  const gone = (await entries()).filter((x) => x.deleted && x.id === m.id);
+  check(gone.length === 1 && !("lat" in gone[0]) && !("name" in gone[0]), "only a note that it was deleted stays");
 
   // Sun times
   await page.click("#readout >> text=Sun, weather");

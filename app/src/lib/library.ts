@@ -181,6 +181,14 @@ export const itemsOf = (lib: Library): Item[] => [
   ...lib.tracks.map((t) => ({ kind: "track" as const, ...t })),
 ];
 
+/** Type, folder and colour a new mark starts with: those of the newest mark, as it is now. Not a hidden folder: the
+ * new mark would vanish from the map. */
+export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> {
+  const last = lib.marks.reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
+  const folder = last && folderOf(lib, last);
+  return { type: last?.type ?? "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
+}
+
 /** Drawn on the map: shown itself, and its folder too. */
 export const isShown = (item: Filed, folder: Folder | null) => !item.hidden && !folder?.hidden;
 

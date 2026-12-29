@@ -221,7 +221,7 @@ export function wireList(shelf: Shelf) {
       const picked = items.filter((i) => chosen.has(i.id));
       const refs = picked.map(refOf);
       const what = countText(picked.filter((i) => i.kind === "mark").length, picked.filter((i) => i.kind === "track").length);
-      const move = folderSelect(shelf.lib, shelf.newFolder, undefined, "Move to…");
+      const move = folderSelect(shelf.lib, shelf.newFolder, undefined, "Move…");
       move.select.ariaLabel = "Move to folder";
       move.select.addEventListener("change", async () => {
         const folder = await move.settle();
@@ -261,7 +261,7 @@ export function wireList(shelf: Shelf) {
           draw();
         }, "primary"),
       );
-      actions.replaceChildren(head, ...acts);
+      actions.replaceChildren(head, h("div", { className: "line" }, ...acts.slice(0, 4)), h("div", { className: "line" }, ...acts.slice(4)));
     }
 
     function draw() {

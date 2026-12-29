@@ -148,9 +148,9 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .actions button { padding: 0 11px; }
 .sheet-body .row.actions .record { width: 100%; background: #14406e; border-color: #14406e; color: #fff; }
 .record::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: #ff4d4d; }
-.actions .chosen { display: flex; align-items: center; gap: 8px; width: 100%; }
+.actions .chosen, .actions .line { display: flex; align-items: center; gap: 8px; width: 100%; }
 .actions .chosen span { flex: 1; }
-.sheet-body .row.actions select { width: 0; flex: 1 1 130px; }
+.sheet-body .row.actions select { flex: 1; min-width: 0; padding-right: 24px; background-position: right 8px center; }
 .sheet-body .row select:disabled { opacity: 0.45; }
 .colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
 .colors label { height: 48px; display: grid; place-items: center; position: relative; cursor: pointer; }
