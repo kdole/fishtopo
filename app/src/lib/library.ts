@@ -1,22 +1,31 @@
 /** Marks, tracks and folders together: what is shown, in which colour, and how the list finds and orders them (ADR-092). */
 import { leg, type LonLat } from "./geo";
-import { type Filed, type Mark, MARK_TYPES, newMarks, typeOf, validFiled, validPosition } from "./marks";
+import { type Filed, type Mark, MARK_TYPES, type MarkType, newMarks, typeOf, validFiled, validPosition } from "./marks";
 
-/** Colours to choose from: apart from the protected areas' red, purple and fuchsia, and from each other. */
+/** Colours to choose from, apart from each other. Marks have a white border and tracks a white edge, against the protected areas' red and purple. */
 export const COLORS = {
   black: { label: "Black", hex: "#111111" },
+  red: { label: "Vermilion", hex: "#e8391d" },
   brown: { label: "Brown", hex: "#7b4a2d" },
   orange: { label: "Orange", hex: "#f57c00" },
   yellow: { label: "Yellow", hex: "#ffd600" },
   green: { label: "Green", hex: "#2e7d32" },
-  cyan: { label: "Light blue", hex: "#00b8d4" },
+  cyan: { label: "Turquoise", hex: "#00b8d4" },
   blue: { label: "Blue", hex: "#1e6fe0" },
+  indigo: { label: "Indigo", hex: "#241a86" },
+  purple: { label: "Purple", hex: "#7a5fa6" },
   pink: { label: "Pink", hex: "#ff80ab" },
 } as const;
 export type Color = keyof typeof COLORS;
-export const DEFAULT_HEX = "#14284a";
+/** What a type is drawn in without a colour of its own or its folder's: near the animal's, where there is one (ADR-095). */
+export const TYPE_COLORS: Record<MarkType, Color> = {
+  spot: "indigo", rockfish: "red", lingcod: "cyan", halibut: "brown", salmon: "purple", striper: "black", bluefin: "indigo",
+  albacore: "blue", crab: "orange", squid: "pink", fish: "green", anchor: "black", danger: "yellow",
+};
+export const DEFAULT_HEX = COLORS.indigo.hex; // tracks'
+const DARK = "#14284a";
 /** A mark's silhouette on its colour: white, dark on the two pale colours. */
-export const inkOn = (hex: string) => (hex === COLORS.yellow.hex || hex === COLORS.pink.hex ? DEFAULT_HEX : "#fff");
+export const inkOn = (hex: string) => (hex === COLORS.yellow.hex || hex === COLORS.pink.hex ? DARK : "#fff");
 export const isColor = (c: unknown): c is Color => typeof c === "string" && Object.hasOwn(COLORS, c);
 
 export interface Folder {
@@ -194,10 +203,11 @@ export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> 
 /** Drawn on the map: shown itself, and its folder too. */
 export const isShown = (item: Filed, folder: Folder | null) => !item.hidden && !folder?.hidden;
 
-/** Its own colour, else its folder's, else the default. */
-export function hexOf(item: { color?: string }, folder: Folder | null): string {
+/** Its own colour, else its folder's, else its type's. Tracks have no type. */
+export function hexOf(item: { color?: string; type?: string }, folder: Folder | null): string {
   const c = [item.color, folder?.color].find(isColor);
-  return c ? COLORS[c].hex : DEFAULT_HEX;
+  if (c) return COLORS[c].hex;
+  return item.type === undefined ? DEFAULT_HEX : COLORS[TYPE_COLORS[typeOf({ type: item.type })]].hex;
 }
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

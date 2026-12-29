@@ -12,7 +12,7 @@ _Last updated: 2026-12-28. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-28: our own mark icons instead of emoji, and types by species (ADR-095); pushed, live once Krishna approves the deploy; then try the map, list and form on a real iPhone. Open, not urgent: the squid plate's real source. Drawings and notes: `pipeline/data/scratch/mark-icons/README.md` (this Mac only).
+- 2026-12-28: our own mark icons instead of emoji, and types by species (ADR-095): live. 2026-12-29: a default colour per type, and vermilion, indigo and purple: pushed, live once Krishna approves the deploy; then try the form on a real iPhone. Open, not urgent: the squid plate's real source. Drawings and notes: `pipeline/data/scratch/mark-icons/README.md` (this Mac only).
 - 2026-12-28: mark type Crab instead of Launch; old Launch marks stay as they are (ADR-092).
 - 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Live; Krishna: works.
 - 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.

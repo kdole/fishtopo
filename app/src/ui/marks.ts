@@ -1,13 +1,13 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { DEFAULT_HEX, type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
+import { type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
 import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typeOf } from "../lib/marks";
 import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
 import { formatSpeed } from "../lib/live";
-import { button, h, markBadge } from "./dom";
+import { button, h, markBadge, recolorBadge } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { exportFile } from "./files";
 import { refOf, trackLine, wireList } from "./library";
@@ -210,19 +210,26 @@ export function wireMarks(map: MlMap, view: View): Marks {
   void refresh();
   store.onChange(() => void refresh()); // other tabs
 
-  /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note. */
-  function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>) {
+  /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note.
+   * `paint` is told the colour whenever it may have changed; `type` is the one chosen now (marks). */
+  function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>, type?: () => string, paint?: (hex: string) => void) {
     const name = h("input", { type: "text", maxLength: 80, value: start.name, autocomplete: "off" });
     const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
-    const color = colorPicker(start.color, "The folder's color, or the default");
+    const color = colorPicker(start.color, type ? "The folder's color, or the type's own" : "The folder's color, or the default");
     const { select, settle } = folderSelect(() => lib, newFolder, start.folder);
     let folder = select.value || undefined;
     let choosing: Promise<void> = Promise.resolve();
     select.addEventListener("change", () => {
       choosing = settle().then((f) => {
         if (f !== null) folder = f;
+        repaint();
       });
     });
+    const repaint = () => {
+      const its = { type: type?.() }, from = folderOf(lib, { folder });
+      color.auto(hexOf(its, from));
+      paint?.(hexOf({ ...its, color: color.value() }, from));
+    };
     let saving = false;
     const el = h(
       "form",
@@ -240,6 +247,12 @@ export function wireMarks(map: MlMap, view: View): Marks {
         ...(old ? [button("Delete", () => confirm(`Delete "${old.name}"?`) && void remove(), "danger")] : []),
       ),
     );
+    // Type or colour, after their own listeners. The last mark's colour was for its type: another type starts with its own.
+    el.addEventListener("change", (ev) => {
+      if (!old && (ev.target as HTMLInputElement).name === "mark-type") color.drop();
+      repaint();
+    });
+    repaint();
     el.addEventListener("submit", (ev) => {
       ev.preventDefault();
       if (saving) return; // a second tap would add the mark twice
@@ -256,11 +269,16 @@ export function wireMarks(map: MlMap, view: View): Marks {
     const ll = spot instanceof LngLat ? spot : new LngLat(spot.lon, spot.lat);
     const look = old ?? nextLook(lib);
     let type = look.type; // one this version doesn't have stays, unless another is chosen
+    const badges = new Map<MarkType, HTMLElement>();
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === typeOf(look) });
       radio.addEventListener("change", () => (type = t));
-      return h("label", {}, radio, markBadge(t, DEFAULT_HEX), MARK_TYPES[t]);
+      const badge = markBadge(t, hexOf({ type: t }, null));
+      badges.set(t, badge);
+      return h("label", {}, radio, badge, MARK_TYPES[t]);
     });
+    /** Each type in its own colour, the chosen one in the colour it will have. */
+    const paint = (hex: string) => badges.forEach((el, t) => recolorBadge(el, t === typeOf({ type }) ? hex : hexOf({ type: t }, null)));
     const done = async (id: string | null) => {
       closeSheet();
       peek = id; // seen once more, even in a hidden folder
@@ -281,7 +299,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
     openSheet(
       old ? "Edit mark" : "New mark",
       h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)),
-      form(old, { ...look, name: old?.name ?? nextName(lib.marks) }, [h("div", { className: "types" }, ...types)], [], save, remove),
+      form(old, { ...look, name: old?.name ?? nextName(lib.marks) }, [h("div", { className: "types" }, ...types)], [], save, remove, () => type, paint),
     );
   }
 

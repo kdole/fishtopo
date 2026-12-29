@@ -348,6 +348,13 @@ if (!o.part || o.part === "tools") {
   await page.click("#readout >> text=Save mark");
   await page.fill('.mark-form input[type="text"]', "Reef <b>&");
   await page.click(".mark-form label:has-text('Rockfish')");
+  const iconOf = (type) => page.$eval(`.types input[value="${type}"] + span circle`, (c) => c.getAttribute("fill"));
+  const look = async () => [await iconOf("rockfish"), await iconOf("striper")].join();
+  check((await look()) === "#e8391d,#111111", `each type has its own color in the form: ${await look()}`);
+  await page.click('.mark-form label[title="Blue"]');
+  check((await look()) === "#1e6fe0,#111111", "the chosen one shows the color picked");
+  await page.click(".mark-form .colors label:first-child");
+  check((await look()) === "#e8391d,#111111", "and its own again with Auto");
   await page.fill(".mark-form textarea", "Ledge on the west side");
   await shot("mark-form");
   await targets("mark form");
@@ -386,6 +393,12 @@ if (!o.part || o.part === "tools") {
   await page.click("#readout >> text=Save mark");
   const form = await page.$eval(".mark-form", (f) => [f.querySelector(".types :checked").value, f.querySelector("select").selectedOptions[0].text, f.querySelector(".colors :checked").ariaLabel].join());
   check(form === "rockfish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
+  const colorNow = () => page.$eval(".mark-form", (f) => [f.querySelector(".colors :checked").ariaLabel, f.querySelector(".types :checked + span circle").getAttribute("fill")].join());
+  await page.click(".types >> text=Lingcod");
+  check((await colorNow()) === "The folder's color, or the type's own,#00b8d4", `another type starts with its own color: ${await colorNow()}`);
+  await page.click('.mark-form label[title="Orange"]');
+  await page.click(".types >> text=Salmon");
+  check((await colorNow()) === "Orange,#f57c00", `a color picked in the form stays: ${await colorNow()}`);
   await page.keyboard.press("Escape");
   await page.waitForSelector("#sheet", { state: "hidden" });
   await context.grantPermissions(["geolocation"]);

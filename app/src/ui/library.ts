@@ -92,7 +92,7 @@ export function wireList(shelf: Shelf) {
 
   function editFolder(f: Folder) {
     const name = h("input", { type: "text", maxLength: 80, value: f.name, autocomplete: "off" });
-    const color = colorPicker(f.color, "Default color");
+    const color = colorPicker(f.color, "None: each type's own color");
     const inside = itemsOf(shelf.lib()).filter((i) => i.folder === f.id);
     const out = button("Export GPX", () => void exportFile(store, only(inside), f.name));
     out.disabled = !inside.length;

@@ -83,6 +83,9 @@ describe("folders", () => {
     expect(hexOf({ color: "blue" }, f)).toBe("#1e6fe0");
     expect(hexOf({ color: "mauve" }, f)).toBe("#2e7d32");
     expect(hexOf({ color: "toString" }, null)).toBe(DEFAULT_HEX);
+    expect(hexOf({ type: "rockfish" }, null)).toBe("#e8391d"); // its type's
+    expect(hexOf({ type: "rockfish" }, f)).toBe("#2e7d32");
+    expect(hexOf({ type: "launch" }, null)).toBe(hexOf({ type: "spot" }, null));
   });
 });
 

@@ -31,6 +31,12 @@ export function markBadge(type: MarkType, hex: string, named = false): HTMLSpanE
   return el;
 }
 
+/** Another colour, in place: a badge replaced between press and release would lose the tap. */
+export function recolorBadge(el: HTMLElement, hex: string) {
+  el.querySelector("circle")!.setAttribute("fill", hex);
+  el.querySelector("path")!.setAttribute("fill", inkOn(hex));
+}
+
 /** The × in the top right corner of the readout and the sheets. */
 export function closeButton(label: string, onclick: () => void): HTMLButtonElement {
   const b = button("", onclick, "close");
