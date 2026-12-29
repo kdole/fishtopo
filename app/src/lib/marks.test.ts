@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks } from "./marks";
+import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, typesFor } from "./marks";
 
 /** The text the app stored until 2026-12: marks without a time of change. */
 const oldText = (...marks: Mark[]) => JSON.stringify({ version: 1, marks: marks.map(({ changed: _, ...m }) => m) });
@@ -35,6 +35,11 @@ describe("marks", () => {
   it("tell a stored mark from something else", () => {
     expect(asMark(mark())).toEqual(mark());
     for (const bad of [null, 1, {}, mark({ lat: NaN }), { ...mark(), changed: undefined }, { ...mark(), folder: 3 }, { ...mark(), hidden: "yes" }]) expect(asMark(bad)).toBeNull();
+  });
+  it("keep the old launch type, but offer it only to a mark that has it", () => {
+    expect(asMark(mark({ type: "launch" }))).toEqual(mark({ type: "launch" }));
+    expect(typesFor("spot")).toEqual(["spot", "fish", "crab", "anchor", "danger"]);
+    expect(typesFor("launch")).toContain("launch");
   });
   it("number new names past the highest", () => {
     expect(nextName([])).toBe("Mark 1");

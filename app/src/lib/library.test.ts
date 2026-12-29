@@ -64,6 +64,7 @@ describe("a new mark", () => {
     expect(nextLook(lib({ marks: [old, last], folders: [folder()] }))).toEqual(want);
     expect(nextLook(lib({ marks: [last, old], folders: [folder()] }))).toEqual(want);
   });
+  it("doesn't take the old launch type", () => expect(nextLook(lib({ marks: [mark({ type: "launch" })] })).type).toBe("spot"));
   it("doesn't go in a folder that is hidden or gone", () => {
     expect(nextLook(lib({ marks: [last], folders: [folder({ hidden: true })] })).folder).toBeUndefined();
     expect(nextLook(lib({ marks: [last] })).folder).toBeUndefined();

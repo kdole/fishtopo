@@ -186,7 +186,7 @@ export const itemsOf = (lib: Library): Item[] => [
 export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> {
   const last = lib.marks.reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
   const folder = last && folderOf(lib, last);
-  return { type: last?.type ?? "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
+  return { type: last && last.type !== "launch" ? last.type : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
 }
 
 /** Drawn on the map: shown itself, and its folder too. */

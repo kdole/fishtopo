@@ -7,12 +7,13 @@ _Last updated: 2026-12-28. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 135 (2026-12-28), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 137 (2026-12-28), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Pushed; live once Krishna approves the deploy.
+- 2026-12-28: mark type Crab instead of Launch; old Launch marks stay as they are (ADR-092).
+- 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Live; Krishna: works.
 - 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.
 - 2026-12-28: "Mark my position" button, saved at one tap; the library button is now a list (ADR-092); live; try it outdoors on a phone.
 - 2026-12-28: new surveys for the gaps Navionics fills (Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay, Fort Bragg → Gualala; ADR-090), BlueTopo pinned to one release (ADR-093). Live, after Krishna's look at the before/after pictures. Don't delete `data/raw/bluetopo`: NOAA no longer serves that release.

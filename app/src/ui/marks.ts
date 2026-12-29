@@ -2,7 +2,7 @@
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import { DEFAULT_HEX, type Folder, folderOf, hexOf, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
-import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName } from "../lib/marks";
+import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typesFor } from "../lib/marks";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
 import { formatSpeed } from "../lib/live";
@@ -263,7 +263,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
     const ll = spot instanceof LngLat ? spot : new LngLat(spot.lon, spot.lat);
     const look = old ?? nextLook(lib);
     let type: MarkType = look.type;
-    const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
+    const types = typesFor(type).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === type });
       radio.addEventListener("change", () => (type = t));
       return h("label", {}, radio, h("span", {}, MARK_TYPES[t].emoji), MARK_TYPES[t].label);

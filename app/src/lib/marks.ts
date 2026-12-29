@@ -3,11 +3,14 @@
 export const MARK_TYPES = {
   spot: { label: "Spot", emoji: "⭐" },
   fish: { label: "Fish", emoji: "🐟" },
-  launch: { label: "Launch", emoji: "🛶" },
+  crab: { label: "Crab", emoji: "🦀" },
   anchor: { label: "Anchor", emoji: "⚓" },
   danger: { label: "Danger", emoji: "⚠️" },
+  launch: { label: "Launch", emoji: "🛶" }, // not offered since 2026-12-28; stays so that marks saved with it can be read
 } as const;
 export type MarkType = keyof typeof MARK_TYPES;
+/** The types to choose from; an old one only for a mark that has it. */
+export const typesFor = (current: MarkType) => (Object.keys(MARK_TYPES) as MarkType[]).filter((t) => t !== "launch" || t === current);
 
 /** What marks and tracks share, to manage them (ADR-092). Missing means none, or shown. */
 export interface Filed {
