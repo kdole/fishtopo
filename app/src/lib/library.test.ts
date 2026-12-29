@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, isShown, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, isShown, isToday, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -100,6 +100,19 @@ describe("colours", () => {
     expect(colorOf({ type: "rockfish" })).toBe("red");
     expect(colorOf({ type: "launch" })).toBe(colorOf({ type: "spot" }));
     expect([colorOf({}), colorOf({ color: "toString" })]).toEqual(["indigo", "indigo"]);
+  });
+  it("of tracks go by day in Pacific time, today's red, unless one was chosen", () => {
+    const now = new Date("2026-12-29T20:00:00Z");
+    const at = (time: string, color?: string) => colorOf({ start: Date.parse(time), color }, now);
+    expect([at("2026-12-29T08:30:00Z"), at("2026-12-30T07:00:00Z"), at("2026-12-29T15:00:00Z", "blue")]).toEqual(["red", "red", "blue"]);
+    expect(isToday({ start: Date.parse("2026-12-29T07:30:00Z") }, now)).toBe(false); // 11:30 PM the day before
+    const days = [15, 16, 17, 18, 19, 20].map((d) => at(`2026-12-${d}T20:00:00Z`));
+    expect(new Set(days).size).toBe(6);
+    expect(days).not.toContain("red");
+    expect(at("2026-12-19T15:00:00Z")).toBe(at("2026-12-20T07:00:00Z")); // the same day
+    expect(at("2026-12-13T20:00:00Z")).not.toBe(at("2026-12-20T20:00:00Z")); // a week apart
+    expect(at("1969-12-28T20:00:00Z")).toBeTruthy();
+    expect(colorOf({ start: null }, now)).toBe("indigo"); // no times
   });
 });
 

@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -1021,7 +1021,7 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Decision:**
 - **The form shows the colour the mark has,** and saves it with the mark. No "Auto", nothing inherited.
 - **Choosing another type brings that type's colour,** unless a colour was picked in the form. A mark being edited keeps its colour if it wasn't its type's.
-- **A new mark** starts with the last one's type, folder and colour, as before (ADR-092). Tracks start indigo.
+- **A new mark** starts with the last one's type, folder and colour, as before (ADR-092). Tracks start indigo (since ADR-099: by day).
 - **Folders** group, show and hide, and export. To recolour one: Select, the box on the folder, a colour.
 - **Colours folders had** go to what is in them without one of its own, once, so nothing looks different: in the store whenever a folder has a colour (a tab with the old version may still set one), and in our own older GPX files when read (`ownColors` in `lib/library.ts`). The time of change stays: every device comes to the same result.
 - **Stored without a colour** (imports, recorded tracks, marks left on Auto): drawn in the type's, tracks indigo, until edited.
@@ -1041,3 +1041,15 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 - **Back to the first type in the form** brings back the name and colour it opened with, not the type's.
 **Consequences:** An imported mark whose file has no time shows the day of the import. After a backup is restored on a new device, the first new mark is a plain spot. Where marks are dense, some names show only closer in.
 **Alternatives:** names over everything, as before: unreadable where marks are close; dates in a layer of their own: could stand without their name.
+
+## ADR-099 — Tracks coloured by day; today's red and wider
+**2026-12-29 · Accepted** (Krishna's idea; details my call). Changes ADR-097 for tracks.
+**Context:** All tracks were indigo, so trips that overlap couldn't be told apart. A track was red while recorded and turned indigo when saved.
+**Decision:**
+- **Today's tracks are vermilion, wider and on top,** like the one being recorded. "Today" is the day the track started, in Pacific time; at midnight they change.
+- **Older ones go by day** through six colours: indigo, orange, purple, brown, pink, black. One day's tracks match, the next day's differ. Not vermilion, nor the colours lost on the depth colours. Six rather than seven: else every Saturday would look the same.
+- **A colour the user picks wins,** also today; the track is still wider that day. Tapping the colour already chosen in the form keeps it for good.
+- **Worked out, not stored,** from the track's start, so tracks already here and imported ones have theirs too. Saving the form stores a colour only if one was picked. Tracks without times are indigo.
+- **Gray** is the twelfth colour in the picker, where "Auto" was. Magenta is too close to the closures' fuchsia.
+**Consequences:** For tracks, a colour can change by itself, once; marks' never do. Days six apart share a colour. There is no way back from a picked colour to the one by day.
+**Alternatives:** the next colour at each save: trips in a row always differ, but one day's tracks do too, and older ones stay indigo.

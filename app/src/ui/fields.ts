@@ -41,7 +41,8 @@ export function colorPicker(current: Color) {
   const choice = (key: Color) => {
     const { label, hex } = COLORS[key];
     const radio = h("input", { type: "radio", name: "color", checked: key === current, ariaLabel: label });
-    radio.addEventListener("change", () => {
+    // A click, also by keyboard or on the one that is chosen already: that keeps a colour that would change by itself.
+    radio.addEventListener("click", () => {
       value = key;
       picked = true;
     });

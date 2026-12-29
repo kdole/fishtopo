@@ -691,6 +691,26 @@ if (!o.part || o.part === "record") {
   check(+max >= +average && +average > 10, `the maximum isn't below the average: ${average}, ${max}`);
   check(await page.isHidden("#record-pill"), "and the pill is gone");
   await shot("recorded");
+  const drawnAs = () => page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => `${f.properties.color} ${f.properties.today}`)[0]);
+  check((await drawnAs()) === "#e8391d true", `today's track is red and wider: ${await drawnAs()}`);
+  const save = async () => {
+    await page.click(".mark-form >> text=Save");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+  };
+  await page.click("#readout >> text=Edit track");
+  check((await page.$eval(".colors :checked", (r) => r.ariaLabel)) === "Vermilion", "its form shows that color");
+  await page.fill('.mark-form input[type="text"]', "Morning");
+  await save();
+  [t] = await tracks();
+  check(t.name === "Morning" && t.color === undefined, "renaming it doesn't fix the color");
+  await page.click("#readout >> text=Edit track");
+  await page.click('.colors label[title="Vermilion"]');
+  await save();
+  check((await tracks())[0].color === "red", "tapping it does");
+  await page.click("#readout >> text=Edit track");
+  await page.click('.colors label[title="Gray"]');
+  await save();
+  check((await drawnAs()) === "#6b7580 true", `another color stays, still wider: ${await drawnAs()}`);
 
   // Only one tab records. Closed without stopping: offered in the next visit
   const second = await context.newPage();

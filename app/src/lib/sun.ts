@@ -61,13 +61,10 @@ export function sunTimes(date: string, lat: number, lon: number): SunTimes {
   };
 }
 
+const PARTS = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 /** Today's date at the map, "2026-12-19". */
 export function mapDate(now: Date): string {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" })
-      .formatToParts(now)
-      .map((x) => [x.type, x.value]),
-  );
+  const p = Object.fromEntries(PARTS.formatToParts(now).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
 

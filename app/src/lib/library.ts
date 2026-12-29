@@ -1,10 +1,12 @@
 /** Marks, tracks and folders together: what is shown, in which colour, and how the list finds and orders them (ADR-092). */
 import { leg, type LonLat } from "./geo";
+import { mapDate } from "./sun";
 import { type Filed, type Mark, MARK_TYPES, type MarkType, newMarks, typeOf, validFiled, validPosition } from "./marks";
 
 /** Colours to choose from, apart from each other. Marks have a white border and tracks a white edge, against the protected areas' red and purple. */
 export const COLORS = {
   black: { label: "Black", hex: "#111111" },
+  gray: { label: "Gray", hex: "#6b7580" },
   red: { label: "Vermilion", hex: "#e8391d" },
   brown: { label: "Brown", hex: "#7b4a2d" },
   orange: { label: "Orange", hex: "#f57c00" },
@@ -203,12 +205,26 @@ export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> 
 /** Drawn on the map: shown itself, and its folder too. */
 export const isShown = (item: Filed, folder: Folder | null) => !item.hidden && !folder?.hidden;
 
-/** An item's colour. One stored without (imported, recorded, or from before ADR-097) has its type's; tracks indigo. */
-export function colorOf(item: { color?: string; type?: string }): Color {
+/** What decides an item's colour. */
+type Look = { color?: string; type?: string; start?: number | null };
+/** Of tracks being recorded and of today's (ADR-099). */
+export const TODAY: Color = "red";
+/** Tracks' in turn, a day each. Not those that are lost on the depth colours. Six: with seven, every Saturday would have the same. */
+const DAY_COLORS = ["indigo", "orange", "purple", "brown", "pink", "black"] as const satisfies readonly Color[];
+
+/** Whether a track was started today, at the map. */
+export const isToday = (t: Look, now = new Date()) => typeof t.start === "number" && mapDate(new Date(t.start)) === mapDate(now);
+
+/** An item's colour: the one chosen for it, else a mark's by type (ADR-097), and a track's by day (ADR-099). */
+export function colorOf(item: Look, now = new Date()): Color {
   if (isColor(item.color)) return item.color;
-  return item.type === undefined ? "indigo" : TYPE_COLORS[typeOf({ type: item.type })];
+  if (item.type !== undefined) return TYPE_COLORS[typeOf({ type: item.type })];
+  if (typeof item.start !== "number") return "indigo";
+  if (isToday(item, now)) return TODAY;
+  const day = Date.parse(mapDate(new Date(item.start))) / 86_400_000;
+  return DAY_COLORS[((day % DAY_COLORS.length) + DAY_COLORS.length) % DAY_COLORS.length]!;
 }
-export const hexOf = (item: { color?: string; type?: string }) => COLORS[colorOf(item)].hex;
+export const hexOf = (item: Look) => COLORS[colorOf(item)].hex;
 
 /** Until 2026-12-29 a folder could have a colour, for what had none of its own (ADR-097). Gives it to those items and
  * takes it off the folder, so that nothing looks different. What needs no change is returned as the same object; the

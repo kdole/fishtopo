@@ -2,11 +2,12 @@
  * seconds as an "open" track; closing the page loses no more than that, and it can be continued. */
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import { formatDistance, type LonLat } from "../lib/geo";
-import { averageSpeed, formatClock, formatDuration, Meter, newId, type Point, type Track, trackName } from "../lib/library";
+import { averageSpeed, COLORS, formatClock, formatDuration, Meter, newId, type Point, TODAY, type Track, trackName } from "../lib/library";
 import { formatSpeed } from "../lib/live";
 import type { Chunk, Store } from "../lib/store";
 import { formatDateTime, formatDay } from "../lib/sun";
 import { button, h } from "./dom";
+import { TODAY_WIDTH } from "./trackline";
 import { followGps, keepScreenOn, type Moving } from "./gps";
 import { closeSheet, openSheet } from "./sheet";
 
@@ -83,8 +84,8 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
 
   map.addSource("recording", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   const round = { "line-cap": "round", "line-join": "round" } as const;
-  map.addLayer({ id: "recording-casing", type: "line", source: "recording", layout: round, paint: { "line-color": "#fff", "line-width": 6 } });
-  map.addLayer({ id: "recording-line", type: "line", source: "recording", layout: round, paint: { "line-color": "#d0121b", "line-width": 3.5 } });
+  map.addLayer({ id: "recording-casing", type: "line", source: "recording", layout: round, paint: { "line-color": "#fff", "line-width": TODAY_WIDTH.casing } });
+  map.addLayer({ id: "recording-line", type: "line", source: "recording", layout: round, paint: { "line-color": COLORS[TODAY].hex, "line-width": TODAY_WIDTH.line } });
 
   const pill = button("", () => (rec ? openRecording() : offered && openOffer(offered)));
   pill.id = "record-pill";

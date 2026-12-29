@@ -1,14 +1,15 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
-import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
+import { type ExpressionSpecification, type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track, TYPE_COLORS } from "../lib/library";
+import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, isToday, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track, TYPE_COLORS } from "../lib/library";
 import { dateOf, isMarkType, type Mark, MARK_TYPES, type MarkType, nameAs, nextName, typeOf } from "../lib/marks";
 import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
-import { formatSpan, formatTime } from "../lib/sun";
+import { formatSpan, formatTime, mapDate } from "../lib/sun";
 import { formatSpeed } from "../lib/live";
 import { button, h, markBadge, recolorBadge } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
+import { TODAY_WIDTH, WIDTH } from "./trackline";
 import { exportFile } from "./files";
 import { refOf, trackLine, wireList } from "./library";
 import { positionNow } from "./position";
@@ -90,8 +91,10 @@ export function wireMarks(map: MlMap, view: View): Marks {
   const none = { type: "FeatureCollection" as const, features: [] };
   map.addSource("tracks", { type: "geojson", data: none });
   const round = { "line-cap": "round", "line-join": "round" } as const;
-  map.addLayer({ id: "tracks-casing", type: "line", source: "tracks", layout: round, paint: { "line-color": "#fff", "line-width": 5.5 } });
-  map.addLayer({ id: "tracks-line", type: "line", source: "tracks", layout: round, paint: { "line-color": ["get", "color"], "line-width": 3 } });
+  const layout = { ...round, "line-sort-key": ["case", ["get", "today"], 1, 0] as ExpressionSpecification }; // today's on top
+  const width = (part: "casing" | "line"): ExpressionSpecification => ["case", ["get", "today"], TODAY_WIDTH[part], WIDTH[part]];
+  map.addLayer({ id: "tracks-casing", type: "line", source: "tracks", layout, paint: { "line-color": "#fff", "line-width": width("casing") } });
+  map.addLayer({ id: "tracks-line", type: "line", source: "tracks", layout, paint: { "line-color": ["get", "color"], "line-width": width("line") } });
   map.addSource("marks", { type: "geojson", data: none });
   // Names in a layer of their own below the icons: MapLibre places the upper layer first, so names make way for every
   // mark's icon, and are never drawn over one. Dates once there is room (ADR-098).
@@ -122,8 +125,10 @@ export function wireMarks(map: MlMap, view: View): Marks {
 
   const drawn = <T extends Mark | Track>(items: T[]) => items.filter((i) => i.id === peek || isShown(i, folderOf(lib, i)));
   let drawing = 0;
+  let day = "";
   async function draw() {
     const id = ++drawing;
+    day = mapDate(new Date());
     (map.getSource("marks") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: drawn(lib.marks).map((m) => ({
@@ -147,7 +152,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
           .filter((s) => s.length > 1)
           .map((s) => ({
             type: "Feature" as const,
-            properties: { id: t.id, color: hexOf(t) },
+            properties: { id: t.id, color: hexOf(t), today: isToday(t) },
             geometry: { type: "LineString" as const, coordinates: s.map((p) => [p.lon, p.lat]) },
           })),
       ),
@@ -217,6 +222,12 @@ export function wireMarks(map: MlMap, view: View): Marks {
     },
   });
   void refresh();
+  // At midnight today's tracks become yesterday's.
+  setInterval(() => {
+    if (day === mapDate(new Date())) return;
+    void draw();
+    list.redraw();
+  }, 60_000);
   store.onChange(() => void refresh()); // other tabs
 
   /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note.
@@ -227,7 +238,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
     let named = false; // by the user, here
     name.addEventListener("input", () => (named = name.value.trim() !== ""));
     const typeNow = () => mark && typeOf({ type: mark.type() });
-    const first = { type: typeNow(), color: colorOf({ color: start.color, type: mark?.type() }) };
+    const first = { type: typeNow(), color: colorOf(mark || !old ? { color: start.color, type: mark?.type() } : (old as Track)) };
     const color = colorPicker(first.color);
     // Another type brings its own colour, unless the user has chosen one: here, or before for the mark being edited.
     const follows = first.type && (!old || first.color === TYPE_COLORS[first.type]);
@@ -272,7 +283,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       if (saving) return; // a second tap would add the mark twice
       saving = true;
       void choosing
-        .then(() => save({ name: name.value.trim() || (mark?.name() ?? start.name), note: note.value.trim(), folder, color: color.value() }))
+        .then(() => save({ name: name.value.trim() || (mark?.name() ?? start.name), note: note.value.trim(), folder, color: mark || color.picked() ? color.value() : start.color })) // a track's goes by day until one is picked
         .finally(() => (saving = false));
     });
     return el;
