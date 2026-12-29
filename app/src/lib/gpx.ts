@@ -16,6 +16,9 @@ const escapeXml = (s: string) =>
 const tag = (name: string, value: string | undefined) => (value ? `<${name}>${escapeXml(value)}</${name}>` : "");
 const extensions = (inside: string) => (inside ? `<extensions>${inside}</extensions>` : "");
 
+/** Which item it is, and which version of it (ADR-096). */
+const identity = (i: { id: string; changed: string }) => tag("ft:id", i.id) + tag("ft:changed", i.changed);
+
 /** `points` has the segments of every track in `lib`. Folders without anything in them are left out. */
 export function toGpx(lib: Library, points: Map<string, Segment[]>): string {
   const names = new Map(lib.folders.map((f) => [f.id, f.name]));
@@ -24,7 +27,7 @@ export function toGpx(lib: Library, points: Map<string, Segment[]>): string {
   const used = new Set([...lib.marks, ...lib.tracks].map((i) => i.folder));
   const folders = lib.folders
     .filter((f) => used.has(f.id))
-    .map((f) => `<ft:info>${tag("ft:name", f.name)}${tag("ft:color", f.color)}${tag("ft:hidden", f.hidden ? "true" : "")}</ft:info>`);
+    .map((f) => `<ft:info>${identity(f)}${tag("ft:name", f.name)}${tag("ft:color", f.color)}${tag("ft:hidden", f.hidden ? "true" : "")}</ft:info>`);
   const point = (p: Point) => {
     const number = (name: string, v: number) => (Number.isFinite(v) ? `<${name}>${+v.toFixed(2)}</${name}>` : "");
     return (
@@ -38,11 +41,11 @@ export function toGpx(lib: Library, points: Map<string, Segment[]>): string {
   const wpts = lib.marks.map(
     (m) =>
       `<wpt lat="${m.lat.toFixed(7)}" lon="${m.lon.toFixed(7)}">${tag("time", m.created)}${tag("name", m.name)}${tag("desc", m.note)}` +
-      `${tag("type", m.type)}${extensions(filed(m))}</wpt>\n`,
+      `${tag("type", m.type)}${extensions(identity(m) + filed(m))}</wpt>\n`,
   );
   const trks = lib.tracks.map((t) => {
     const segs = (points.get(t.id) ?? []).map((s) => `<trkseg>\n${s.map(point).join("")}</trkseg>\n`);
-    return `<trk>${tag("name", t.name)}${tag("desc", t.note)}${extensions(tag("ft:created", t.created) + filed(t))}\n${segs.join("")}</trk>\n`;
+    return `<trk>${tag("name", t.name)}${tag("desc", t.note)}${extensions(identity(t) + tag("ft:created", t.created) + filed(t))}\n${segs.join("")}</trk>\n`;
   });
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -72,6 +75,16 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
     [...(el?.children ?? [])].find((c) => c.localName === name && c.namespaceURI === NS)?.textContent?.trim() ?? "";
   const ext = (el: Element) => all(el, "extensions")[0];
   const iso = (t: number) => (Number.isNaN(t) ? changed : new Date(t).toISOString());
+  const ids = new Set<string>();
+  /** The id and time of change our own export wrote, only together; else a new id. Never later than now: a wrong
+   * clock would win over every later change. */
+  const identity = (el: Element | undefined) => {
+    const id = ours(el, "id");
+    const time = gpxTime(ours(el, "changed"));
+    if (!/^[\w-]{8,64}$/.test(id) || Number.isNaN(time)) return { id: newId(), changed };
+    ids.add(id);
+    return { id, changed: new Date(Math.min(time, now.getTime())).toISOString() };
+  };
   const position = (el: Element) => {
     const lat = parseFloat(el.getAttribute("lat") ?? "");
     const lon = parseFloat(el.getAttribute("lon") ?? "");
@@ -84,7 +97,7 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
 
   const folders = new Map<string, Folder>();
   const folder = (name: string, from?: Element) => {
-    const f = folders.get(name) ?? { id: newId(), name, ...look(from), created: changed, changed };
+    const f = folders.get(name) ?? { ...identity(from), name, ...look(from), created: changed };
     folders.set(name, f);
     return f.id;
   };
@@ -105,13 +118,12 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
     const type = child(w, "type");
     return [
       {
-        id: newId(),
+        ...identity(ext(w)),
         name: child(w, "name") || `Waypoint ${i + 1}`,
         type: isMarkType(type) || (type && own) ? type : "spot",
         note: child(w, "desc") || child(w, "cmt"),
         ...at,
         created: iso(gpxTime(child(w, "time"))),
-        changed,
         ...filed(w),
       },
     ];
@@ -141,15 +153,14 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
     if (m.count < 2) return []; // nothing to draw
     const made = gpxTime(ours(ext(t), "created"));
     const track = {
-      id: newId(),
+      ...identity(ext(t)),
       name: child(t, "name") || `Track ${i + 1}`,
       note: child(t, "desc") || child(t, "cmt"),
       created: iso(Number.isNaN(made) ? (m.start ?? NaN) : made),
-      changed,
       ...m,
       ...filed(t),
     };
     return [{ track, segments }];
   });
-  return { own: root.getAttribute("creator") === "FishTopo", routes: all(root, "rte").length, marks, tracks, folders: [...folders.values()] };
+  return { own: root.getAttribute("creator") === "FishTopo", routes: all(root, "rte").length, ids, marks, tracks, folders: [...folders.values()] };
 }

@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -997,3 +997,20 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 
 **Consequences:** A tab still running the version before this can't read marks of the new types until it is reloaded; it leaves them as they are. The squid plate's date on Wikimedia Commons can't be right; its real source is still to be found, but needn't hold this up.
 **Alternatives:** an icon for launch spots (canoe, ramp, beach): none was clear at 30 px. A crab truer to a Dungeness: Krishna preferred the simpler one.
+
+## ADR-096 — GPX files carry ids: an import updates what is here instead of doubling it
+**2026-12-29 · Accepted** (Krishna: ids, 3 m; details my call). Changes how ADR-092 finds duplicates.
+**Context:** A mark was known again only by name and place, so one renamed or moved since a backup came back as a second mark. A file exported without an id can never gain one. Marks should also travel to and from Garmin, Navionics and Gaia GPS.
+**Decision:**
+- **Our extension gains `ft:id` and `ft:changed`** on marks, tracks and folders: the id each already has in the store, and its last change. GPX has no field for either.
+- **Same id: the same item; the later change wins,** as in ADR-091's sync. The import says how many were updated. Of a track only name, note, folder, colour and hidden change, never the points. A folder isn't renamed to a name another one has.
+- **No id known here:** for marks the same name within 3 m, measured as a distance (before: rounded to a grid of about 1 m, whose edges could part two copies centimetres apart); for tracks as before. Such a match is skipped, never updated. Two marks that both have an id in one file stay two.
+- **Checked when read:** an id counts only with its time and if it is 8 to 64 letters, digits, `-` or `_`. A time in the future counts as now. A track being recorded is never touched.
+- **An item deleted here comes back** when a file has it, as a change of now, or a later sync would delete it again.
+- **An imported mark remembers** the import (an id shared by all that came in together) and the name and place the file gave it; a track only the import. The 3 m check compares with those too, so a file imported again after its marks were renamed or moved adds nothing. Not in exports: a shared mark would give away its old name and place.
+- **Undo** beside the import's message, until the list is closed or redrawn: what was added is deleted, what was updated is as before. What was changed since the import stays, and so does a folder with something in it.
+- **For other apps:** whatever GPX has a field for goes in that field; the extension only adds to it.
+**Consequences:** Other apps are expected to drop the extension (not tested): from them only name and place count, and a mark renamed there comes in as new. Marks restored on a second device from a backup without ids have other ids there, so they are matched by name and place only. Someone who gets a file and sends it back changed updates the sender's marks.
+Marks imported before this have no origin. Undoing a whole import later isn't offered, but the import's id makes it possible.
+**Next:** "Recently deleted" for 30 days instead of deleting at once (changes ADR-089; no separate archive, as hiding does that). Then try real files from Garmin, Navionics and Gaia GPS, then write and read `<sym>`, and decide on Garmin's categories.
+**Alternatives:** asking at each conflict: too many questions for a backup; the id in the note, where every app keeps it: ugly, and lost at the first edit.

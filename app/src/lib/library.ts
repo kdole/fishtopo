@@ -52,6 +52,7 @@ export interface Track extends Filed {
   moving?: number; // ms
   maxSpeed?: number; // m/s
   open?: boolean; // still being recorded, or never finished (ADR-094)
+  from?: { import: string }; // the import it came with (ADR-096)
 }
 
 /** What the GPS gives for a point; NaN for what is unknown. Stored as six numbers in this order. */
@@ -239,6 +240,7 @@ export function sortItems(items: Item[], sort: Sort, centre: LonLat): Item[] {
 export interface Found {
   own: boolean; // written by FishTopo
   routes: number; // left out
+  ids: ReadonlySet<string>; // those the file gave; the others are new
   marks: Mark[];
   tracks: NewTrack[];
   folders: Folder[];
@@ -247,36 +249,71 @@ export interface Added {
   marks: Mark[];
   tracks: NewTrack[];
   folders: Folder[];
+  /** Here already, but changed later in the file: they replace what is stored. A track's points stay. */
+  updated: Library;
 }
 
-/** The same recording, whatever it is called now. Rounded like `newMarks`. */
+/** The same recording, whatever it is called now. Rounded to 7 decimals first, as GPX has them. */
 const trackKey = (t: Track) => [t.start, t.count, ...t.bbox.map((v) => (+v.toFixed(7)).toFixed(5))].join();
 
-/** What to add of an imported file: items not here yet, in folders matched by name. Several items from another
- * app go together in a folder called `name`. */
-export function toAdd(have: Library, found: Found, name: string, now: Date, newId: () => string): Added {
+/** What to add of an imported file, and what to update (ADR-096): an item with the id of one here is that one, and
+ * the later change wins. Folders are matched by id, then by name. Several new items from another app go together
+ * in a folder called `name`. `have.open`: tracks being recorded, which a file never touches. */
+export function toAdd(have: Library & { open?: Track[] }, found: Found, name: string, now: Date, newId: () => string): Added {
+  const newer = <T extends { id: string; changed: string }>(here: T[], file: T[]): [T, T][] => {
+    const byId = new Map(here.map((x) => [x.id, x]));
+    return file.flatMap((x): [T, T][] => {
+      const old = found.ids.has(x.id) ? byId.get(x.id) : undefined;
+      if (!old || !(Date.parse(x.changed) > Date.parse(old.changed))) return [];
+      byId.set(x.id, x); // twice in the file: the later one
+      return [[old, x]];
+    });
+  };
+  const seenIds = new Set([...have.tracks, ...(have.open ?? [])].map((t) => t.id));
   const seen = new Set(have.tracks.map(trackKey));
-  let marks = newMarks(have.marks, found.marks);
-  let tracks = found.tracks.filter(({ track }) => !seen.has(trackKey(track)) && seen.add(trackKey(track)));
+  let marks = newMarks(have.marks, found.marks, found.ids);
+  let tracks = found.tracks.filter(({ track }) => {
+    if (seenIds.has(track.id) || seen.has(trackKey(track))) return false;
+    seenIds.add(track.id);
+    seen.add(trackKey(track));
+    return true;
+  });
+  const laterMarks = newer(have.marks, found.marks).map(([old, m]): Mark => ({ ...m, ...(old.from && { from: old.from }) }));
+  const laterTracks = newer(have.tracks, found.tracks.map((t) => t.track)).map(([old, t]): Track => {
+    const { folder: _f, color: _c, hidden: _h, ...rest } = old;
+    const { folder, color, hidden } = t;
+    return { ...rest, name: t.name, note: t.note, changed: t.changed, ...(folder && { folder }), ...(color && { color }), ...(hidden && { hidden }) };
+  });
+  // A folder isn't renamed to a name that another one has.
+  const laterFolders = newer(have.folders, found.folders)
+    .map(([, f]) => f)
+    .filter((f) => !have.folders.some((o) => o.name === f.name && o.id !== f.id));
+
   let from = found.folders;
   if (!found.own && marks.length + tracks.length > 1) {
     const time = now.toISOString();
     const f: Folder = { id: newId(), name, created: time, changed: time };
-    from = [f];
+    from = [...from, f];
     marks = marks.map((m) => ({ ...m, folder: f.id }));
     tracks = tracks.map((t) => ({ ...t, track: { ...t.track, folder: f.id } }));
   }
-  const used = new Set([...marks, ...tracks.map((t) => t.track)].map((i) => i.folder));
+  const used = new Set([...marks, ...tracks.map((t) => t.track), ...laterMarks, ...laterTracks].map((i) => i.folder));
   const folders: Folder[] = [];
   const ids = new Map<string, string>(); // the file's folder → ours
   for (const f of from) {
     if (!used.has(f.id)) continue;
-    const ours = [...have.folders, ...folders].find((x) => x.name === f.name);
+    const ours = have.folders.find((x) => x.id === f.id) ?? [...have.folders, ...folders].find((x) => x.name === f.name);
     if (!ours) folders.push(f);
     ids.set(f.id, ours?.id ?? f.id);
   }
   const refile = <T extends Filed>(i: T): T => (i.folder === undefined ? i : { ...i, folder: ids.get(i.folder) });
-  return { marks: marks.map(refile), tracks: tracks.map((t) => ({ ...t, track: refile(t.track) })), folders };
+  const batch = newId();
+  return {
+    marks: marks.map((m) => ({ ...refile(m), from: { import: batch, name: m.name, lat: m.lat, lon: m.lon } })),
+    tracks: tracks.map((t) => ({ ...t, track: { ...refile(t.track), from: { import: batch } } })),
+    folders,
+    updated: { marks: laterMarks.map(refile), tracks: laterTracks.map(refile), folders: laterFolders },
+  };
 }
 
 /** "3 marks and 1 track" */

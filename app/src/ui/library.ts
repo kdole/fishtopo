@@ -5,7 +5,7 @@ import {
   COLORS, countText, type Folder, folderOf, formatDuration, hexOf, isShown, type Item, itemsOf, type Library, matches, type Sort, sortFolders, sortItems, SORTS,
 } from "../lib/library";
 import { typeOf } from "../lib/marks";
-import type { Patch, Ref, Store } from "../lib/store";
+import type { Patch, Ref, Store, Undo } from "../lib/store";
 import { formatDate, mapDate } from "../lib/sun";
 import { button, h, markBadge, svg } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
@@ -116,7 +116,7 @@ export function wireList(shelf: Shelf) {
     openSheet("Edit folder", form);
   }
 
-  async function openList(message = "") {
+  async function openList(message = "", undo?: Undo) {
     await refresh();
     let query = "";
     let filter: Filter = "all";
@@ -148,14 +148,20 @@ export function wireList(shelf: Shelf) {
       const f = file.files?.[0];
       if (!f) return;
       const add = async (pick: Parameters<Store["add"]>[0]) => (await change(store.add(pick)))?.result ?? null;
-      const said = await importFile(f, add);
-      if (list.isConnected) await openList(said);
+      const { said, undo } = await importFile(f, add);
+      if (list.isConnected) await openList(said, undo);
       else {
         await refresh(); // closed meanwhile: don't open it again
         alert(said);
       }
     });
     const find = h("div", { className: "find" }, search, h("div", { className: "row" }, h("div", { className: "segments", role: "group", ariaLabel: "Show" }, ...filters), sort));
+    const takeBack = button("Undo", async () => {
+      takeBack.disabled = true;
+      const r = await change(store.undo(undo!));
+      if (r) await openList(`Import undone.${r.result ? ` ${r.result} changed since ${r.result === 1 ? "is" : "are"} kept.` : ""}`);
+      else takeBack.disabled = false;
+    });
     const list = h("div", { className: "library" });
     const actions = h("div", { className: "row actions" });
 
@@ -293,7 +299,7 @@ export function wireList(shelf: Shelf) {
     redraw = () => list.isConnected && draw();
     openSheet(
       "Marks and tracks",
-      ...(message ? [h("div", { className: "message", role: "status" }, message)] : []),
+      ...(message ? [h("div", { className: "row said" }, h("div", { className: "message", role: "status" }, message), ...(undo ? [takeBack] : []))] : []),
       find,
       list,
       ...(shelf.lib().unreadable ? [h("div", {}, "Some marks can't be read in this browser. What is stored was left as it is.")] : []),

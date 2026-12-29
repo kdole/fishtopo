@@ -75,6 +75,8 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .sheet-body.fits { touch-action: none; } /* nothing to scroll: a swipe down closes the sheet (sheet.ts) */
 .sheet-body .hint { font-size: 13px; color: #666; }
 .sheet-body .message { background: #eaf1fb; border-radius: 8px; padding: 8px 10px; }
+.said { align-items: center; flex-wrap: nowrap; }
+.said .message { flex: 1; }
 .about { line-height: 1.4; }
 .about p { margin: 0 0 8px; }
 .about h3 { font-size: 15px; margin: 12px 0 4px; }

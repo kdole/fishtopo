@@ -1,17 +1,18 @@
 # Progress
 
-_Last updated: 2026-12-28. Current state only; the dated log is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
+_Last updated: 2026-12-29. Current state only; the dated log is in [archive/progress-2026-12.md](archive/progress-2026-12.md)._
 
 ## Where things stand
 - **Live:** https://fishtopo.com (ADR-043), region `norcal`, the **full planned area**: Cape Mendocino → Point Sur, 100+ nm out, SF Bay to the Benicia bridge, land map 10 miles inland (ADR-057).
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 137 (2026-12-28), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 145 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-29: GPX files carry ids and times of change; an import updates marks, tracks and folders instead of doubling them; same name within 3 m counts as the same mark, also the name and place it was imported with; Undo after an import (ADR-096). Next: "Recently deleted" for 30 days. Next for GPX: export a few marks with different icons from Garmin, Navionics and Gaia GPS, import ours there, then map `<sym>`.
 - 2026-12-28: our own mark icons instead of emoji, and types by species (ADR-095): live. 2026-12-29: a default colour per type, and vermilion, indigo and purple: pushed, live once Krishna approves the deploy; then try the form on a real iPhone. Open, not urgent: the squid plate's real source. Drawings and notes: `pipeline/data/scratch/mark-icons/README.md` (this Mac only).
 - 2026-12-28: mark type Crab instead of Launch; old Launch marks stay as they are (ADR-092).
 - 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Live; Krishna: works.

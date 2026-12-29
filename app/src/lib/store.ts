@@ -10,6 +10,8 @@ export type Patch = Partial<Filed & Pick<Track, "name" | "note">>;
 
 /** `open`: tracks being recorded, or never finished; they aren't in `tracks`. */
 export type Stored = Library & { open: Track[]; unreadable: number };
+/** What an import wrote, and what was there before (nothing, a note that it was deleted, or an older version). */
+export type Undo = (Ref & { changed: string; before: unknown })[];
 /** New points of one segment. */
 export type Chunk = { seg: number; points: Segment };
 
@@ -23,8 +25,10 @@ export interface Store {
   put(kind: "folders", list: Folder[]): Promise<void>;
   /** Change some fields of what is stored now. Entries deleted meanwhile stay deleted. */
   patch(refs: Ref[], change: Patch): Promise<void>;
-  /** Add what `pick` returns for what is stored now, all or nothing; returns what was added. */
-  add(pick: (have: Library) => Added): Promise<Added>;
+  /** Add and update what `pick` returns for what is stored now, all or nothing; returns what it was. */
+  add(pick: (have: Stored) => Added): Promise<Added & { undo: Undo }>;
+  /** Take that back. What was changed since stays as it is; returns how many marks and tracks that are. */
+  undo(what: Undo): Promise<number>;
   /** Store a track being recorded and add to its points. Other tabs hear of it once it isn't `open` any more. */
   append(track: Track, chunks: Chunk[]): Promise<void>;
   /** Delete, leaving a note of when: a later sync must not bring it back. What was in a folder stays. */
@@ -221,16 +225,51 @@ export function browserStore(): Store {
     async add(pick) {
       const added = await run("readwrite", async (s) => {
         const fresh = pick(await read(s));
-        for (const m of fresh.marks) s.marks.put(m);
-        for (const f of fresh.folders) s.folders.put(f);
+        const time = new Date().toISOString();
+        const undo: Undo = [];
+        const write = async (kind: Kind, x: Mark | Track | Folder) => {
+          const before: unknown = await done(s[kind].get(x.id));
+          // Deleted here before: back as a change of now, or a later sync would delete it again.
+          const now = isDeleted(before) ? { ...x, changed: time } : x;
+          s[kind].put(now);
+          undo.push({ kind, id: x.id, changed: now.changed, before });
+        };
+        for (const m of fresh.marks) await write("marks", m);
+        for (const f of fresh.folders) await write("folders", f);
+        for (const kind of ["marks", "tracks", "folders"] as const) for (const x of fresh.updated[kind]) await write(kind, x);
         for (const { track, segments } of fresh.tracks) {
-          s.tracks.put(track);
+          await write("tracks", track);
           for (const b of toBatches(track.id, segments.map((points, seg) => ({ seg, points })))) s.points.put(b);
         }
-        return fresh;
+        return { ...fresh, undo };
       });
       changed();
       return added;
+    },
+    async undo(what) {
+      const kept = await run("readwrite", async (s) => {
+        const time = new Date().toISOString();
+        let kept = 0;
+        const revert = async ({ kind, id, changed, before }: Undo[number]) => {
+          const now = (await done(s[kind].get(id))) as { changed?: string } | undefined;
+          if (!now || isDeleted(now)) return;
+          if (now.changed !== changed) {
+            if (kind !== "folders") kept++;
+          } else if (before && !isDeleted(before)) s[kind].put(before);
+          else {
+            s[kind].put({ id, changed: time, deleted: true } satisfies Deleted);
+            if (kind === "tracks") s.points.delete(batchesOf(id));
+          }
+        };
+        for (const u of what) if (u.kind !== "folders") await revert(u);
+        // A folder that came with it stays while something is in it.
+        const { marks, tracks, open } = await read(s);
+        const used = new Set([...marks, ...tracks, ...open].map((i) => i.folder));
+        for (const u of what) if (u.kind === "folders" && ((u.before && !isDeleted(u.before)) || !used.has(u.id))) await revert(u);
+        return kept;
+      });
+      changed();
+      return kept;
     },
     async append(track, chunks) {
       await run("readwrite", async (s) => {

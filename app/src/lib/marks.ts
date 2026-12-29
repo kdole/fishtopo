@@ -1,4 +1,5 @@
 /** Marks (waypoints): the data and checks on what was stored (ADR-049, ADR-089). Folders, tracks: library.ts; files: gpx.ts. */
+import { leg } from "./geo";
 
 /** What a mark can be, in the order of the form; the icons are in markpaths.ts (ADR-095). `fish` was the only fish until 2026-12-28. */
 export const MARK_TYPES = {
@@ -34,6 +35,16 @@ export interface Mark extends Filed {
   lon: number;
   created: string; // ISO time
   changed: string; // ISO time of the last edit; decides which copy wins once devices sync (ADR-089)
+  from?: Origin;
+}
+
+/** Where an imported mark came from: the import, and what the file called it and where it had it, so that the same
+ * file is known again after an edit (ADR-096). Stays on the device: an export doesn't have it. */
+export interface Origin {
+  import: string; // the same for all that came in together
+  name: string;
+  lat: number;
+  lon: number;
 }
 
 export const isMarkType = (t: unknown): t is MarkType => typeof t === "string" && Object.hasOwn(MARK_TYPES, t);
@@ -44,12 +55,16 @@ export const validFiled = (f: Partial<Filed>) =>
 export const validPosition = (lat: unknown, lon: unknown) =>
   typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
+const validOrigin = (o: Partial<Origin> | undefined) =>
+  o === undefined || (typeof o?.import === "string" && typeof o.name === "string" && validPosition(o.lat, o.lon));
+
 /** A stored entry as a mark, or null if it isn't one we can read (damaged). */
 export function asMark(r: unknown): Mark | null {
   const m = (r ?? {}) as Partial<Mark>;
   const ok =
     [m.id, m.name, m.type, m.note, m.created, m.changed].every((v) => typeof v === "string") &&
     validPosition(m.lat, m.lon) &&
+    validOrigin(m.from) &&
     validFiled(m);
   return ok ? (m as Mark) : null;
 }
@@ -78,10 +93,24 @@ export function nextName(marks: Mark[]): string {
   return `Mark ${Math.max(0, ...used) + 1}`;
 }
 
-/** Imported marks that aren't here yet: same name within ~1 m counts as the same mark.
- * Rounded to 7 decimals first, as GPX has them: else 1 in 100 marks of our own backup came back as new. */
-export function newMarks(have: Mark[], incoming: Mark[]): Mark[] {
-  const key = (m: Mark) => `${(+m.lat.toFixed(7)).toFixed(5)},${(+m.lon.toFixed(7)).toFixed(5)},${m.name}`;
-  const seen = new Set(have.map(key));
-  return incoming.filter((m) => !seen.has(key(m)) && seen.add(key(m)));
+const SAME_PLACE = 3; // m: about what a phone's GPS can tell apart, and more than other apps' rounding
+
+/** Imported marks that aren't here yet (ADR-096). `ids`: the ids that come from the file itself; two marks that
+ * both have one there are two marks. Otherwise the same name within 3 m counts as the same mark, also the name and
+ * place an imported one came with. */
+export function newMarks(have: Mark[], incoming: Mark[], ids: ReadonlySet<string> = new Set()): Mark[] {
+  type Place = Pick<Mark, "id" | "name" | "lat" | "lon">;
+  const byName = new Map<string, Place[]>();
+  const known = new Set<string>();
+  const keep = (m: Mark) => {
+    known.add(m.id);
+    for (const p of m.from ? [m, { ...m.from, id: m.id }] : [m]) byName.set(p.name, [...(byName.get(p.name) ?? []), p]);
+  };
+  have.forEach(keep);
+  return incoming.filter((m) => {
+    const same = (o: Place) => !(ids.has(m.id) && ids.has(o.id)) && leg([m.lon, m.lat], [o.lon, o.lat]).m <= SAME_PLACE;
+    if (known.has(m.id) || byName.get(m.name)?.some(same)) return false;
+    keep(m);
+    return true;
+  });
 }

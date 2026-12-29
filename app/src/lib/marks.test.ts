@@ -55,4 +55,25 @@ describe("marks", () => {
     const m = mark({ lat: 37.12345499996, lon: -122.51234500004 }); // 7 decimals carry both to the next 5th
     expect(newMarks([m], [mark({ id: "x", lat: +m.lat.toFixed(7), lon: +m.lon.toFixed(7) })])).toEqual([]);
   });
+  it("are the same with one name within 3 m, not further apart or under another name", () => {
+    const at = (north: number, over = {}) => mark({ id: "x", lat: mark().lat + north / 111_195, ...over });
+    expect(newMarks([mark()], [at(2.8)])).toEqual([]);
+    expect(newMarks([mark()], [at(3.2)]).length).toBe(1);
+    expect(newMarks([mark()], [at(0, { name: "Other" })]).length).toBe(1);
+  });
+  it("are known again by the name and place they came with", () => {
+    const file = mark({ id: "x" });
+    const here = mark({ name: "Honey hole", lat: 37.9, from: { import: "i", name: file.name, lat: file.lat, lon: file.lon } });
+    expect(newMarks([here], [file])).toEqual([]);
+    expect(newMarks([here], [{ ...file, lat: 37.9 }]).length).toBe(1); // neither the one nor the other
+    expect(asMark(here)).toEqual(here);
+    expect(asMark({ ...here, from: { import: "i" } })).toBeNull();
+  });
+  it("are told apart by the ids of our own files, however close", () => {
+    const [a, b] = [mark({ id: "a" }), mark({ id: "b" })];
+    const ids = new Set(["a", "b"]);
+    expect(newMarks([], [a, b, b], ids)).toEqual([a, b]);
+    expect(newMarks([a], [a, b], ids)).toEqual([b]);
+    expect(newMarks([mark({ id: "old" })], [a], ids)).toEqual([]); // came here before files had ids
+  });
 });

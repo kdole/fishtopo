@@ -58,7 +58,7 @@ const targets = async (where) => {
     const out = [];
     for (const e of document.querySelectorAll('button, summary, a[href]:not([target="_blank"][href*="open"]), label, input, textarea')) {
       const el = e.closest("label") ?? e;
-      el.scrollIntoView({ block: "nearest" });
+      el.scrollIntoView({ block: "center" }); // clear of the bar at the bottom
       const r = el.getBoundingClientRect();
       if (!r.width || !el.checkVisibility()) continue;
       const [x, y] = [r.x + Math.min(r.width / 2, 100), r.y + r.height / 2];
@@ -126,12 +126,10 @@ const wipe = async () => {
 };
 /** Import a file in the open list; what the list says then. */
 const importGpx = async (name, text) => {
+  await page.evaluate(() => document.querySelector("#sheet .message")?.replaceChildren()); // two in a row may say the same
   await page.setInputFiles('#sheet input[type="file"]', { name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
-  await page.waitForFunction((n) => {
-    const t = document.querySelector("#sheet .message")?.textContent;
-    return t && t !== n;
-  }, importGpx.last ?? "");
-  return (importGpx.last = await page.textContent("#sheet .message"));
+  await page.waitForFunction(() => document.querySelector("#sheet .message")?.textContent);
+  return page.textContent("#sheet .message");
 };
 
 await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
@@ -211,6 +209,51 @@ if (!o.part || o.part === "library") {
   await shot("library");
   await targets("library");
   check((await importGpx("Dec trip.gpx", trip)).startsWith("Nothing new: 3 already here."), "the same file again adds nothing");
+  // Undo: gone with its folder; the file's marks are known again after a rename; what was changed since is kept
+  const undoImport = async () => {
+    await page.click("#sheet .said >> text=Undo");
+    await page.waitForFunction(() => document.querySelector("#sheet .message")?.textContent.startsWith("Import undone"));
+    return page.textContent("#sheet .message");
+  };
+  const before = JSON.stringify([await all("marks"), await all("tracks"), await all("folders"), (await all("points")).length]);
+  const reefs = '<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="Other"><wpt lat="37.7" lon="-122.6"><name>U1</name></wpt><wpt lat="37.71" lon="-122.6"><name>U2</name></wpt>' +
+    `<trk><name>U3</name><trkseg>${pt(37.7, -122.6)}${pt(37.71, -122.61)}</trkseg></trk></gpx>`;
+  check((await importGpx("reefs.gpx", reefs)) === "Imported 2 marks and 1 track into “reefs”.", "another import");
+  await targets("list with Undo");
+  await shot("library-undo");
+  check((await undoImport()) === "Import undone.", "is undone");
+  check(JSON.stringify([await all("marks"), await all("tracks"), await all("folders"), (await all("points")).length]) === before, "and everything is as before");
+  await importGpx("reefs.gpx", reefs);
+  await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.open("fishtopo");
+        r.onsuccess = () => {
+          const t = r.result.transaction("marks", "readwrite");
+          const s = t.objectStore("marks");
+          s.getAll().onsuccess = (ev) => {
+            const m = ev.target.result.find((x) => x.name === "U1");
+            s.put({ ...m, name: "Honey hole", changed: new Date(Date.now() + 5).toISOString() });
+          };
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+  );
+  check((await undoImport()) === "Import undone. 1 changed since is kept.", "a mark edited since the import is kept");
+  check((await all("marks")).some((x) => x.name === "Honey hole") && (await all("folders")).some((f) => f.name === "reefs"), "with its folder");
+  check((await importGpx("reefs.gpx", reefs)) === "Imported 1 mark and 1 track into “reefs”, 1 already here.", "and known again under its new name");
+  await undoImport();
+  // Back to where the next steps expect it
+  await page.click(".actions >> text=Select");
+  await page.fill(".find input", "Honey hole");
+  await page.click(".chosen >> text=All");
+  await page.click(".actions >> text=Delete");
+  await until("the edited mark is deleted", async () => !(await all("marks")).some((x) => x.name === "Honey hole"));
+  await page.fill(".find input", "");
+  await page.click(".chosen >> text=Done");
+  await row("reefs").locator(".more").click();
+  await page.click(".mark-form >> text=Delete");
+  await row("reefs").waitFor({ state: "detached" });
 
   // Search, filter
   await page.fill(".find input", "trip drift");
@@ -268,7 +311,7 @@ if (!o.part || o.part === "library") {
   // The backup, after everything is deleted, brings it all back
   const summary = async () => {
     const names = new Map((await all("folders")).map((f) => [f.id, f.name]));
-    const items = [...(await all("marks")), ...(await all("tracks"))].map((x) => [x.name, names.get(x.folder), x.color, x.hidden, x.start, x.count, x.distance?.toFixed(1), x.created]);
+    const items = [...(await all("marks")), ...(await all("tracks"))].map((x) => [x.name, names.get(x.folder), x.color, x.hidden, x.start, x.count, x.distance?.toFixed(1), x.created, x.id]);
     return JSON.stringify([items.sort((a, b) => (a[0] < b[0] ? -1 : 1)), (await all("folders")).map((f) => [f.name, f.color]).sort()]);
   };
   const was = await summary();
@@ -277,6 +320,7 @@ if (!o.part || o.part === "library") {
   check(/^fishtopo-\d{4}-\d\d-\d\d\.gpx$/.test(full.suggestedFilename()), "the backup's name has the date");
   await page.click(".actions >> text=Select");
   await page.click(".chosen >> text=All");
+  const deletedAt = Date.now();
   await page.click(".actions >> text=Delete");
   await until("all are deleted, with their points", async () => !(await all("marks")).length && !(await all("tracks")).length && !(await all("points")).length);
   await page.click(".chosen >> text=Done");
@@ -287,6 +331,8 @@ if (!o.part || o.part === "library") {
   }
   check((await importGpx("backup.gpx", backup)) === "Imported 2 marks and 2 tracks.", "the backup is imported");
   check((await summary()) === was, "with folders, colors, hidden ones, times and points as they were");
+  const restored = [...(await all("marks")), ...(await all("tracks")), ...(await all("folders"))];
+  check(restored.every((x) => Date.parse(x.changed) >= deletedAt), "as changes of now, so that a later sync won't delete them again");
 
   // Deleting a folder keeps what is in it
   await row("Pedro").locator(".more").click();
@@ -417,6 +463,18 @@ if (!o.part || o.part === "tools") {
   const gpx = readFileSync(await dl.path(), "utf8");
   check(gpx.includes("<name>Reef 2</name>") && gpx.includes("<type>rockfish</type>"), "GPX export has the mark");
   check((await importGpx("own.gpx", gpx)) === "Nothing new: 1 already here.", "importing the export adds nothing");
+  const edited = (time) => gpx.replace("<name>Reef 2</name>", "<name>Reef 3</name>").replace(/<ft:changed>[^<]*/g, `<ft:changed>${time}`);
+  check((await importGpx("older.gpx", edited("2020-01-01T00:00:00Z"))) === "Nothing new: 1 already here.", "an older version of a mark changes nothing");
+  // from a clock that is ahead: counts as now
+  check((await importGpx("newer.gpx", edited("2099-01-01T00:00:00Z"))) === "Updated 1 mark.", "a newer one updates it");
+  const [now] = await stored();
+  check(now.name === "Reef 3" && Date.parse(now.changed) <= Date.now(), "with its new name, and no time in the future");
+  await page.click("#sheet .said >> text=Undo");
+  await page.waitForFunction(() => document.querySelector("#sheet .message")?.textContent === "Import undone.");
+  check((await stored())[0].name === "Reef 2", "undo brings the older version back");
+  await importGpx("newer.gpx", edited("2099-01-01T00:00:00Z"));
+  check((await importGpx("own.gpx", gpx)) === "Nothing new: 1 already here.", "the export from before knows it again under its new name");
+  await importGpx("back.gpx", gpx.replace(/<ft:changed>[^<]*/g, "<ft:changed>2099-01-01T00:00:00Z"));
   const other =
     '<gpx xmlns="http://www.topografix.com/GPX/1/0"><wpt lat="37.5" lon="-122.5"><name>Harbor &amp; co</name><cmt>slip</cmt><sym>Anchor</sym></wpt>' +
     '<wpt lat="x" lon="1"/></gpx>';

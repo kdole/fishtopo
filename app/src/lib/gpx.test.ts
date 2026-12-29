@@ -13,7 +13,7 @@ describe("GPX", () => {
     expect(g).toContain("<name>Tom &amp; &lt;Jo&gt;</name>");
     expect(g).toContain('<wpt lat="37.6000000" lon="-122.5150000">');
     expect(g).toContain("<desc>20 ft</desc>");
-    expect(g).not.toContain("<extensions>");
+    expect(g).toContain(`<extensions><ft:id>a</ft:id><ft:changed>${T}</ft:changed></extensions>`);
   });
   it("has tracks by segment, with unknown values left out", () => {
     const p = { t: Date.parse(T), lat: 37.5, lon: -122.5, accuracy: 5, speed: NaN, course: NaN };
@@ -25,7 +25,7 @@ describe("GPX", () => {
     expect(g).toContain(`<trkpt lat="37.5000000" lon="-122.5000000"><time>${T}</time><extensions><ft:accuracy>5</ft:accuracy></extensions></trkpt>`);
     expect(g).toContain('<trkpt lat="37.5000000" lon="-122.5000000"></trkpt>');
     expect(g).toContain("<ft:folder>A &amp; B</ft:folder><ft:color>blue</ft:color><ft:hidden>true</ft:hidden>");
-    expect(g).toContain("<ft:info><ft:name>A &amp; B</ft:name><ft:color>green</ft:color></ft:info>");
+    expect(g).toContain(`<ft:info><ft:id>f</ft:id><ft:changed>${T}</ft:changed><ft:name>A &amp; B</ft:name><ft:color>green</ft:color></ft:info>`);
     expect(g).not.toContain("Empty");
   });
   it("takes times without a zone as UTC", () => {
