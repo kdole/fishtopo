@@ -1,5 +1,5 @@
-/** Form fields shared by marks, tracks and folders (ADR-092). */
-import { type Color, COLORS, DEFAULT_HEX, inkOn, type Library, sortFolders } from "../lib/library";
+/** Form fields shared by marks and tracks (ADR-092, ADR-097). */
+import { type Color, COLORS, type Library, sortFolders } from "../lib/library";
 import { h } from "./dom";
 
 const NEW = "new"; // ids are 24 hex digits
@@ -33,35 +33,27 @@ export function folderSelect(lib: () => Library, make: () => Promise<string | nu
   return { select, settle };
 }
 
-/** Colours as round buttons; the first is "none of its own", and `auto` sets the colour that gives. `drop` goes back to it, unless one was picked here. */
-export function colorPicker(current: string | undefined, none: string) {
+/** Colours as round buttons. `picked`: whether one was chosen here; `set` chooses one for the user. */
+export function colorPicker(current: Color) {
   let value = current;
   let picked = false;
-  const choice = (key: Color | undefined, label: string, hex: string) => {
+  const radios = new Map<Color, HTMLInputElement>();
+  const choice = (key: Color) => {
+    const { label, hex } = COLORS[key];
     const radio = h("input", { type: "radio", name: "color", checked: key === current, ariaLabel: label });
     radio.addEventListener("change", () => {
       value = key;
       picked = true;
     });
-    const dot = h("span", {}, key ? "" : "Auto");
+    radios.set(key, radio);
+    const dot = h("span", {});
     dot.style.setProperty("--color", hex);
-    return { radio, dot, label: h("label", { title: label }, radio, dot) };
+    return h("label", { title: label }, radio, dot);
   };
-  const own = choice(undefined, none, DEFAULT_HEX);
-  const el = h(
-    "div",
-    { className: "colors", role: "radiogroup", ariaLabel: "Color" },
-    own.label,
-    ...(Object.keys(COLORS) as Color[]).map((k) => choice(k, COLORS[k].label, COLORS[k].hex).label),
-  );
-  const auto = (hex: string) => {
-    own.dot.style.setProperty("--color", hex);
-    own.dot.style.color = inkOn(hex);
+  const el = h("div", { className: "colors", role: "radiogroup", ariaLabel: "Color" }, ...(Object.keys(COLORS) as Color[]).map(choice));
+  const set = (key: Color) => {
+    value = key;
+    radios.get(key)!.checked = true;
   };
-  const drop = () => {
-    if (picked) return;
-    value = undefined;
-    own.radio.checked = true;
-  };
-  return { el, value: () => value, auto, drop };
+  return { el, value: () => value, picked: () => picked, set };
 }

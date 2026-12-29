@@ -160,7 +160,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .colors label { height: 48px; display: grid; place-items: center; position: relative; cursor: pointer; }
 .colors input { position: absolute; opacity: 0; }
 .colors span {
-  width: 34px; height: 34px; border-radius: 50%; background: var(--color); color: #fff; font-size: 11px; display: grid; place-items: center;
+  width: 34px; height: 34px; border-radius: 50%; background: var(--color);
   border: 3px solid #fff; box-shadow: 0 0 0 1px #bbb;
 }
 .colors :checked + span { box-shadow: 0 0 0 3px #14406e; }

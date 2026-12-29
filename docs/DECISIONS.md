@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -954,7 +954,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - **One list** of marks and tracks: search (name, note, type, folder), marks or tracks only, sort by name, newest or nearest to the map's centre. "Select" changes several at once, only those the search leaves in view.
 - **Folders** one level deep, an item in one or none. A folder is an entry of its own and items hold its id: a rename is one write, and a sync (ADR-091) can merge entry by entry. An id without a folder counts as none, so deleting a folder keeps what is in it and rewrites nothing.
 - **Shown or hidden:** an item is drawn if it and its folder are both shown. One opened from the list is drawn until its card is closed, without changing the setting.
-- **Colours:** eight fixed ones, stored by name. An item without its own takes its folder's. Marks: a ring around the emoji; tracks: a line with a white edge.
+- **Colours:** eight fixed ones, stored by name. An item without its own takes its folder's (no longer: ADR-097). Marks: a ring around the emoji; tracks: a line with a white edge.
 - **Database version 2:** stores `tracks`, `folders` and `points`. Points in batches of up to 2,000, six numbers each (time, position, accuracy, speed, course), as recording will need. A tab with an older version of the app can't save until it is reloaded, and says so.
 - **"Mark my position"** has its own button, a pin with a plus, and saves at one tap, with Undo and Edit after: on the water the spot drifts away while a form is open. The library's button is a list, so that it doesn't look like the one that saves.
 - **A new mark starts like the newest one** (2026-12-28, Krishna's idea): its type, folder and colour, as they are now, both in the form and at one tap. Read from the marks, so nothing more is stored. Not a hidden folder: the mark would vanish. The one-tap message names the folder. An imported mark without a time counts as made at the import.
@@ -993,7 +993,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - **Sources:** public domain pictures and our own drawings, each named in the script. PhyloPic was dropped: a "public domain" outline there was a tracing of CDFW's.
 - **Rockfish and halibut** were drawn over the illustrations on CDFW's species pages, then stretched and simplified; the halibut's jaw follows a photo of Krishna's. No permission asked (Krishna): what the icons share with them is the species' anatomy, proportions and the usual side view, which copyright doesn't protect; shading, colour and texture aren't used. Not legal advice. If anyone objects, redraw the two from old plates.
 
-- **A colour per type** (2026-12-29, Krishna): a mark with no colour of its own or its folder's is drawn in its type's (`TYPE_COLORS` in `lib/library.ts`): rockfish vermilion, lingcod turquoise, salmon purple, striper black, and so on. New colours: vermilion, indigo, purple; indigo replaces the dark blue default, also for tracks. The form shows each type in its colour, the chosen one in the colour it will have. A new mark still starts with the last one's colour (ADR-092), but choosing another type drops it, unless a colour was picked in that form; an edited mark keeps its colour. This gives up ADR-092's rule to keep off the protected areas' red and purple: a mark is a disc with a white border and an icon, an area a thin fill and outline.
+- **A colour per type** (2026-12-29, Krishna): a mark with no colour of its own or its folder's (folders have none since ADR-097) is drawn in its type's (`TYPE_COLORS` in `lib/library.ts`): rockfish vermilion, lingcod turquoise, salmon purple, striper black, and so on. New colours: vermilion, indigo, purple; indigo replaces the dark blue default, also for tracks. The form shows each type in its colour, the chosen one in the colour it will have. A new mark still starts with the last one's colour (ADR-092), but choosing another type drops it, unless a colour was picked in that form; an edited mark keeps its colour. This gives up ADR-092's rule to keep off the protected areas' red and purple: a mark is a disc with a white border and an icon, an area a thin fill and outline.
 
 **Consequences:** A tab still running the version before this can't read marks of the new types until it is reloaded; it leaves them as they are. The squid plate's date on Wikimedia Commons can't be right; its real source is still to be found, but needn't hold this up.
 **Alternatives:** an icon for launch spots (canoe, ramp, beach): none was clear at 30 px. A crab truer to a Dungeness: Krishna preferred the simpler one.
@@ -1014,3 +1014,16 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 Marks imported before this have no origin. Undoing a whole import later isn't offered, but the import's id makes it possible.
 **Next:** "Recently deleted" for 30 days instead of deleting at once (changes ADR-089; no separate archive, as hiding does that). Then try real files from Garmin, Navionics and Gaia GPS, then write and read `<sym>`, and decide on Garmin's categories.
 **Alternatives:** asking at each conflict: too many questions for a backup; the id in the note, where every app keeps it: ugly, and lost at the first edit.
+
+## ADR-097 — Every mark has a colour of its own; folders have none
+**2026-12-29 · Accepted** (Krishna's idea; details my call). Replaces the colour rules of ADR-092 and ADR-095.
+**Context:** A mark's colour was its own, else its folder's, else its type's. The form's "Auto" didn't say which, and a folder's colour hid the types' colours. Krishna found it confusing.
+**Decision:**
+- **The form shows the colour the mark has,** and saves it with the mark. No "Auto", nothing inherited.
+- **Choosing another type brings that type's colour,** unless a colour was picked in the form. A mark being edited keeps its colour if it wasn't its type's.
+- **A new mark** starts with the last one's type, folder and colour, as before (ADR-092). Tracks start indigo.
+- **Folders** group, show and hide, and export. To recolour one: Select, the box on the folder, a colour.
+- **Colours folders had** go to what is in them without one of its own, once, so nothing looks different: in the store whenever a folder has a colour (a tab with the old version may still set one), and in our own older GPX files when read (`ownColors` in `lib/library.ts`). The time of change stays: every device comes to the same result.
+- **Stored without a colour** (imports, recorded tracks, marks left on Auto): drawn in the type's, tracks indigo, until edited.
+**Consequences:** A mark moved to a folder doesn't take on a colour there.
+**Alternatives:** keep the inheritance and name the source beside the swatches: clearer, but still three rules to know.

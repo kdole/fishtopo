@@ -17,12 +17,11 @@ export const COLORS = {
   pink: { label: "Pink", hex: "#ff80ab" },
 } as const;
 export type Color = keyof typeof COLORS;
-/** What a type is drawn in without a colour of its own or its folder's: near the animal's, where there is one (ADR-095). */
+/** The colour a mark gets with its type: near the animal's, where there is one (ADR-095, ADR-097). */
 export const TYPE_COLORS: Record<MarkType, Color> = {
   spot: "indigo", rockfish: "red", lingcod: "cyan", halibut: "brown", salmon: "purple", striper: "black", bluefin: "indigo",
   albacore: "blue", crab: "orange", squid: "pink", fish: "green", anchor: "black", danger: "yellow",
 };
-export const DEFAULT_HEX = COLORS.indigo.hex; // tracks'
 const DARK = "#14284a";
 /** A mark's silhouette on its colour: white, dark on the two pale colours. */
 export const inkOn = (hex: string) => (hex === COLORS.yellow.hex || hex === COLORS.pink.hex ? DARK : "#fff");
@@ -31,7 +30,7 @@ export const isColor = (c: unknown): c is Color => typeof c === "string" && Obje
 export interface Folder {
   id: string;
   name: string;
-  color?: string;
+  color?: string; // only until 2026-12-29: see ownColors
   hidden?: boolean;
   created: string;
   changed: string;
@@ -198,17 +197,31 @@ export const itemsOf = (lib: Library): Item[] => [
 export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> {
   const last = lib.marks.reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
   const folder = last && folderOf(lib, last);
-  return { type: last ? typeOf(last) : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last?.color };
+  return { type: last ? typeOf(last) : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last ? colorOf(last) : TYPE_COLORS.spot };
 }
 
 /** Drawn on the map: shown itself, and its folder too. */
 export const isShown = (item: Filed, folder: Folder | null) => !item.hidden && !folder?.hidden;
 
-/** Its own colour, else its folder's, else its type's. Tracks have no type. */
-export function hexOf(item: { color?: string; type?: string }, folder: Folder | null): string {
-  const c = [item.color, folder?.color].find(isColor);
-  if (c) return COLORS[c].hex;
-  return item.type === undefined ? DEFAULT_HEX : COLORS[TYPE_COLORS[typeOf({ type: item.type })]].hex;
+/** An item's colour. One stored without (imported, recorded, or from before ADR-097) has its type's; tracks indigo. */
+export function colorOf(item: { color?: string; type?: string }): Color {
+  if (isColor(item.color)) return item.color;
+  return item.type === undefined ? "indigo" : TYPE_COLORS[typeOf({ type: item.type })];
+}
+export const hexOf = (item: { color?: string; type?: string }) => COLORS[colorOf(item)].hex;
+
+/** Until 2026-12-29 a folder could have a colour, for what had none of its own (ADR-097). Gives it to those items and
+ * takes it off the folder, so that nothing looks different. What needs no change is returned as the same object; the
+ * time of change stays, as every device comes to the same result. */
+export function ownColors<L extends Library>(lib: L): L {
+  const colors = new Map(lib.folders.flatMap((f) => (isColor(f.color) ? [[f.id, f.color] as const] : [])));
+  if (!colors.size) return lib;
+  const paint = <T extends Filed>(i: T): T => {
+    const color = isColor(i.color) ? undefined : colors.get(i.folder ?? "");
+    return color ? { ...i, color } : i;
+  };
+  const strip = ({ color: _, ...f }: Folder): Folder => f;
+  return { ...lib, marks: lib.marks.map(paint), tracks: lib.tracks.map(paint), folders: lib.folders.map((f) => (colors.has(f.id) ? strip(f) : f)) };
 }
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

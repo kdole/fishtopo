@@ -278,13 +278,39 @@ if (!o.part || o.part === "library") {
   check(await lines(3), "showing the folder shows them again");
   await row("Dec trip").locator(".more").click();
   await page.fill('.mark-form input[type="text"]', "Pedro");
-  await page.click('.colors label[title="Orange"]');
+  check(!(await page.locator(".mark-form .colors").count()), "a folder has no color");
   await shot("folder-form");
   await targets("folder form");
   await page.click(".mark-form >> text=Save");
   await row("Pedro").waitFor();
   const colors = () => page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => f.properties.color).join());
-  await until("the folder's color is its tracks'", async () => (await colors()) === "#f57c00,#f57c00,#f57c00");
+  // Folders had colours until 2026-12-29: what is in them takes them over, as stored here and from an old file (ADR-097)
+  await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.open("fishtopo");
+        r.onsuccess = () => {
+          const t = r.result.transaction("folders", "readwrite");
+          const s = t.objectStore("folders");
+          s.getAll().onsuccess = (ev) => s.put({ ...ev.target.result.find((x) => x.name === "Pedro"), color: "orange" });
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+  );
+  await page.reload();
+  await ready();
+  await until("an old folder's color goes to its tracks", async () => (await colors()) === "#f57c00,#f57c00,#f57c00");
+  check((await all("tracks")).every((t) => t.color === "orange") && (await all("folders")).every((f) => !("color" in f)), "and is stored there, not on the folder");
+  await page.click('button[title="Marks and tracks"]');
+  const wpt = (name, lat, ext) => `<wpt lat="${lat}" lon="-122.7"><name>${name}</name><type>rockfish</type><extensions><ft:folder>Old</ft:folder>${ext}</extensions></wpt>`;
+  await importGpx(
+    "old.gpx",
+    '<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:ft="https://fishtopo.com/gpx/1" creator="FishTopo"><metadata><extensions><ft:info><ft:name>Old</ft:name><ft:color>green</ft:color></ft:info></extensions></metadata>' +
+      `${wpt("O1", 37.7, "")}${wpt("O2", 37.71, "<ft:color>blue</ft:color>")}</gpx>`,
+  );
+  const olds = (await all("marks")).filter((x) => /^O\d$/.test(x.name)).map((x) => x.name + x.color).sort().join();
+  check(olds === "O1green,O2blue" && (await all("folders")).every((f) => !("color" in f)), `the same from an old file: ${olds}`);
+  await undoImport();
 
   // Several at once: into a new folder, and a colour of their own
   await page.click(".actions >> text=Select");
@@ -399,8 +425,8 @@ if (!o.part || o.part === "tools") {
   check((await look()) === "#e8391d,#111111", `each type has its own color in the form: ${await look()}`);
   await page.click('.mark-form label[title="Blue"]');
   check((await look()) === "#1e6fe0,#111111", "the chosen one shows the color picked");
-  await page.click(".mark-form .colors label:first-child");
-  check((await look()) === "#e8391d,#111111", "and its own again with Auto");
+  await page.click('.mark-form label[title="Vermilion"]');
+  check((await look()) === "#e8391d,#111111", "and its own again when that is picked");
   await page.fill(".mark-form textarea", "Ledge on the west side");
   await shot("mark-form");
   await targets("mark form");
@@ -425,13 +451,24 @@ if (!o.part || o.part === "tools") {
   await page.click(".mark-form >> text=Save");
   await readout();
   check((await stored()).length === 1 && (await stored())[0].name === "Reef 2", "edit changes the same mark");
+  check((await stored())[0].color === "red", "its color is stored with it");
 
   // A new mark starts like the last one, as it is after editing: in the form, and at one tap
   await page.click("#readout >> text=Edit mark");
   answer = "Reefs";
   await page.selectOption(".mark-form select", { label: "New folder…" });
+  const colorNow = () => page.$eval(".mark-form", (f) => [f.querySelector(".colors :checked").ariaLabel, f.querySelector(".types :checked + span circle").getAttribute("fill")].join());
+  await page.click(".types >> text=Lingcod");
+  check((await colorNow()) === "Turquoise,#00b8d4", `another type brings its color to a mark that had its type's: ${await colorNow()}`);
+  await page.click(".types >> text=Rockfish");
   await page.click('.mark-form label[title="Blue"]');
   await page.click(".mark-form >> text=Save");
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  await readout();
+  await page.click("#readout >> text=Edit mark");
+  await page.click(".types >> text=Lingcod");
+  check((await colorNow()) === "Blue,#1e6fe0", `but not to one with a color picked before: ${await colorNow()}`);
+  await page.keyboard.press("Escape");
   await page.waitForSelector("#sheet", { state: "hidden" });
   await page.waitForTimeout(400);
   await tap(-122.512, 37.598);
@@ -439,9 +476,8 @@ if (!o.part || o.part === "tools") {
   await page.click("#readout >> text=Save mark");
   const form = await page.$eval(".mark-form", (f) => [f.querySelector(".types :checked").value, f.querySelector("select").selectedOptions[0].text, f.querySelector(".colors :checked").ariaLabel].join());
   check(form === "rockfish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
-  const colorNow = () => page.$eval(".mark-form", (f) => [f.querySelector(".colors :checked").ariaLabel, f.querySelector(".types :checked + span circle").getAttribute("fill")].join());
   await page.click(".types >> text=Lingcod");
-  check((await colorNow()) === "The folder's color, or the type's own,#00b8d4", `another type starts with its own color: ${await colorNow()}`);
+  check((await colorNow()) === "Turquoise,#00b8d4", `another type starts with its own color: ${await colorNow()}`);
   await page.click('.mark-form label[title="Orange"]');
   await page.click(".types >> text=Salmon");
   check((await colorNow()) === "Orange,#f57c00", `a color picked in the form stays: ${await colorNow()}`);

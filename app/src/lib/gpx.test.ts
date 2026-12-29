@@ -19,13 +19,13 @@ describe("GPX", () => {
     const p = { t: Date.parse(T), lat: 37.5, lon: -122.5, accuracy: 5, speed: NaN, course: NaN };
     const segments: Segment[] = [[p, { ...p, t: NaN, accuracy: NaN }], [p]];
     const track = { id: "t", name: "Drift", note: "", created: T, changed: T, folder: "f", color: "blue", hidden: true, ...measureTrack(segments) };
-    const folders = [{ id: "f", name: "A & B", color: "green", created: T, changed: T }, { id: "g", name: "Empty", created: T, changed: T }];
+    const folders = [{ id: "f", name: "A & B", created: T, changed: T }, { id: "g", name: "Empty", created: T, changed: T }];
     const g = toGpx({ marks: [], tracks: [track], folders }, new Map([["t", segments]]));
     expect(g.match(/<trkseg>/g)?.length).toBe(2);
     expect(g).toContain(`<trkpt lat="37.5000000" lon="-122.5000000"><time>${T}</time><extensions><ft:accuracy>5</ft:accuracy></extensions></trkpt>`);
     expect(g).toContain('<trkpt lat="37.5000000" lon="-122.5000000"></trkpt>');
     expect(g).toContain("<ft:folder>A &amp; B</ft:folder><ft:color>blue</ft:color><ft:hidden>true</ft:hidden>");
-    expect(g).toContain(`<ft:info><ft:id>f</ft:id><ft:changed>${T}</ft:changed><ft:name>A &amp; B</ft:name><ft:color>green</ft:color></ft:info>`);
+    expect(g).toContain(`<ft:info><ft:id>f</ft:id><ft:changed>${T}</ft:changed><ft:name>A &amp; B</ft:name></ft:info>`);
     expect(g).not.toContain("Empty");
   });
   it("takes times without a zone as UTC", () => {

@@ -1,6 +1,6 @@
 /** GPX 1.1 files (ADR-049, ADR-089, ADR-092). What GPX has no field for goes in an extension of our own (`ft:`),
  * which other apps skip. No DOM use except in parseGpx. */
-import { type Folder, type Found, isColor, type Library, measureTrack, type NewTrack, type Point, type Segment } from "./library";
+import { type Folder, type Found, isColor, type Library, measureTrack, type NewTrack, ownColors, type Point, type Segment } from "./library";
 import { type Filed, isMarkType, type Mark, validPosition } from "./marks";
 
 const NS = "https://fishtopo.com/gpx/1";
@@ -27,7 +27,7 @@ export function toGpx(lib: Library, points: Map<string, Segment[]>): string {
   const used = new Set([...lib.marks, ...lib.tracks].map((i) => i.folder));
   const folders = lib.folders
     .filter((f) => used.has(f.id))
-    .map((f) => `<ft:info>${identity(f)}${tag("ft:name", f.name)}${tag("ft:color", f.color)}${tag("ft:hidden", f.hidden ? "true" : "")}</ft:info>`);
+    .map((f) => `<ft:info>${identity(f)}${tag("ft:name", f.name)}${tag("ft:hidden", f.hidden ? "true" : "")}</ft:info>`);
   const point = (p: Point) => {
     const number = (name: string, v: number) => (Number.isFinite(v) ? `<${name}>${+v.toFixed(2)}</${name}>` : "");
     return (
@@ -162,5 +162,7 @@ export function parseGpx(text: string, now: Date, newId: () => string): Found {
     };
     return [{ track, segments }];
   });
-  return { own: root.getAttribute("creator") === "FishTopo", routes: all(root, "rte").length, ids, marks, tracks, folders: [...folders.values()] };
+  // Our files from before ADR-097 may have colours on folders.
+  const lib = ownColors({ marks, tracks: tracks.map((t) => t.track), folders: [...folders.values()] });
+  return { own, routes: all(root, "rte").length, ids, ...lib, tracks: tracks.map((t, i) => ({ ...t, track: lib.tracks[i]! })) };
 }

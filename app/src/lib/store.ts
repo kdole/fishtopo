@@ -1,6 +1,6 @@
 /** Where marks, tracks and folders are kept (ADR-089, ADR-092): IndexedDB, behind an async interface that the
  * apps can fill with native storage. */
-import { type Added, asFolder, asTrack, type Folder, type Library, type Segment, type Track } from "./library";
+import { type Added, asFolder, asTrack, type Folder, type Library, ownColors, type Segment, type Track } from "./library";
 import { asMark, type Filed, type Mark, movedMarks, readOldMarks } from "./marks";
 
 export type Kind = keyof Library;
@@ -185,6 +185,14 @@ export function browserStore(): Store {
     const lib: Library = { marks: await all(s.marks, asMark), tracks: await all(s.tracks, asTrack), folders: await all(s.folders, asFolder) };
     return { ...lib, tracks: lib.tracks.filter((t) => !t.open), open: lib.tracks.filter((t) => t.open), unreadable };
   };
+  /** Colours from folders to what is in them (ADR-097), whenever one has any: a tab still running the old app may
+   * have set it since. */
+  const moveColors = () =>
+    run("readwrite", async (s) => {
+      const was = await read(s);
+      const now = ownColors(was);
+      for (const kind of ["marks", "tracks", "folders"] as const) now[kind].forEach((x, i) => x !== was[kind][i] && s[kind].put(x));
+    });
   const changed = () => channel?.postMessage("changed");
 
   return {
@@ -198,7 +206,15 @@ export function browserStore(): Store {
         old = 1;
       }
       const now = await run("readonly", read);
-      return { ...now, unreadable: now.unreadable + old };
+      const lib = ownColors(now);
+      if (lib !== now) {
+        try {
+          await moveColors();
+        } catch (e) {
+          console.error("folder colours can't be moved", e); // shown as if they were; tried again at the next load
+        }
+      }
+      return { ...lib, unreadable: now.unreadable + old };
     },
     points: (ids) =>
       run("readonly", async ({ points }) => {

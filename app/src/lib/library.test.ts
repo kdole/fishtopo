@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, averageSpeed, DEFAULT_HEX, type Folder, formatClock, formatDuration, type Found, hexOf, isShown, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, trackName, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, isShown, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -58,12 +58,13 @@ describe("tracks", () => {
 describe("a new mark", () => {
   const old = mark({ id: "old", type: "anchor", created: "2026-12-18T20:00:00.000Z", changed: "2026-12-28T20:00:00.000Z" });
   const last = mark({ folder: "f", color: "blue" });
-  it("is a plain spot at first", () => expect(nextLook(lib())).toEqual({ type: "spot" }));
+  it("is a plain spot at first", () => expect(nextLook(lib())).toEqual({ type: "spot", color: "indigo" }));
   it("starts like the newest one, not the last edited", () => {
     const want = { type: "fish", folder: "f", color: "blue" };
     expect(nextLook(lib({ marks: [old, last], folders: [folder()] }))).toEqual(want);
     expect(nextLook(lib({ marks: [last, old], folders: [folder()] }))).toEqual(want);
   });
+  it("has a colour of its own even if the last one has none", () => expect(nextLook(lib({ marks: [mark({ type: "lingcod" })] })).color).toBe("cyan"));
   it("doesn't take a type that is only kept, like the old launch", () => expect(nextLook(lib({ marks: [mark({ type: "launch" })] })).type).toBe("spot"));
   it("doesn't go in a folder that is hidden or gone", () => {
     expect(nextLook(lib({ marks: [last], folders: [folder({ hidden: true })] })).folder).toBeUndefined();
@@ -77,15 +78,24 @@ describe("folders", () => {
     expect(isShown({}, folder({ hidden: true }))).toBe(false);
     expect(isShown({ hidden: true }, null)).toBe(false);
   });
-  it("give their colour to what has none of its own", () => {
-    const f = folder({ color: "green" });
-    expect(hexOf({}, f)).toBe("#2e7d32");
-    expect(hexOf({ color: "blue" }, f)).toBe("#1e6fe0");
-    expect(hexOf({ color: "mauve" }, f)).toBe("#2e7d32");
-    expect(hexOf({ color: "toString" }, null)).toBe(DEFAULT_HEX);
-    expect(hexOf({ type: "rockfish" }, null)).toBe("#e8391d"); // its type's
-    expect(hexOf({ type: "rockfish" }, f)).toBe("#2e7d32");
-    expect(hexOf({ type: "launch" }, null)).toBe(hexOf({ type: "spot" }, null));
+  it("from before 2026-12-29 give their colour to what has none of its own, and lose it", () => {
+    const [bare, blue, out] = [mark({ folder: "f" }), mark({ id: "b", folder: "f", color: "blue" }), mark({ id: "o", folder: "g" })];
+    const t = track([seg([1, 37, -122], [2, 38, -122])], { folder: "f" }).track;
+    const g = folder({ id: "g", name: "Plain" });
+    const now = ownColors(lib({ marks: [bare, blue, out], tracks: [t], folders: [folder({ color: "green" }), g] }));
+    expect(now).toEqual({ marks: [{ ...bare, color: "green" }, blue, out], tracks: [{ ...t, color: "green" }], folders: [folder(), g] });
+    expect([now.marks[1] === blue, now.marks[2] === out, now.folders[1] === g]).toEqual([true, true, true]); // only the others are stored
+    expect("color" in now.folders[0]!).toBe(false);
+    expect(ownColors(now)).toBe(now);
+  });
+});
+
+describe("colours", () => {
+  it("are an item's own, else its type's", () => {
+    expect(colorOf({ type: "rockfish", color: "blue" })).toBe("blue");
+    expect(colorOf({ type: "rockfish" })).toBe("red");
+    expect(colorOf({ type: "launch" })).toBe(colorOf({ type: "spot" }));
+    expect([colorOf({}), colorOf({ color: "toString" })]).toEqual(["indigo", "indigo"]);
   });
 });
 

@@ -1,7 +1,7 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track } from "../lib/library";
+import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track, TYPE_COLORS } from "../lib/library";
 import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typeOf } from "../lib/marks";
 import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
@@ -119,7 +119,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       type: "FeatureCollection",
       features: drawn(lib.marks).map((m) => ({
         type: "Feature",
-        properties: { id: m.id, name: m.name, type: typeOf(m), color: hexOf(m, folderOf(lib, m)) },
+        properties: { id: m.id, name: m.name, type: typeOf(m), color: hexOf(m) },
         geometry: { type: "Point", coordinates: [m.lon, m.lat] },
       })),
     });
@@ -138,7 +138,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
           .filter((s) => s.length > 1)
           .map((s) => ({
             type: "Feature" as const,
-            properties: { id: t.id, color: hexOf(t, folderOf(lib, t)) },
+            properties: { id: t.id, color: hexOf(t) },
             geometry: { type: "LineString" as const, coordinates: s.map((p) => [p.lon, p.lat]) },
           })),
       ),
@@ -211,25 +211,22 @@ export function wireMarks(map: MlMap, view: View): Marks {
   store.onChange(() => void refresh()); // other tabs
 
   /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note.
-   * `paint` is told the colour whenever it may have changed; `type` is the one chosen now (marks). */
+   * For marks: `type` is the one chosen now, and `paint` is told the colour whenever it may have changed. */
   function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>, type?: () => string, paint?: (hex: string) => void) {
     const name = h("input", { type: "text", maxLength: 80, value: start.name, autocomplete: "off" });
     const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
-    const color = colorPicker(start.color, type ? "The folder's color, or the type's own" : "The folder's color, or the default");
+    const color = colorPicker(colorOf({ color: start.color, type: type?.() }));
+    // Another type brings its own colour, unless the user has chosen one: here, or before for the mark being edited.
+    const follows = type && (!old || color.value() === TYPE_COLORS[typeOf({ type: type() })]);
     const { select, settle } = folderSelect(() => lib, newFolder, start.folder);
     let folder = select.value || undefined;
     let choosing: Promise<void> = Promise.resolve();
     select.addEventListener("change", () => {
       choosing = settle().then((f) => {
         if (f !== null) folder = f;
-        repaint();
       });
     });
-    const repaint = () => {
-      const its = { type: type?.() }, from = folderOf(lib, { folder });
-      color.auto(hexOf(its, from));
-      paint?.(hexOf({ ...its, color: color.value() }, from));
-    };
+    const repaint = () => paint?.(COLORS[color.value()].hex);
     let saving = false;
     const el = h(
       "form",
@@ -247,9 +244,9 @@ export function wireMarks(map: MlMap, view: View): Marks {
         ...(old ? [button("Delete", () => confirm(`Delete "${old.name}"?`) && void remove(), "danger")] : []),
       ),
     );
-    // Type or colour, after their own listeners. The last mark's colour was for its type: another type starts with its own.
+    // Type or colour, after their own listeners.
     el.addEventListener("change", (ev) => {
-      if (!old && (ev.target as HTMLInputElement).name === "mark-type") color.drop();
+      if (follows && !color.picked() && (ev.target as HTMLInputElement).name === "mark-type") color.set(TYPE_COLORS[typeOf({ type: type() })]);
       repaint();
     });
     repaint();
@@ -273,12 +270,12 @@ export function wireMarks(map: MlMap, view: View): Marks {
     const types = (Object.keys(MARK_TYPES) as MarkType[]).map((t) => {
       const radio = h("input", { type: "radio", name: "mark-type", value: t, checked: t === typeOf(look) });
       radio.addEventListener("change", () => (type = t));
-      const badge = markBadge(t, hexOf({ type: t }, null));
+      const badge = markBadge(t, hexOf({ type: t }));
       badges.set(t, badge);
       return h("label", {}, radio, badge, MARK_TYPES[t]);
     });
     /** Each type in its own colour, the chosen one in the colour it will have. */
-    const paint = (hex: string) => badges.forEach((el, t) => recolorBadge(el, t === typeOf({ type }) ? hex : hexOf({ type: t }, null)));
+    const paint = (hex: string) => badges.forEach((el, t) => recolorBadge(el, t === typeOf({ type }) ? hex : hexOf({ type: t })));
     const done = async (id: string | null) => {
       closeSheet();
       peek = id; // seen once more, even in a hidden folder
@@ -381,7 +378,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
   }
 
   return {
-    badge: (m) => markBadge(typeOf(m), hexOf(m, folderOf(lib, m)), true),
+    badge: (m) => markBadge(typeOf(m), hexOf(m), true),
     // By position, not by what's drawn: a mark just saved isn't on the map for a few frames.
     at(p) {
       const near = drawn(lib.marks)

@@ -8,7 +8,7 @@ import { typeOf } from "../lib/marks";
 import type { Patch, Ref, Store, Undo } from "../lib/store";
 import { formatDate, mapDate } from "../lib/sun";
 import { button, h, markBadge, svg } from "./dom";
-import { colorPicker, folderSelect } from "./fields";
+import { folderSelect } from "./fields";
 import { exportFile, importFile } from "./files";
 import type { Recorder } from "./record";
 import { closeSheet, openSheet } from "./sheet";
@@ -42,10 +42,10 @@ const icon = (b: HTMLButtonElement, paths: string, label: string) => {
 };
 
 /** The colour and type of an item, as on the map. */
-function badge(i: Item, folder: Folder | null) {
-  if (i.kind === "mark") return markBadge(typeOf(i), hexOf(i, folder), true);
+function badge(i: Item) {
+  if (i.kind === "mark") return markBadge(typeOf(i), hexOf(i), true);
   const el = h("span", { className: "badge line", ariaHidden: "true" });
-  el.style.setProperty("--color", hexOf(i, folder));
+  el.style.setProperty("--color", hexOf(i));
   return el;
 }
 
@@ -92,7 +92,6 @@ export function wireList(shelf: Shelf) {
 
   function editFolder(f: Folder) {
     const name = h("input", { type: "text", maxLength: 80, value: f.name, autocomplete: "off" });
-    const color = colorPicker(f.color, "None: each type's own color");
     const inside = itemsOf(shelf.lib()).filter((i) => i.folder === f.id);
     const out = button("Export GPX", () => void exportFile(store, only(inside), f.name));
     out.disabled = !inside.length;
@@ -105,12 +104,11 @@ export function wireList(shelf: Shelf) {
       "form",
       { className: "mark-form" },
       h("label", {}, "Name", name),
-      color.el,
       h("div", { className: "row" }, h("button", { type: "submit", className: "primary" }, "Save"), out, button("Delete", () => void remove(), "danger")),
     );
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const p = { name: name.value.trim() || f.name, color: color.value() };
+      const p = { name: name.value.trim() || f.name };
       if (await change(store.patch([{ kind: "folders", id: f.id }], p))) await openList();
     });
     openSheet("Edit folder", form);
@@ -190,7 +188,7 @@ export function wireList(shelf: Shelf) {
     const itemRow = (i: Item, folder: Folder | null) => {
       const open = button("", () => (choosing ? toggle([i.id], !chosen.has(i.id)) : (closeSheet(), shelf.open(i))), "main");
       const small = [...(query && folder ? [folder.name] : []), i.kind === "track" ? trackLine(i) : (i.note.split("\n")[0] ?? "")].filter(Boolean).join(" · ");
-      open.append(badge(i, folder), h("span", { className: "text" }, i.name, ...(small ? [h("small", {}, small)] : [])));
+      open.append(badge(i), h("span", { className: "text" }, i.name, ...(small ? [h("small", {}, small)] : [])));
       open.dataset.key = `item-${i.id}`;
       return h("li", { className: isShown(i, folder) ? "" : "off" }, open, choosing ? box(`Select ${i.name}`, `box-${i.id}`, [i.id]) : eye(refOf(i), i.name, !!i.hidden));
     };
@@ -238,11 +236,10 @@ export function wireList(shelf: Shelf) {
         "select",
         { ariaLabel: "Color" },
         h("option", { value: "?", disabled: true }, "Color…"),
-        h("option", { value: "" }, "Folder's color"),
         ...Object.entries(COLORS).map(([value, c]) => h("option", { value }, c.label)),
       );
       color.value = "?";
-      color.addEventListener("change", () => void patch(refs, { color: color.value || undefined }));
+      color.addEventListener("change", () => void patch(refs, { color: color.value }));
       const remove = async () => {
         if (!confirm(`Delete ${what}?`)) return;
         if (await change(store.remove(refs))) await refresh();
