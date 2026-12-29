@@ -7,11 +7,12 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 152 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 153 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-29: a dashed line across a track's gaps of up to 15 minutes and half a mile, also while recording (ADR-100). Not pushed yet.
 - 2026-12-29: tracks coloured by day, today's red, wider and on top; gray in the picker (ADR-099). Not pushed yet.
 - 2026-12-29: marks named by type ("Salmon 1"), dates in the list, form, readout and on the map, names from zoom 12 and clear of icons, sort by type, "Fish"; new marks no longer start like an imported one (ADR-098). Not pushed yet.
 - 2026-12-29: every mark has a colour of its own, no "Auto"; folders have none, and those they had went to what is in them (ADR-097). Not pushed yet, nor is ADR-096.

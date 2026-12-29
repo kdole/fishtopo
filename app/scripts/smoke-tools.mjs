@@ -681,6 +681,8 @@ if (!o.part || o.part === "record") {
   await sail(page, 3);
   await page.click("#sheet >> text=Resume");
   await sail(page, 3);
+  const holes = await page.evaluate(() => window.__fishtopoMap.getSource("recording").serialize().data.features.filter((f) => f.properties.gap).length);
+  check(holes === 2, `a dashed line across the reload and the pause, while recording: ${holes}`);
   await page.click("#sheet >> text=Stop and save");
   await page.waitForSelector("#readout >> text=Edit track");
   [t] = await tracks();
@@ -693,6 +695,8 @@ if (!o.part || o.part === "record") {
   await shot("recorded");
   const drawnAs = () => page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => `${f.properties.color} ${f.properties.today}`)[0]);
   check((await drawnAs()) === "#e8391d true", `today's track is red and wider: ${await drawnAs()}`);
+  const gaps = await page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.filter((f) => f.properties.gap).length);
+  check(gaps === 2, `its two short gaps have a dashed line: ${gaps}`);
   const save = async () => {
     await page.click(".mark-form >> text=Save");
     await page.waitForSelector("#sheet", { state: "hidden" });

@@ -174,6 +174,19 @@ export function measureTrack(segments: Segment[]): Measured {
   return meter.get();
 }
 
+const MAX_GAP_MS = 15 * 60_000;
+const MAX_GAP_M = 926; // half a nautical mile
+
+/** Straight lines across a track's short gaps, to draw as a guess (ADR-100): the phone was locked, or it was paused.
+ * Not part of any number. Longer ones stay open, and those without times. */
+export function gapsIn(segments: Segment[]): [Point, Point][] {
+  return segments.slice(1).flatMap((s, i): [Point, Point][] => {
+    const [a, b] = [segments[i]!.at(-1), s[0]];
+    if (!a || !b || !(b.t >= a.t && b.t - a.t <= MAX_GAP_MS)) return [];
+    return leg([a.lon, a.lat], [b.lon, b.lat]).m <= MAX_GAP_M ? [[a, b]] : [];
+  });
+}
+
 /** While moving, m/s; null if that isn't known. */
 export const averageSpeed = (t: Measured) => (t.moving ? t.distance / (t.moving / 1000) : null);
 

@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -1053,3 +1053,10 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 - **Gray** is the twelfth colour in the picker, where "Auto" was. Magenta is too close to the closures' fuchsia.
 **Consequences:** For tracks, a colour can change by itself, once; marks' never do. Days six apart share a colour. There is no way back from a picked colour to the one by day.
 **Alternatives:** the next colour at each save: trips in a row always differ, but one day's tracks do too, and older ones stay indigo.
+
+## ADR-100 — A dashed line across a track's short gaps
+**2026-12-29 · Accepted** (Krishna, if it stays simple). Adds to ADR-094.
+**Context:** Locking the phone or switching apps for over a minute leaves a hole in the track, 300 yards for three minutes at 3 kn. It looks like two trips.
+**Decision:** Tracks, also the one being recorded, have a thin dashed straight line across a gap of up to 15 minutes and half a nautical mile (`gapsIn` in `lib/library.ts`). Worked out from the points when drawn: nothing more is stored or exported, and it isn't in the distance or any other number. Up to a minute stays a solid line (ADR-094).
+**Consequences:** Pauses get one too, as why a gap came about isn't stored. Tracks of other apps as well. A tap on the dashed part doesn't pick the track.
+**Alternatives:** storing the reason, to leave pauses open: another field in the store and in GPX for little gain.

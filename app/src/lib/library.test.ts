@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, isShown, isToday, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, gapsIn, isShown, isToday, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -24,6 +24,15 @@ describe("tracks", () => {
     expect(m).toMatchObject({ start: 1000, end: 9000, count: 4, bbox: [-122.6, 37.5, -122.5, 38.01] });
   });
   it("have no start or end without times", () => expect(measureTrack([seg([NaN, 37, -122], [NaN, 38, -122])])).toMatchObject({ start: null, end: null }));
+  it("have a guess across short gaps only", () => {
+    const min = 60_000;
+    const [a, b] = [seg([0, 37.5, -122.5], [min, 37.501, -122.5]), (t: number, lat: number) => seg([t, lat, -122.5], [t + min, lat, -122.5])];
+    expect(gapsIn([a, b(6 * min, 37.505)]).map((g) => g.map((p) => p.lat))).toEqual([[37.501, 37.505]]);
+    expect(gapsIn([a, b(17 * min, 37.505)])).toEqual([]); // too long
+    expect(gapsIn([a, b(6 * min, 37.52)])).toEqual([]); // too far
+    expect(gapsIn([a, b(NaN, 37.505)])).toEqual([]);
+    expect(gapsIn([a, [], a])).toEqual([]);
+  });
   /** One point a second for `n` s, `step` metres north each, with the noise of a GPS. */
   const run = (n: number, step: number, speed = NaN): Segment =>
     Array.from({ length: n }, (_, i) => ({ t: i * 1000, lat: 37.5 + (i * step + 2 * Math.sin(i * 1.7)) / 111_195, lon: -122.5, accuracy: 5, speed, course: NaN }));

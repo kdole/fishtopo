@@ -1,13 +1,13 @@
 /** Recording a track while the page is open and the screen on (ADR-094). What is recorded is stored every few
  * seconds as an "open" track; closing the page loses no more than that, and it can be continued. */
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
-import { formatDistance, type LonLat } from "../lib/geo";
-import { averageSpeed, COLORS, formatClock, formatDuration, Meter, newId, type Point, TODAY, type Track, trackName } from "../lib/library";
+import { formatDistance } from "../lib/geo";
+import { averageSpeed, COLORS, formatClock, formatDuration, gapsIn, Meter, newId, type Point, type Segment, TODAY, type Track, trackName } from "../lib/library";
 import { formatSpeed } from "../lib/live";
 import type { Chunk, Store } from "../lib/store";
 import { formatDateTime, formatDay } from "../lib/sun";
 import { button, h } from "./dom";
-import { TODAY_WIDTH } from "./trackline";
+import { gapPaint, IS_GAP, TODAY_WIDTH } from "./trackline";
 import { followGps, keepScreenOn, type Moving } from "./gps";
 import { closeSheet, openSheet } from "./sheet";
 
@@ -49,7 +49,7 @@ function takeLock(): Promise<(() => void) | null> {
 interface Recording {
   track: Track | null; // once there is a first position
   meter: Meter;
-  lines: LonLat[][]; // one per segment
+  lines: Segment[];
   waiting: Chunk[]; // not stored yet
   paused: boolean;
   broken: boolean; // the next point starts a new segment
@@ -84,8 +84,9 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
 
   map.addSource("recording", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   const round = { "line-cap": "round", "line-join": "round" } as const;
-  map.addLayer({ id: "recording-casing", type: "line", source: "recording", layout: round, paint: { "line-color": "#fff", "line-width": TODAY_WIDTH.casing } });
-  map.addLayer({ id: "recording-line", type: "line", source: "recording", layout: round, paint: { "line-color": COLORS[TODAY].hex, "line-width": TODAY_WIDTH.line } });
+  map.addLayer({ id: "recording-gaps", type: "line", source: "recording", filter: IS_GAP, paint: gapPaint(COLORS[TODAY].hex) });
+  map.addLayer({ id: "recording-casing", type: "line", source: "recording", filter: ["!", IS_GAP], layout: round, paint: { "line-color": "#fff", "line-width": TODAY_WIDTH.casing } });
+  map.addLayer({ id: "recording-line", type: "line", source: "recording", filter: ["!", IS_GAP], layout: round, paint: { "line-color": COLORS[TODAY].hex, "line-width": TODAY_WIDTH.line } });
 
   const pill = button("", () => (rec ? openRecording() : offered && openOffer(offered)));
   pill.id = "record-pill";
@@ -99,11 +100,14 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     const every = Math.min(10_000, lines.reduce((n, l) => n + l.length, 0));
     if (!now && Date.now() - drawnAt < every) return;
     drawnAt = Date.now();
+    const line = (gap: boolean) => (s: Segment) => ({
+      type: "Feature" as const,
+      properties: { gap },
+      geometry: { type: "LineString" as const, coordinates: s.map((p) => [p.lon, p.lat]) },
+    });
     (map.getSource("recording") as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: lines
-        .filter((l) => l.length > 1)
-        .map((coordinates) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates } })),
+      features: [...lines.filter((l) => l.length > 1).map(line(false)), ...gapsIn(lines).map(line(true))],
     });
   }
 
@@ -142,7 +146,7 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     const p: Point = { t: f.t, lat: f.lat, lon: f.lon, accuracy: f.accuracy, ...f.own };
     const seg = r.lines.length - 1;
     r.meter.add(p);
-    r.lines[seg]!.push([p.lon, p.lat]);
+    r.lines[seg]!.push(p);
     const chunk = r.waiting.at(-1);
     if (chunk?.seg === seg) chunk.points.push(p);
     else r.waiting.push({ seg, points: [p] });
@@ -236,13 +240,13 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
       const release = await takeLock();
       if (!release) return say("Another tab is recording already.");
       const meter = new Meter();
-      const lines: LonLat[][] = [];
+      const lines: Segment[] = [];
       if (from) {
         try {
           for (const s of (await store.points([from.id])).get(from.id) ?? []) {
             meter.gap();
             for (const p of s) meter.add(p);
-            lines.push(s.map((p) => [p.lon, p.lat]));
+            lines.push(s);
           }
         } catch (e) {
           console.error(e);
