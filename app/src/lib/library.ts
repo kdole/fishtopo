@@ -174,6 +174,52 @@ export function measureTrack(segments: Segment[]): Measured {
   return meter.get();
 }
 
+const THIN_M = 2.5; // about half a good GPS's error
+const THIN_MS = 30_000;
+
+/** The points a line needs (ADR-101): none of those left out is farther than THIN_M from the line between its
+ * neighbours that stay (Douglas-Peucker). At least one every THIN_MS stays too, for the times. */
+export function thin(points: Segment): Segment {
+  const last = points.length - 1;
+  if (last < 2) return points;
+  const k = 111_195; // m per degree
+  const across = k * Math.cos((points[0]!.lat * Math.PI) / 180);
+  const x = points.map((p) => (p.lon - points[0]!.lon) * across);
+  const y = points.map((p) => (p.lat - points[0]!.lat) * k);
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[last] = 1;
+  const parts: [number, number][] = [[0, last]];
+  for (let part = parts.pop(); part; part = parts.pop()) {
+    const [a, b] = part;
+    const [dx, dy] = [x[b]! - x[a]!, y[b]! - y[a]!];
+    const length2 = dx * dx + dy * dy;
+    let far = THIN_M;
+    let at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = [x[i]! - x[a]!, y[i]! - y[a]!];
+      const along = length2 ? Math.min(1, Math.max(0, (px * dx + py * dy) / length2)) : 0;
+      const off = Math.hypot(px - along * dx, py - along * dy);
+      if (off > far) [far, at] = [off, i];
+    }
+    if (at < 0) continue;
+    keep[at] = 1;
+    parts.push([a, at], [at, b]);
+  }
+  let t = points[0]!.t;
+  return points.filter((p, i) => {
+    if (!keep[i] && !(points[i + 1]!.t - t > THIN_MS)) return false;
+    t = p.t;
+    return true;
+  });
+}
+
+/** A finished recording as it is stored: fewer points; distance, times and speeds stay those of all of them. */
+export function thinned(track: Track, segments: Segment[]): NewTrack {
+  const fewer = segments.map(thin);
+  const { count, bbox } = measureTrack(fewer); // of what is stored: an import knows a track again by them
+  return { track: { ...track, count, bbox }, segments: fewer };
+}
+
 const MAX_GAP_MS = 15 * 60_000;
 const MAX_GAP_M = 926; // half a nautical mile
 

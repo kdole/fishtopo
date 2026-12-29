@@ -687,7 +687,9 @@ if (!o.part || o.part === "record") {
   await page.waitForSelector("#readout >> text=Edit track");
   [t] = await tracks();
   const parts = new Set((await entries("points")).map((b) => b.seg)).size;
-  check(!t.open && parts === 3 && t.count > paused.count, `stopped: one track of ${parts} parts, ${t.count} points`);
+  const kept = (await entries("points")).reduce((n, b) => n + b.data.length / 6, 0);
+  check(!t.open && parts === 3 && t.distance > paused.distance, `stopped: one track of ${parts} parts`);
+  check(t.count === kept && kept <= 8, `with only the points its straight lines need: ${kept}`);
   check(/^Track [A-Z][a-z]{2} \d+/.test(t.name) && (await page.textContent("#readout-body")).includes(t.name), `its card is open: ${await page.textContent("#readout-body")}`);
   const [, average, max] = /average ([\d.]+) kn · max ([\d.]+) kn/.exec(await page.textContent("#readout-body")) ?? [];
   check(+max >= +average && +average > 10, `the maximum isn't below the average: ${average}, ${max}`);

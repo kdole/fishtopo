@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -980,7 +980,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 - **Numbers** (`Meter` in `lib/library.ts`, also for imported tracks): a move counts once it is larger than the stated GPS error (5 m at least, 50 m at most), so a boat at anchor covers no distance. Moving means 0.5 kn or more; the average is over the moving time. The maximum is the highest speed held for two points in a row, so that one jump of the GPS doesn't set it.
 - The screen is kept on, as in live sharing; both use `ui/gps.ts`.
 **Consequences:** Locking the phone leaves a gap, as the recording sheet says; the apps will close it. The screen and GPS use battery. Tight turns within the GPS's error are cut a little short in the distance; the points keep them, so it can be worked out again.
-**Alternatives:** thinning points as they are recorded: smaller, but it can't be undone; a day is a few MB.
+**Alternatives:** thinning points as they are recorded: smaller, but it can't be undone; a day is a few MB. (Since ADR-101 they are thinned when the track is saved.)
 
 ## ADR-095 — Our own mark icons instead of emoji, and types by species
 **2026-12-28 · Accepted** (Krishna chose the look and went through the drawings). Updates the types and the icons of ADR-049 and ADR-092.
@@ -1060,3 +1060,15 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Decision:** Tracks, also the one being recorded, have a thin dashed straight line across a gap of up to 15 minutes and half a nautical mile (`gapsIn` in `lib/library.ts`). Worked out from the points when drawn: nothing more is stored or exported, and it isn't in the distance or any other number. Up to a minute stays a solid line (ADR-094).
 **Consequences:** Pauses get one too, as why a gap came about isn't stored. Tracks of other apps as well. A tap on the dashed part doesn't pick the track.
 **Alternatives:** storing the reason, to leave pauses open: another field in the store and in GPX for little gain.
+
+## ADR-101 — Recorded tracks are thinned when they are saved
+**2026-12-29 · Accepted** (Krishna). Changes ADR-089's "kept as recorded" and an alternative ADR-094 turned down.
+**Context:** One point a second is up to 3,600 an hour. The map loads all points of all tracks shown, and some people record every trip and never hide one: fifty trips of 3.6 hours are about 650,000 points. Gaia GPS stores about 190 an hour, one every 10 m or so (one sample, a hike).
+**Decision:**
+- **While recording** nothing changes: every point is stored, so a crash loses little.
+- **"Stop and save"** (also of an unfinished track, at the next visit) keeps the points the line needs: none left out is more than 2.5 m off it (Douglas-Peucker), about half a good GPS's error. At least one every 30 s stays, and both ends of each part. In one transaction with the end of the recording (`store.finish`).
+- **Distance, moving time and speeds** are those of all points; number of points and extent are those of what is stored, as an import knows a track again by them.
+- **Not thinned:** imported tracks, and those saved before this.
+**Tried** on simulated 4-hour tracks at 1 and 3 kn (GPS wander of 2 to 4 m): 155 to 250 points an hour instead of 3,600, in about 10 ms; measured again from those, the distance is within 1%. Not yet on a real trip.
+**Consequences:** The points left out are gone, with their speeds. A track restored from a GPX file on another device is measured from the points left, so its distance and top speed can be a little lower. At anchor the GPS's wander keeps more points than the line needs.
+**Alternatives:** a point every 5 or 10 m while recording: simpler, but it cuts corners over a small spot and keeps points straight stretches don't need.

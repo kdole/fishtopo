@@ -1,6 +1,6 @@
 /** Where marks, tracks and folders are kept (ADR-089, ADR-092): IndexedDB, behind an async interface that the
  * apps can fill with native storage. */
-import { type Added, asFolder, asTrack, type Folder, type Library, ownColors, type Segment, type Track } from "./library";
+import { type Added, asFolder, asTrack, type Folder, type Library, type NewTrack, ownColors, type Segment, type Track } from "./library";
 import { asMark, type Filed, type Mark, movedMarks, readOldMarks } from "./marks";
 
 export type Kind = keyof Library;
@@ -29,8 +29,10 @@ export interface Store {
   add(pick: (have: Stored) => Added): Promise<Added & { undo: Undo }>;
   /** Take that back. What was changed since stays as it is; returns how many marks and tracks that are. */
   undo(what: Undo): Promise<number>;
-  /** Store a track being recorded and add to its points. Other tabs hear of it once it isn't `open` any more. */
+  /** Store a track being recorded and add to its points. */
   append(track: Track, chunks: Chunk[]): Promise<void>;
+  /** Store a finished one, with these points instead of those it had. Other tabs hear of it now. */
+  finish(track: NewTrack): Promise<void>;
   /** Delete, leaving a note of when: a later sync must not bring it back. What was in a folder stays. */
   remove(refs: Ref[]): Promise<void>;
   /** Called when another tab has changed something. */
@@ -294,7 +296,14 @@ export function browserStore(): Store {
         s.tracks.put(track);
         for (const b of toBatches(track.id, chunks, first)) s.points.put(b);
       });
-      if (!track.open) changed();
+    },
+    async finish({ track, segments }) {
+      await run("readwrite", async (s) => {
+        s.tracks.put(track);
+        s.points.delete(batchesOf(track.id));
+        for (const b of toBatches(track.id, segments.map((points, seg) => ({ seg, points })))) s.points.put(b);
+      });
+      changed();
     },
     async remove(refs) {
       await run("readwrite", async (s) => {

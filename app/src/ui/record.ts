@@ -2,7 +2,7 @@
  * seconds as an "open" track; closing the page loses no more than that, and it can be continued. */
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import { formatDistance } from "../lib/geo";
-import { averageSpeed, COLORS, formatClock, formatDuration, gapsIn, Meter, newId, type Point, type Segment, TODAY, type Track, trackName } from "../lib/library";
+import { averageSpeed, COLORS, formatClock, formatDuration, gapsIn, Meter, newId, type Point, type Segment, thinned, TODAY, type Track, trackName } from "../lib/library";
 import { formatSpeed } from "../lib/live";
 import type { Chunk, Store } from "../lib/store";
 import { formatDateTime, formatDay } from "../lib/sun";
@@ -163,7 +163,7 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
   }
 
   let storing: Promise<unknown> = Promise.resolve();
-  /** Store what is new. False if that failed: it stays in memory for the next try. */
+  /** Store what is new, or at the end all of it, thinned. False if that failed: it stays in memory for the next try. */
   function flush(r: Recording, end = false): Promise<boolean> {
     const next = storing.then(async () => {
       if (!r.track || (!r.waiting.length && !end)) return true;
@@ -171,7 +171,7 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
       r.waiting = [];
       const { open: _, ...track } = { ...r.track, ...r.meter.get(), changed: new Date().toISOString() };
       try {
-        await store.append(end ? track : { ...track, open: true }, chunks);
+        await (end ? store.finish(thinned(track, r.lines)) : store.append({ ...track, open: true }, chunks));
         r.unsaved = false;
       } catch (e) {
         console.error("the recording can't be stored", e);
@@ -336,7 +336,8 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     const save = async () => {
       if (t.count < 2) return store.remove([{ kind: "tracks", id: t.id }]);
       const { open: _, ...track } = t;
-      await store.append({ ...track, changed: new Date().toISOString() }, []);
+      const segments = (await store.points([t.id])).get(t.id) ?? [];
+      await store.finish(thinned({ ...track, changed: new Date().toISOString() }, segments));
       offered = null;
       await finished(t.id);
     };

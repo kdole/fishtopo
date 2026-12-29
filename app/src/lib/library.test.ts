@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, gapsIn, isShown, isToday, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, toAdd, type Track,
+  asFolder, asTrack, averageSpeed, colorOf, type Folder, formatClock, formatDuration, type Found, gapsIn, isShown, isToday, type Item, type Library, matches, measureTrack, type NewTrack, nextLook, ownColors, trackName, type Segment, sortItems, thin, thinned, toAdd, type Track,
 } from "./library";
 import type { Mark } from "./marks";
 
@@ -24,6 +24,25 @@ describe("tracks", () => {
     expect(m).toMatchObject({ start: 1000, end: 9000, count: 4, bbox: [-122.6, 37.5, -122.5, 38.01] });
   });
   it("have no start or end without times", () => expect(measureTrack([seg([NaN, 37, -122], [NaN, 38, -122])])).toMatchObject({ start: null, end: null }));
+  it("are stored with the points their line needs", () => {
+    const m = 1 / 111_195;
+    // 200 s north, then 200 s east, 1.5 m a second with a wobble of 1 m
+    const line = Array.from({ length: 400 }, (_, i): [number, number, number] => {
+      const [n, e] = [Math.min(i, 200) * 1.5 + Math.sin(i), Math.max(0, i - 200) * 1.5 + Math.cos(i * 1.3)];
+      return [i * 1000, 37.5 + n * m, -122.5 + (e * m) / Math.cos((37.5 * Math.PI) / 180)];
+    });
+    const all = seg(...line);
+    const few = thin(all);
+    expect(few.length).toBeLessThan(25);
+    expect([few[0], few.at(-1)]).toEqual([all[0], all.at(-1)]);
+    expect(Math.max(...few.slice(1).map((p, i) => p.t - few[i]!.t))).toBeLessThanOrEqual(30_000);
+    const corner = Math.min(...few.map((p) => Math.abs(p.t - 200_000)));
+    expect(corner).toBeLessThan(4000);
+    expect(thin(all.slice(0, 2))).toEqual(all.slice(0, 2));
+    const { track: before } = track([all, [], all]);
+    const { track: after, segments } = thinned(before, [all, [], all]);
+    expect(after).toMatchObject({ distance: before.distance, maxSpeed: before.maxSpeed, start: 0, end: 399_000, count: segments.flat().length });
+  });
   it("have a guess across short gaps only", () => {
     const min = 60_000;
     const [a, b] = [seg([0, 37.5, -122.5], [min, 37.501, -122.5]), (t: number, lat: number) => seg([t, lat, -122.5], [t + min, lat, -122.5])];
