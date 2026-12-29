@@ -144,7 +144,7 @@ if (!o.part || o.part === "library") {
   await page.click('button[title="Mark my position"]');
   await page.waitForSelector("#readout >> text=Undo");
   const here = await readout();
-  check(/Mark 1Saved \d+:\d\d [AP]M P[SD]T, position good to 14 ft/.test(here), `my position is saved: ${here}`);
+  check(/Spot 1Saved \d+:\d\d [AP]M P[SD]T, position good to 14 ft/.test(here), `my position is saved: ${here}`);
   check((await stored()).length === 1 && Math.abs((await stored())[0].lat - 37.603) < 1e-6, "where the GPS says");
   await shot("mark-here");
   await targets("mark just saved");
@@ -418,8 +418,14 @@ if (!o.part || o.part === "tools") {
   await targets("readout");
   const readoutCross = await cross("#readout");
   await page.click("#readout >> text=Save mark");
+  const nameNow = () => page.inputValue('.mark-form input[type="text"]');
+  const names = [await nameNow()];
+  await page.click(".types >> text=Salmon");
+  names.push(await nameNow());
   await page.fill('.mark-form input[type="text"]', "Reef <b>&");
   await page.click(".mark-form label:has-text('Rockfish')");
+  names.push(await nameNow());
+  check(names.join() === "Spot 1,Salmon 1,Reef <b>&", `the name goes with the type until it is edited: ${names}`);
   const iconOf = (type) => page.$eval(`.types input[value="${type}"] + span circle`, (c) => c.getAttribute("fill"));
   const look = async () => [await iconOf("rockfish"), await iconOf("striper")].join();
   check((await look()) === "#e8391d,#111111", `each type has its own color in the form: ${await look()}`);
@@ -440,6 +446,14 @@ if (!o.part || o.part === "tools") {
   await ready();
   await page.waitForFunction(() => window.__fishtopoMap.queryRenderedFeatures({ layers: ["marks"] }).length > 0);
   check(true, "mark is drawn after a reload");
+  const named = (n) => page.waitForFunction((k) => window.__fishtopoMap.queryRenderedFeatures({ layers: ["mark-names"] }).length === k, n, { timeout: 10_000 }).then(() => true, () => false);
+  check(await named(1), "with its name");
+  const zoomTo = (z) => page.evaluate((zoom) => window.__fishtopoMap.jumpTo({ zoom }), z);
+  const zoom = await page.evaluate(() => window.__fishtopoMap.getZoom());
+  await zoomTo(11.5);
+  check(await named(0), "but not from far away");
+  await zoomTo(zoom);
+  await named(1);
   await shot("mark-map");
 
   // A tap near the mark picks it; edit it
@@ -478,6 +492,9 @@ if (!o.part || o.part === "tools") {
   check(form === "rockfish,Reefs,Blue", `a new mark starts with the last one's type, folder and color: ${form}`);
   await page.click(".types >> text=Lingcod");
   check((await colorNow()) === "Turquoise,#00b8d4", `another type starts with its own color: ${await colorNow()}`);
+  check((await nameNow()) === "Lingcod 1", "and its own name");
+  await page.click(".types >> text=Rockfish");
+  check((await colorNow()) === "Blue,#1e6fe0", `and back again is as at first: ${await colorNow()}`);
   await page.click('.mark-form label[title="Orange"]');
   await page.click(".types >> text=Salmon");
   check((await colorNow()) === "Orange,#f57c00", `a color picked in the form stays: ${await colorNow()}`);

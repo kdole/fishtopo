@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMark, type Mark, movedMarks, newMarks, nextName, readOldMarks, typeOf } from "./marks";
+import { asMark, dateOf, type Mark, movedMarks, nameAs, newMarks, nextName, readOldMarks, typeOf } from "./marks";
 
 /** The text the app stored until 2026-12: marks without a time of change. */
 const oldText = (...marks: Mark[]) => JSON.stringify({ version: 1, marks: marks.map(({ changed: _, ...m }) => m) });
@@ -44,8 +44,18 @@ describe("marks", () => {
     expect(typeOf(mark({ type: "rockfish" }))).toBe("rockfish");
   });
   it("number new names past the highest", () => {
-    expect(nextName([])).toBe("Mark 1");
-    expect(nextName([mark({ name: "Mark 7" }), mark({ name: "Reef" })])).toBe("Mark 8");
+    expect(nextName([], "salmon")).toBe("Salmon 1");
+    const have = ["Salmon 7", "Salmon 10 north", "Rockfish 9", "Reef"].map((name) => mark({ name }));
+    expect([nextName(have, "salmon"), nextName(have, "crab")]).toEqual(["Salmon 8", "Crab 1"]);
+  });
+  it("change a name of ours with the type, never the user's", () => {
+    const as = (name: string, to: "salmon" | "crab") => nameAs(mark({ id: "x", name, type: "salmon" }), to, [mark({ name: "Crab 2" })]);
+    expect(["Salmon 1", "Mark 4", "Reef", "Pier 7"].map((n) => as(n, "crab"))).toEqual(["Crab 3", "Crab 3", "Reef", "Pier 7"]);
+    expect([as("Salmon 1", "salmon"), as("Mark 4", "salmon")]).toEqual(["Salmon 1", "Mark 4"]);
+  });
+  it("have a date, in Pacific time", () => {
+    expect(dateOf({ created: "2026-12-21T05:00:00.000Z" })).toBe("Dec 20, 2026");
+    expect(dateOf({ created: "" })).toBe("");
   });
   it("skip imported duplicates, also within the file", () => {
     const b = mark({ id: "b", name: "Reef" });

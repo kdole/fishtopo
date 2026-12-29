@@ -65,6 +65,10 @@ describe("a new mark", () => {
     expect(nextLook(lib({ marks: [last, old], folders: [folder()] }))).toEqual(want);
   });
   it("has a colour of its own even if the last one has none", () => expect(nextLook(lib({ marks: [mark({ type: "lingcod" })] })).color).toBe("cyan"));
+  it("doesn't start like an imported one, which may have the import's time", () => {
+    const theirs = mark({ id: "i", type: "crab", created: "2026-12-29T20:00:00.000Z", from: { import: "x", name: "Reef", lat: 37.6, lon: -122.5 } });
+    expect(nextLook(lib({ marks: [theirs, last] })).color).toBe("blue");
+  });
   it("doesn't take a type that is only kept, like the old launch", () => expect(nextLook(lib({ marks: [mark({ type: "launch" })] })).type).toBe("spot"));
   it("doesn't go in a folder that is hidden or gone", () => {
     expect(nextLook(lib({ marks: [last], folders: [folder({ hidden: true })] })).folder).toBeUndefined();
@@ -113,6 +117,11 @@ describe("the list", () => {
     expect(names("name")).toEqual(["mark 1", "Mark 9", "Mark 10"]);
     expect(names("newest")).toEqual(["Mark 9", "mark 1", "Mark 10"]);
     expect(names("nearest")).toEqual(["Mark 9", "Mark 10", "mark 1"]);
+  });
+  it("sorts by type in the form's order, then by name, tracks last", () => {
+    const t: Item = { kind: "track", ...track([seg([1, 37, -122], [2, 38, -122])]).track };
+    const items = [t, item({ name: "A", type: "crab" }), item({ name: "C", type: "salmon" }), item({ name: "B", type: "salmon" }), item({ name: "D", type: "launch" })];
+    expect(sortItems(items, "type", [0, 0]).map((i) => i.name)).toEqual(["D", "B", "C", "A", "Drift"]);
   });
   it("writes durations", () => expect([2_700_000, 7_800_000].map(formatDuration)).toEqual(["45 min", "2 h 10 min"]));
 });

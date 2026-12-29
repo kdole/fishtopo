@@ -1,5 +1,6 @@
 /** Marks (waypoints): the data and checks on what was stored (ADR-049, ADR-089). Folders, tracks: library.ts; files: gpx.ts. */
 import { leg } from "./geo";
+import { formatDate } from "./sun";
 
 /** What a mark can be, in the order of the form; the icons are in markpaths.ts (ADR-095). `fish` was the only fish until 2026-12-28. */
 export const MARK_TYPES = {
@@ -13,7 +14,7 @@ export const MARK_TYPES = {
   albacore: "Albacore",
   crab: "Crab",
   squid: "Squid",
-  fish: "Other fish",
+  fish: "Fish",
   anchor: "Anchor",
   danger: "Danger",
 } as const;
@@ -87,10 +88,31 @@ export function movedMarks(before: string | null, text: string): Mark[] {
   return readOldMarks(text).filter((m) => seen.get(m.id) !== JSON.stringify(m));
 }
 
-/** "Mark 4": one past the highest number in use. */
-export function nextName(marks: Mark[]): string {
-  const used = marks.map((m) => Number(/^Mark (\d+)$/.exec(m.name)?.[1] ?? 0));
-  return `Mark ${Math.max(0, ...used) + 1}`;
+/** A name we gave: "Salmon 4", or "Mark 4" until 2026-12-29. */
+const GIVEN = /^(.+) (\d+)$/;
+
+/** "Salmon 4": one past the highest number in use for that type (ADR-098). */
+export function nextName(marks: Mark[], type: MarkType): string {
+  const label = MARK_TYPES[type];
+  let last = 0;
+  for (const m of marks) {
+    const [, text, n] = GIVEN.exec(m.name) ?? [];
+    if (text === label) last = Math.max(last, Number(n));
+  }
+  return `${label} ${last + 1}`;
+}
+
+/** What a mark is called once it has this type: a name the user gave stays, one of ours goes with the type. */
+export function nameAs(m: Mark, type: MarkType, marks: Mark[]): string {
+  const was = GIVEN.exec(m.name)?.[1];
+  if (type === typeOf(m) || (was !== "Mark" && was !== MARK_TYPES[typeOf(m)])) return m.name;
+  return nextName(marks.filter((x) => x.id !== m.id), type);
+}
+
+/** The day it was made, "Dec 20, 2026"; empty if that can't be read. */
+export function dateOf(m: { created: string }): string {
+  const t = new Date(m.created);
+  return Number.isNaN(t.getTime()) ? "" : formatDate(t);
 }
 
 const SAME_PLACE = 3; // m: about what a phone's GPS can tell apart, and more than other apps' rounding

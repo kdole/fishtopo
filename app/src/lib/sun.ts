@@ -90,7 +90,8 @@ export function formatTime(t: Date | null): string {
 export const formatDay = (t: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, month: "short", day: "numeric" }).format(t);
 
 /** "Dec 20, 2026" */
-export const formatDate = (t: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, dateStyle: "medium" }).format(t);
+const DATE = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, dateStyle: "medium" }); // kept: every mark needs it
+export const formatDate = (t: Date) => DATE.format(t);
 
 /** "Dec 20, 2026, 7:20 AM" */
 export const formatDateTime = (t: Date) =>

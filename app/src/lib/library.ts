@@ -192,10 +192,10 @@ export const itemsOf = (lib: Library): Item[] => [
   ...lib.tracks.map((t) => ({ kind: "track" as const, ...t })),
 ];
 
-/** Type, folder and colour a new mark starts with: those of the newest mark, as it is now. Not a hidden folder: the
- * new mark would vanish from the map. */
+/** Type, folder and colour a new mark starts with: those of the newest mark made here, as it is now; an import
+ * doesn't count (ADR-098). Not a hidden folder: the new mark would vanish from the map. */
 export function nextLook(lib: Library): Pick<Mark, "type" | "folder" | "color"> {
-  const last = lib.marks.reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
+  const last = lib.marks.filter((m) => !m.from).reduce<Mark | null>((a, b) => (a && Date.parse(a.created) >= Date.parse(b.created) ? a : b), null);
   const folder = last && folderOf(lib, last);
   return { type: last ? typeOf(last) : "spot", folder: folder && !folder.hidden ? folder.id : undefined, color: last ? colorOf(last) : TYPE_COLORS.spot };
 }
@@ -233,7 +233,7 @@ export function matches(item: Item, folder: Folder | null, query: string): boole
   return plain(query).split(/\s+/).every((w) => text.includes(w));
 }
 
-export const SORTS = { name: "Name", newest: "Newest", nearest: "Nearest" } as const;
+export const SORTS = { name: "Name", newest: "Newest", nearest: "Nearest", type: "Type" } as const;
 export type Sort = keyof typeof SORTS;
 
 const when = (i: Item) => (i.kind === "track" && i.start !== null ? i.start : Date.parse(i.created) || 0);
@@ -245,7 +245,14 @@ function distanceTo(i: Item, [lon, lat]: LonLat): number {
 
 /** `centre`: where "nearest" counts from. */
 export function sortItems(items: Item[], sort: Sort, centre: LonLat): Item[] {
-  const key = new Map(items.map((i) => [i, sort === "newest" ? -when(i) : sort === "nearest" ? distanceTo(i, centre) : 0]));
+  const types = Object.keys(MARK_TYPES);
+  const by: Record<Sort, (i: Item) => number> = {
+    name: () => 0,
+    newest: (i) => -when(i),
+    nearest: (i) => distanceTo(i, centre),
+    type: (i) => (i.kind === "mark" ? types.indexOf(typeOf(i)) : types.length), // as in the form, then tracks
+  };
+  const key = new Map(items.map((i) => [i, by[sort](i)]));
   return [...items].sort((a, b) => key.get(a)! - key.get(b)! || byName(a, b));
 }
 

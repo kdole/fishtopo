@@ -2,7 +2,7 @@
 import { type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, type Item, averageSpeed, formatDuration, newId, nextLook, type Segment, type Track, TYPE_COLORS } from "../lib/library";
-import { isMarkType, type Mark, MARK_TYPES, type MarkType, nextName, typeOf } from "../lib/marks";
+import { dateOf, isMarkType, type Mark, MARK_TYPES, type MarkType, nameAs, nextName, typeOf } from "../lib/marks";
 import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime } from "../lib/sun";
@@ -93,6 +93,23 @@ export function wireMarks(map: MlMap, view: View): Marks {
   map.addLayer({ id: "tracks-casing", type: "line", source: "tracks", layout: round, paint: { "line-color": "#fff", "line-width": 5.5 } });
   map.addLayer({ id: "tracks-line", type: "line", source: "tracks", layout: round, paint: { "line-color": ["get", "color"], "line-width": 3 } });
   map.addSource("marks", { type: "geojson", data: none });
+  // Names in a layer of their own below the icons: MapLibre places the upper layer first, so names make way for every
+  // mark's icon, and are never drawn over one. Dates once there is room (ADR-098).
+  map.addLayer({
+    id: "mark-names",
+    type: "symbol",
+    source: "marks",
+    minzoom: 12,
+    layout: {
+      "text-field": ["step", ["zoom"], ["get", "name"], 14.5, ["format", ["get", "name"], {}, ["get", "date"], { "font-scale": 0.85 }]],
+      "text-size": 12,
+      "text-font": ["Noto Sans Bold"],
+      "text-variable-anchor": ["top", "left", "right", "bottom"], // below the icon, else where there is room
+      "text-radial-offset": 1.7, // clear of the box around its own icon
+      "text-justify": "auto",
+    },
+    paint: { "text-color": "#14284a", "text-halo-color": "#fff", "text-halo-width": 1.8 },
+  });
   map.addLayer({
     id: "marks",
     type: "symbol",
@@ -100,15 +117,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
     layout: {
       "icon-image": ["concat", "mark|", ["get", "type"], "|", ["get", "color"]],
       "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
-      "text-field": ["step", ["zoom"], "", 10, ["get", "name"]],
-      "text-size": 12,
-      "text-font": ["Noto Sans Bold"],
-      "text-offset": [0, 1.4],
-      "text-anchor": "top",
-      "text-optional": true,
     },
-    paint: { "text-color": "#14284a", "text-halo-color": "#fff", "text-halo-width": 1.8 },
   });
 
   const drawn = <T extends Mark | Track>(items: T[]) => items.filter((i) => i.id === peek || isShown(i, folderOf(lib, i)));
@@ -119,7 +128,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       type: "FeatureCollection",
       features: drawn(lib.marks).map((m) => ({
         type: "Feature",
-        properties: { id: m.id, name: m.name, type: typeOf(m), color: hexOf(m) },
+        properties: { id: m.id, name: m.name, date: `\n${dateOf(m)}`, type: typeOf(m), color: hexOf(m) },
         geometry: { type: "Point", coordinates: [m.lon, m.lat] },
       })),
     });
@@ -211,13 +220,17 @@ export function wireMarks(map: MlMap, view: View): Marks {
   store.onChange(() => void refresh()); // other tabs
 
   /** Name, note, folder and colour, with Save and Delete; `start` fills a new one, `more` goes above the note.
-   * For marks: `type` is the one chosen now, and `paint` is told the colour whenever it may have changed. */
-  function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>, type?: () => string, paint?: (hex: string) => void) {
+   * `mark`: the type chosen now, the name that goes with it, and `paint`, told the colour whenever it may have changed. */
+  function form(old: Mark | Track | null, start: Omit<Fields, "note">, more: HTMLElement[], buttons: HTMLElement[], save: (f: Fields) => Promise<void>, remove: () => Promise<void>, mark?: { type: () => string; name: () => string; paint: (hex: string) => void }) {
     const name = h("input", { type: "text", maxLength: 80, value: start.name, autocomplete: "off" });
     const note = h("textarea", { rows: 2, maxLength: 2000, value: old?.note ?? "" });
-    const color = colorPicker(colorOf({ color: start.color, type: type?.() }));
+    let named = false; // by the user, here
+    name.addEventListener("input", () => (named = name.value.trim() !== ""));
+    const typeNow = () => mark && typeOf({ type: mark.type() });
+    const first = { type: typeNow(), color: colorOf({ color: start.color, type: mark?.type() }) };
+    const color = colorPicker(first.color);
     // Another type brings its own colour, unless the user has chosen one: here, or before for the mark being edited.
-    const follows = type && (!old || color.value() === TYPE_COLORS[typeOf({ type: type() })]);
+    const follows = first.type && (!old || first.color === TYPE_COLORS[first.type]);
     const { select, settle } = folderSelect(() => lib, newFolder, start.folder);
     let folder = select.value || undefined;
     let choosing: Promise<void> = Promise.resolve();
@@ -226,7 +239,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
         if (f !== null) folder = f;
       });
     });
-    const repaint = () => paint?.(COLORS[color.value()].hex);
+    const repaint = () => mark?.paint(COLORS[color.value()].hex);
     let saving = false;
     const el = h(
       "form",
@@ -246,7 +259,11 @@ export function wireMarks(map: MlMap, view: View): Marks {
     );
     // Type or colour, after their own listeners.
     el.addEventListener("change", (ev) => {
-      if (follows && !color.picked() && (ev.target as HTMLInputElement).name === "mark-type") color.set(TYPE_COLORS[typeOf({ type: type() })]);
+      const type = typeNow();
+      if (type && (ev.target as HTMLInputElement).name === "mark-type") {
+        if (follows && !color.picked()) color.set(type === first.type ? first.color : TYPE_COLORS[type]); // back again: as at first
+        if (!named) name.value = mark!.name();
+      }
       repaint();
     });
     repaint();
@@ -255,7 +272,7 @@ export function wireMarks(map: MlMap, view: View): Marks {
       if (saving) return; // a second tap would add the mark twice
       saving = true;
       void choosing
-        .then(() => save({ name: name.value.trim() || start.name, note: note.value.trim(), folder, color: color.value() }))
+        .then(() => save({ name: name.value.trim() || (mark?.name() ?? start.name), note: note.value.trim(), folder, color: color.value() }))
         .finally(() => (saving = false));
     });
     return el;
@@ -282,6 +299,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
       await refresh();
       view.show(ll);
     };
+    const name = () => (old ? nameAs(old, typeOf({ type }), lib.marks) : nextName(lib.marks, typeOf({ type })));
+    const made = old ? dateOf(old) : "";
     const save = async (f: Fields) => {
       const now = new Date().toISOString();
       // Hidden or not: as it is now, it may have been switched since.
@@ -295,8 +314,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
     };
     openSheet(
       old ? "Edit mark" : "New mark",
-      h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng)),
-      form(old, { ...look, name: old?.name ?? nextName(lib.marks) }, [h("div", { className: "types" }, ...types)], [], save, remove, () => type, paint),
+      h("div", { className: "hint" }, formatLatLon(ll.lat, ll.lng), made && ` · ${made}`),
+      form(old, { ...look, name: name() }, [h("div", { className: "types" }, ...types)], [], save, remove, { type: () => type, name, paint }),
     );
   }
 
@@ -319,7 +338,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
       return;
     }
     const now = new Date().toISOString();
-    const m: Mark = { id: newId(), name: nextName(lib.marks), ...nextLook(lib), note: "", lat: at.latitude, lon: at.longitude, created: now, changed: now };
+    const look = nextLook(lib);
+    const m: Mark = { id: newId(), name: nextName(lib.marks, typeOf(look)), ...look, note: "", lat: at.latitude, lon: at.longitude, created: now, changed: now };
     const saved = await change(store.put("marks", [m]));
     locating = null;
     if (!saved) return view.dismiss();

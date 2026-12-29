@@ -17,6 +17,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type PMTiles, Protocol } from "pmtiles";
 import { basemapStyle, glyphUrl } from "./lib/basemap";
 import { coastUrl } from "./lib/coast";
+import { dateOf } from "./lib/marks";
 import { formatLatLon } from "./lib/coords";
 import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
@@ -566,9 +567,10 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
       .then((depth) => {
         if (id === tap) line.textContent = `${depth} · ${formatLatLon(ll.lat, ll.lng)}`;
       });
-    const name = saved ? [h("div", { className: "nav saved" }, tools.marks!.badge(saved), h("b", {}, saved.name))] : [];
     const note = saved?.note ? [h("div", { className: "nav note" }, saved.note)] : [];
     const saving = saved && tools.marks?.justSaved(saved);
+    const made = saved && !saving ? dateOf(saved) : ""; // one just saved has its time in a line of its own
+    const name = saved ? [h("div", { className: "nav saved" }, tools.marks!.badge(saved), h("span", {}, h("b", {}, saved.name), made && ` · ${made}`))] : [];
     const found = () => [...confidenceNote(map, ll), ...name, ...(saving ? [saving.line] : []), ...note, ...(tools.marks?.tracksAt(map.project(ll)) ?? []), ...navaidLines(map, ll), ...mpaLines(map, ll)];
     let shown = found();
     body.replaceChildren(line, ...shown);

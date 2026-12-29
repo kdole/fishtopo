@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084
 - **Docs and checks:** 086
@@ -986,7 +986,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **2026-12-28 · Accepted** (Krishna chose the look and went through the drawings). Updates the types and the icons of ADR-049 and ADR-092.
 **Context:** Emoji look different on every system, there is one fish for all fish, and in a thin ring the mark's colour hardly showed.
 **Decision:**
-- **13 types:** spot, rockfish, lingcod, halibut, salmon, striper, bluefin, albacore, crab, squid, other fish, anchor, danger. The old `fish` is "Other fish".
+- **13 types:** spot, rockfish, lingcod, halibut, salmon, striper, bluefin, albacore, crab, squid, other fish, anchor, danger. The old `fish` is "Other fish" ("Fish" since ADR-098).
 - **Look:** a white silhouette on a disc of the mark's colour with a white border, 30 px; dark on yellow and pink. What identifies a species is drawn larger than life, so that it shows at that size.
 - **One path per icon** in `lib/markpaths.ts` (12 kB compressed), drawn on a canvas for the map and as SVG in the list, the form and the readout. The file is generated; the drawing script and its reference pictures are only on Krishna's Mac (`pipeline/data/scratch/mark-icons/`), as some of the pictures aren't ours to pass on.
 - **A type this version doesn't have** is kept and shown as a spot: the old Launch, and types added later. Before, such a mark couldn't be read. GPX files of our own keep such a type too.
@@ -1027,3 +1027,17 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 - **Stored without a colour** (imports, recorded tracks, marks left on Auto): drawn in the type's, tracks indigo, until edited.
 **Consequences:** A mark moved to a folder doesn't take on a colour there.
 **Alternatives:** keep the inheritance and name the source beside the swatches: clearer, but still three rules to know.
+
+## ADR-098 — Marks named by type, dates shown, names on the map that make way for icons
+**2026-12-29 · Accepted** (Krishna's ideas; details my call). Changes details of ADR-049, ADR-092 and ADR-095.
+**Context:** Names showed from far out and over other marks' icons. "Mark 12" says nothing. New marks sometimes had a colour nobody expected.
+**Decision:**
+- **Names on the map from zoom 12** (before: 10), in a layer of their own below the icons. MapLibre places the upper layer first, so names keep clear of every mark's icon: below their own, else beside or above it, else left out until there is room. For this the icons take part in placement (no `icon-ignore-placement`), so labels of the layers below make way for them too.
+- **Dates:** when a mark was made, in the list, the form and the readout, and under its name from zoom 14.5.
+- **A new mark is named after its type:** "Salmon 1", numbered per type. The name goes with the type until the user types one. When a saved mark's type is changed, a name of ours ("Salmon 1", or "Mark 4" from before) goes with it; any other stays.
+- **"Other fish" is "Fish".** The stored type is the same.
+- **Sort by type,** in the form's order, tracks last.
+- **A new mark starts like the newest one made here:** imported ones don't count (ADR-092 counted them). One without a time has the import's, so after an import new marks took on its type, colour and folder.
+- **Back to the first type in the form** brings back the name and colour it opened with, not the type's.
+**Consequences:** An imported mark whose file has no time shows the day of the import. After a backup is restored on a new device, the first new mark is a plain spot. Where marks are dense, some names show only closer in.
+**Alternatives:** names over everything, as before: unreadable where marks are close; dates in a layer of their own: could stand without their name.

@@ -4,7 +4,7 @@ import { formatDistance } from "../lib/geo";
 import {
   COLORS, countText, type Folder, folderOf, formatDuration, hexOf, isShown, type Item, itemsOf, type Library, matches, type Sort, sortFolders, sortItems, SORTS,
 } from "../lib/library";
-import { typeOf } from "../lib/marks";
+import { dateOf, typeOf } from "../lib/marks";
 import type { Patch, Ref, Store, Undo } from "../lib/store";
 import { formatDate, mapDate } from "../lib/sun";
 import { button, h, markBadge, svg } from "./dom";
@@ -187,7 +187,7 @@ export function wireList(shelf: Shelf) {
     };
     const itemRow = (i: Item, folder: Folder | null) => {
       const open = button("", () => (choosing ? toggle([i.id], !chosen.has(i.id)) : (closeSheet(), shelf.open(i))), "main");
-      const small = [...(query && folder ? [folder.name] : []), i.kind === "track" ? trackLine(i) : (i.note.split("\n")[0] ?? "")].filter(Boolean).join(" · ");
+      const small = [...(query && folder ? [folder.name] : []), ...(i.kind === "track" ? [trackLine(i)] : [dateOf(i), i.note.split("\n")[0] ?? ""])].filter(Boolean).join(" · ");
       open.append(badge(i), h("span", { className: "text" }, i.name, ...(small ? [h("small", {}, small)] : [])));
       open.dataset.key = `item-${i.id}`;
       return h("li", { className: isShown(i, folder) ? "" : "off" }, open, choosing ? box(`Select ${i.name}`, `box-${i.id}`, [i.id]) : eye(refOf(i), i.name, !!i.hidden));
