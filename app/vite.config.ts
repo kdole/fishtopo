@@ -44,6 +44,56 @@ function localData(): Plugin {
   };
 }
 
+/** Runs in the page itself, in case its code or stylesheet can't be loaded (ADR-104): during a deploy the page and
+ * its files can be of two versions, and nothing in the missing file could say so. Reloads up to three times, then
+ * leaves it to the user. Without sessionStorage nothing counts the tries, so none is made. */
+function missingFiles() {
+  const KEY = "fishtopo.reloads";
+  let failed = false;
+  addEventListener(
+    "error",
+    (ev) => {
+      const el = ev.target as Partial<HTMLScriptElement & HTMLLinkElement> | null;
+      if (failed || !(el?.src || el?.href || "").startsWith(`${location.origin}/assets/`)) return;
+      failed = true;
+      let tries = 3;
+      try {
+        tries = Number(sessionStorage.getItem(KEY));
+        sessionStorage.setItem(KEY, String(tries + 1));
+      } catch {
+        tries = 3;
+      }
+      const again = tries < 3;
+      const show = () => {
+        const p = document.createElement("p");
+        p.id = "missing-files";
+        p.setAttribute("role", "alert");
+        p.style.cssText = "position:fixed;inset:35% 24px auto;z-index:10;margin:0;text-align:center;font:17px system-ui;color:#222";
+        p.textContent = again ? "Loading FishTopo again…" : "Couldn't load FishTopo. Check your connection. ";
+        if (!again) {
+          const b = document.createElement("button");
+          b.textContent = "Try again";
+          b.style.cssText = "font:inherit;display:block;margin:16px auto;min-height:48px;padding:0 20px";
+          b.onclick = () => location.reload();
+          p.append(b);
+        }
+        document.body.append(p);
+      };
+      if (document.body) show();
+      else addEventListener("DOMContentLoaded", show);
+      if (again) setTimeout(() => location.reload(), 2000 * (tries + 1));
+    },
+    true,
+  );
+  addEventListener("load", () => {
+    try {
+      if (!failed) sessionStorage.removeItem(KEY);
+    } catch {
+      // blocked
+    }
+  });
+}
+
 /** Production page: ask for the manifest with the page, not once the code runs (ADR-065).
  * The manifest is fetched by an inline script, with a query that differs on every load: Safari kept a
  * preloaded manifest in memory across reloads and new tabs, past its max-age, until it was quit.
@@ -51,7 +101,7 @@ function localData(): Plugin {
 function earlyHints(): Plugin {
   const data = loadEnv("production", import.meta.dirname).VITE_DATA_URL;
   const manifest = JSON.stringify(`${data}${REGION}/manifest.json`);
-  const early = `window.__fishtopoManifest=fetch(${manifest}+"?t="+Date.now()).catch(function(){return null})`;
+  const early = `(${missingFiles.toString()})();window.__fishtopoManifest=fetch(${manifest}+"?t="+Date.now()).catch(function(){return null})`;
   let headers = "";
   return {
     name: "fishtopo-early-hints",

@@ -58,6 +58,29 @@ async function run(type) {
   })();
   manifests.catch(() => {}); // reported where it is awaited
 
+  // The page's own code missing, as in the middle of a deploy (ADR-104): once, then always
+  const noCode = (async () => {
+    for (const times of [1, 99]) {
+      const context = await browser.newContext(phone);
+      await context.addInitScript(() => localStorage.setItem("fishtopo.notice", "1"));
+      let n = 0;
+      await context.route(/\/assets\/index-[^/]*\.js$/, (r) => (n++ < times ? r.fulfill({ status: 404, body: "" }) : r.continue()));
+      const page = await context.newPage();
+      await page.goto(url);
+      if (times === 1) {
+        await page.waitForSelector("text=Loading FishTopo again");
+        const up = await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 }).then(() => true, () => false);
+        check(up && !(await page.$("#missing-files")), "code missing once: the page reloads by itself");
+      } else {
+        const offered = await page.getByRole("button", { name: "Try again" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+        await new Promise((r) => setTimeout(r, 3000));
+        check(offered && n === 4, `code always missing: three reloads, then Try again (${n} tries)`);
+        await shot(page, "no-code");
+      }
+      await context.close();
+    }
+  })();
+
   for (const how of ["refuses", "never answers"]) {
     const context = await browser.newContext(phone);
     await context.addInitScript(() => localStorage.setItem("fishtopo.notice", "1"));
@@ -87,6 +110,7 @@ async function run(type) {
   }
 
   await manifests;
+  await noCode;
 
   const context = await browser.newContext(phone);
   const page = await context.newPage();

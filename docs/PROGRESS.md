@@ -12,6 +12,7 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-29: blank page when loading during a deploy: the page now reloads by itself, then offers Try again (ADR-104): pushed with it.
 - 2026-12-29: Trim on a track's card: two handles, "Only the time on the water", Undo (ADR-103): pushed, live once Krishna approves the deploy. To try on a real iPhone: dragging the handles, and the suggestion on a real trip.
 - 2026-12-29: one own position (arrowhead, course line, new location button) and a bar at the bottom with Record, speed, course, charted depth and sharing, instead of the pills (ADR-102): live. To try on a real iPhone, on the water: following, the arrow while drifting, the bar's height above Safari's toolbar, battery. Next: reminders, travel-up.
 - 2026-12-29: ADR-096 to ADR-101 pushed; live once Krishna approves the deploy. Then try the mark and track forms and a recording on a real iPhone.

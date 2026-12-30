@@ -19,7 +19,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080, 102
 - **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103
-- **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
+- **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087, 104
 - **Live location:** 082, 083, 084, 102
 - **Docs and checks:** 086
 
@@ -1099,3 +1099,10 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Consequences:** Trimming goes to the nearest stored point, at most 30 s off in a recorded track. The suggestion downloads the depth tiles along the way. An older GPX file with ids doesn't bring the cut part back while the track is here (ADR-096); one without ids adds the whole track again.
 **Alternatives:** hiding the ends and keeping the points: a way back at any time, but every reader and export would have to know. Stopping the recording by itself on land: a stop on a beach would end the trip.
 **Next:** reminders to start and to stop, which can use the same test for water.
+
+## ADR-104 — A page whose code is missing says so and reloads
+**2026-12-29 · Accepted** (Krishna got a blank page when reloading during a deploy).
+**Context:** The page names its script and stylesheet by a hash. During a deploy the page and the files can come from two versions, so that they are missing (404). All our retries are in that script, so the page stayed blank.
+**Decision:** The inline script of ADR-065 also listens for our own files failing to load: it says so, reloads after 2, 4 and 6 s, then shows "Try again". The tries are counted in `sessionStorage` (`fishtopo.reloads`); where that is blocked it only shows the button. Its hash goes into the content policy as before (ADR-071).
+**Consequences:** A deploy costs whoever loads just then a few seconds. Files loaded later (the workers) aren't covered.
+**Alternatives:** keeping the last version's files in each deploy: helps pages opened before it, but not new pages whose files haven't arrived yet; to add if this isn't enough.
