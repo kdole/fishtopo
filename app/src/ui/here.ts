@@ -68,7 +68,7 @@ export function wireHere(map: MlMap, bar: Bar, { depthAt, say }: Needs): Here {
     el.dataset.moving = String(course !== null);
     if (f) marker.setLngLat([f.lon, f.lat]).setRotation(course ?? 0).addTo(map);
     else marker.remove();
-    bar.motion(lost ? null : { speed: f!.speed, course });
+    bar.motion(lost ? null : { speed: f!.settling ? null : f!.speed, course });
     const source = map.getSource("here") as GeoJSONSource | undefined;
     if (!source) return;
     const at: LonLat | null = f && [f.lon, f.lat];
@@ -156,7 +156,8 @@ export function wireHere(map: MlMap, bar: Bar, { depthAt, say }: Needs): Here {
       drawButton();
     },
     fix(f) {
-      heading = nextHeading(heading, f);
+      if (!f.settling) heading = nextHeading(heading, f);
+      else if (last && f.t - last.t > 10_000) heading = null; // before the phone was locked
       last = f;
       draw();
       centre();

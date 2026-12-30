@@ -1,7 +1,7 @@
 /** Recording a track while the page is open and the screen on (ADR-094). What is recorded is stored every few
  * seconds as an "open" track; closing the page loses no more than that, and it can be continued. */
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
-import { formatDistance } from "../lib/geo";
+import { formatNm } from "../lib/geo";
 import { averageSpeed, COLORS, formatClock, formatDuration, gapsIn, Meter, newId, type Point, type Segment, thinned, TODAY, type Track, trackName } from "../lib/library";
 import { formatSpeed } from "../lib/live";
 import type { Chunk, Store } from "../lib/store";
@@ -67,6 +67,12 @@ export interface Recorder {
   active(): boolean;
   /** Start, or see the recording that runs. */
   open(): void;
+  /** An unfinished track waits for an answer. */
+  unfinished(): boolean;
+  /** Start with positions from before. */
+  startWith(before: Moving[]): void;
+  /** Stop and save. */
+  stop(): void;
 }
 
 interface Needs {
@@ -116,16 +122,17 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
   const state = (r: Recording) => (r.unsaved ? "Can't save" : r.paused ? "Paused" : lost(r) ? "No GPS" : r.track ? "" : "Finding GPS…");
   function show() {
     if (!rec) return bar.record({ state: offered ? "unfinished" : "idle" });
-    bar.record({ state: "on", note: state(rec), elapsed: rec.track && elapsed(rec), distance: formatDistance(rec.meter.get().distance) });
+    bar.record({ state: "on", note: state(rec), elapsed: rec.track && elapsed(rec), distance: formatNm(rec.meter.get().distance) });
     numbers?.();
   }
   let numbers: (() => void) | null = null; // of the open sheet
   setInterval(() => rec && document.visibilityState === "visible" && show(), 1000);
 
-  function add(r: Recording, f: Moving) {
+  function add(r: Recording, f: Moving, quiet = false) {
     if (r !== rec || r.paused) return;
     if (f.accuracy > ROUGH_M) return;
     r.heard = f.t;
+    if (f.settling) return;
     if (r.track && f.t - r.last < MIN_STEP_MS) return;
     if (r.track && f.t - r.last > GAP_MS) r.broken = true;
     if (r.broken || !r.lines.length) {
@@ -148,6 +155,7 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
       remember(r.track.id);
       void flush(r);
     }
+    if (quiet) return;
     draw();
     show();
     bar.pulse();
@@ -225,7 +233,7 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
     show();
   }
 
-  async function start(from: Track | null, paused = false) {
+  async function start(from: Track | null, paused = false, before: Moving[] = []) {
     if (rec || starting) return;
     starting = true;
     try {
@@ -251,6 +259,7 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
       rec = { track: from, meter, lines, waiting: [], paused, broken: true, last: from?.end ?? now, heard: now, speed: null, unsaved: false, stopGps: null, release };
       offered = null;
       if (from) remember(paused ? `${from.id} paused` : from.id);
+      for (const f of before) add(rec, f, true);
       if (!paused) follow(rec);
       draw(true);
       show();
@@ -296,7 +305,7 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
       const m = r.meter.get();
       const average = averageSpeed(m);
       const rows: [string, string][] = [
-        ["Distance", formatDistance(m.distance)],
+        ["Distance", formatNm(m.distance)],
         ["Time", formatClock(elapsed(r))],
         ["Moving", formatClock(m.moving ?? 0)],
         ["Speed", r.speed !== null && !state(r) ? formatSpeed(r.speed) : "–"],
@@ -340,7 +349,7 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
     const until = t.end === null ? "" : `, until ${formatDateTime(new Date(t.end))}`;
     openSheet(
       "Unfinished track",
-      h("div", {}, `${t.name}: ${formatDistance(t.distance)}${t.start !== null && t.end !== null ? ` in ${formatDuration(t.end - t.start)}` : ""}${until}`),
+      h("div", {}, `${t.name}: ${formatNm(t.distance)}${t.start !== null && t.end !== null ? ` in ${formatDuration(t.end - t.start)}` : ""}${until}`),
       h(
         "div",
         { className: "row" },
@@ -386,5 +395,5 @@ export function wireRecorder({ map, store, bar, here, tracks, finished, say }: N
   show();
   void look(true);
 
-  return { active: () => !!rec, open };
+  return { active: () => !!rec, open, unfinished: () => !!offered, startWith: (before) => void start(null, false, before), stop: () => rec && void stop(rec) };
 }

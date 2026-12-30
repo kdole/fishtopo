@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080, 102
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103, 105
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087, 104
 - **Live location:** 082, 083, 084, 102
 - **Docs and checks:** 086
@@ -1090,7 +1090,7 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Next:** trimming a track; reminders to start and to stop; then travel-up.
 
 ## ADR-103 — Trimming a track's ends
-**2026-12-29 · Accepted** (Krishna: a way to cut off the drive home; details my call). A track's points could not be changed before.
+**2026-12-29 · Accepted** (Krishna: a way to cut off the drive home; details my call). A track's points could not be changed before. Partly changed by ADR-105 (what counts as water).
 **Decision:**
 - **"Trim" on a track's card,** also of an imported one: a line with two handles, − and + for a point at a time, what goes in gray on the map. Start and end only, nothing from the middle.
 - **"Only the time on the water"** is offered when there is some: from the depth tiles, looking inwards from each end for a minute in a row on water. Faster than 35 kn over water counts as a bridge. An end is only cut if there is land right beside that water, so not where our depths end, and only from 2 minutes on. After a recording stops, its card says how long its end is on land. Nothing is cut without a tap.
@@ -1106,3 +1106,16 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Decision:** The inline script of ADR-065 also listens for our own files failing to load: it says so, reloads after 2, 4 and 6 s, then shows "Try again". The tries are counted in `sessionStorage` (`fishtopo.reloads`); where that is blocked it only shows the button. Its hash goes into the content policy as before (ADR-071).
 **Consequences:** A deploy costs whoever loads just then a few seconds. Files loaded later (the workers) aren't covered.
 **Alternatives:** keeping the last version's files in each deploy: helps pages opened before it, but not new pages whose files haven't arrived yet; to add if this isn't enough.
+
+## ADR-105 — Reminders to record and to stop; land told by the coastline; no zig-zag after a lock
+**2026-12-29 · Accepted** (Krishna: the reminders, the zig-zag of about 25 m after a 30 s lock, hiding other tracks while trimming, nm; details my call).
+**Decision:**
+- **"Record this trip?"** after a minute under way (1 kn) on the water, if the location is on and nothing is recorded. The track then starts when the user set off: those positions are kept in memory until the question is answered or the trip ends. Once per trip; a minute on land makes it a new one.
+- **"Back ashore?"** after 3 minutes on land, 20 s when driving, or 20 s after unlocking a phone that was locked on the water. Only for a recording that has been on the water for a minute, so never on a walk. Again after the next time on the water. Nothing starts or stops without a tap. A small card at the top left (`ui/remind.ts`, rules in `lib/remind.ts`).
+- **Land is what lies inside the coastline** the land worker holds (`groundReader`, `isLand`), or east of all of it. ADR-103 took it from the depth tiles, wrongly: of 800 spots on land near the coast, 230 read 0 m and 45 more were below +1.95 m, as water. Also for the charted depth in the bar. Needs no download; without the land map there are no reminders and no suggestion to trim.
+- **Positions while the GPS finds itself again are left out** of tracks (`lib/settle.ts`): after the screen comes back on for at least 4 s, until three in a row come without a jump and with about the accuracy from before, 20 s at most. A jump is a step faster than twice the speed before or now, 3 m/s at least. The same when a position is three times as rough as lately (over 12 m), lock or not: a phone can give a good one first. At the start, and after a pause, until one is good to 12 m, 20 s at most.
+- **Course:** the phone's own is smoothed over 1 s instead of 3, as phones smooth it already. One worked out from positions keeps 3 s.
+- **While trimming** the other tracks are hidden. A track whose card is open is drawn on top.
+- **Tracks' distances are always in nm.** Measuring, sharing and the scale bar keep yards below 0.25 nm, where short distances are what counts.
+**Consequences:** Reminders only come with the page open and the screen on. After a lock the track goes on some seconds later, by a straight line. Replayed on a walk Krishna recorded on an iPhone with three locks: usual accuracy 2 to 3.5 m, 20 to 50 m after a lock, for up to 12 s. All three zig-zags go, and 615 m become 475. Tracks saved before keep theirs. The reminders' thresholds are still to be checked on real trips.
+**Alternatives:** smoothing the whole track (a Kalman filter): rounds off real turns. Leaving out positions by their stated accuracy alone: it would do for that walk, but phones can state a good one while still off.

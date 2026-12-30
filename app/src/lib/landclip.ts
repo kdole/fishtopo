@@ -26,6 +26,23 @@ export function worldRings(polygons: Ring[][]): WorldRing[] {
   });
 }
 
+/** Whether a spot is on land. East of the last coastline is land too: the file ends some miles inland. */
+export function isLand(rings: WorldRing[], lon: number, lat: number): boolean {
+  const { pts: p } = worldRings([[[[lon, lat]]]])[0]!;
+  const [x, y] = [p[0]!, p[1]!];
+  let [west, east] = [0, 0];
+  for (const { pts, box } of rings) {
+    if (y < box[1] || y > box[3]) continue;
+    for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+      const [y1, y2] = [pts[i + 1]!, pts[j + 1]!];
+      if (y1 > y === y2 > y) continue;
+      if (x < pts[i]! + ((y - y1) / (y2 - y1)) * (pts[j]! - pts[i]!)) east++;
+      else west++;
+    }
+  }
+  return east % 2 === 1 || (east === 0 && west > 0);
+}
+
 /** Rings touching tile z/x/y as pixel paths in a `size` px tile; fill them with the even-odd rule.
  * Empty when the tile is all sea. Runs of points past the same side of the tile are thinned to their
  * ends, so a long coast costs little in a tile that sees a small piece of it. */

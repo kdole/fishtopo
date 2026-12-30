@@ -141,6 +141,9 @@ async function boats(type) {
   const a = await boat(37.6, -122.52);
   await a.page.goto(url);
   await a.page.click('button[title="Live location"]');
+  await a.page.waitForFunction(() => !document.getElementById("sheet").getAnimations().length);
+  const clear = await a.page.evaluate(() => document.querySelector(".mark-form > .row").getBoundingClientRect().bottom <= document.querySelector(".mark-form > .hint").getBoundingClientRect().top);
+  ok(clear, "the form's buttons don't cover the text below them");
   await shot(a.page, "start");
   await a.page.fill('.mark-form input[type="text"]', "Ann Lee");
   await a.page.click("text=Start sharing");

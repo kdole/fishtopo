@@ -9,6 +9,7 @@ import { addCredits } from "./about";
 import { button } from "./dom";
 import { addLandSwitch } from "./layers";
 import type { DemParts } from "./landworker";
+import type { Ground } from "../lib/remind";
 
 const MODES = [
   ["plain", "Plain"],
@@ -52,14 +53,17 @@ export interface LandCutter {
   worker: Worker;
   pending: Map<number, { res: (b: ImageBitmap) => void; rej: (e: Error) => void; bytes?: () => Promise<ArrayBuffer | null> }>;
   next: number;
+  asked: Map<number, (land: boolean | null) => void>;
 }
 
 /** Starts the worker, and passes it the coastline once that's here: no land tile shows before. */
 export function loadCoast(coast: Promise<string>): LandCutter | null {
   if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return null;
   const worker = new Worker(new URL("./landworker.ts", import.meta.url), { type: "module" });
-  const cut: LandCutter = { worker, pending: new Map(), next: 1 };
+  const cut: LandCutter = { worker, pending: new Map(), next: 1, asked: new Map() };
   worker.onmessage = async ({ data: m }) => {
+    const asked = cut.asked.get(m.id);
+    if (asked) return asked(m.land ?? null);
     const p = cut.pending.get(m.id);
     if (m.want) {
       // The tile has land: its bytes (null once the map stopped wanting it).
@@ -81,6 +85,25 @@ export function loadCoast(coast: Promise<string>): LandCutter | null {
   void coast.then((url) => worker.postMessage({ type: "coast", url }));
   return cut;
 }
+
+const GROUND_MS = 5_000; // without the coastline there is no answer
+
+/** Tells land from water by the coastline (ADR-105): the depth tiles say 0 m on much of the land. Null: not known. */
+export const groundReader =
+  (cut: LandCutter | null | undefined) =>
+  ({ lon, lat }: { lon: number; lat: number }): Promise<Ground> =>
+    new Promise((done) => {
+      if (!cut) return done(null);
+      const id = cut.next++;
+      const end = (land: boolean | null) => {
+        cut.asked.delete(id);
+        clearTimeout(timer);
+        done(land === null ? null : land ? "land" : "water");
+      };
+      const timer = setTimeout(() => end(null), GROUND_MS);
+      cut.asked.set(id, end);
+      cut.worker.postMessage({ type: "ground", id, lon, lat });
+    });
 
 function ask(cut: LandCutter, msg: object, signal: AbortSignal, bytes?: () => Promise<ArrayBuffer | null>) {
   return new Promise<ImageBitmap>((res, rej) => {

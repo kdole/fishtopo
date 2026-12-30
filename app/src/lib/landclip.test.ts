@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Ring, tilePaths, worldRings } from "./landclip";
+import { isLand, type Ring, tilePaths, worldRings } from "./landclip";
 
 const lonOf = (x: number) => x * 360 - 180;
 const latOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
@@ -41,4 +41,13 @@ test("thinning points outside the tile doesn't change what is inside", () => {
     }
   }
   expect(tilePaths(r, 8, 200, 128, 256).flat().length).toBeLessThan(400); // was 8,000 numbers
+});
+
+test("tells land from water, also inland of where the coastline ends", () => {
+  const box = (w: number, s: number, e: number, n: number): [number, number][] => [[w, s], [e, s], [e, n], [w, n], [w, s]];
+  // An island, and a coast with a bay in it
+  const rings = worldRings([[box(-123.1, 37.6, -123, 37.7)], [box(-122.5, 37, -121.8, 38), box(-122.4, 37.4, -122.2, 37.8)]]);
+  const at = (lon: number, lat = 37.65) => isLand(rings, lon, lat);
+  expect([-124, -123.05, -122.7, -122.45, -122.3, -122, -121].map((x) => at(x))).toEqual([false, true, false, true, false, true, true]);
+  expect(at(-121, 36)).toBe(false); // south of the file: nobody knows
 });

@@ -1,6 +1,6 @@
 /** The list of marks and tracks (ADR-092): search, sort, folders, show / hide, choosing several, GPX. */
 import type { Map as MlMap } from "maplibre-gl";
-import { formatDistance } from "../lib/geo";
+import { formatNm } from "../lib/geo";
 import {
   COLORS, countText, type Folder, folderOf, formatDuration, hexOf, isShown, type Item, itemsOf, type Library, matches, type Sort, sortFolders, sortItems, SORTS,
 } from "../lib/library";
@@ -52,7 +52,7 @@ function badge(i: Item) {
 /** "4.2 nm · 2 h 10 min · Dec 20, 2026" */
 export function trackLine(t: Item & { kind: "track" }): string {
   const time = t.start !== null && t.end !== null && t.end > t.start ? [formatDuration(t.end - t.start)] : [];
-  return [formatDistance(t.distance), ...time, ...(t.start !== null ? [formatDate(new Date(t.start))] : [])].join(" · ");
+  return [formatNm(t.distance), ...time, ...(t.start !== null ? [formatDate(new Date(t.start))] : [])].join(" · ");
 }
 
 function readPrefs(): { sort: Sort; closed: Set<string> } {

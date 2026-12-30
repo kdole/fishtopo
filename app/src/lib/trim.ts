@@ -1,7 +1,7 @@
 /** Cutting the start and the end off a track (ADR-103): the drive home with the recording left on. */
-import { LAND_M } from "./depths";
 import { leg } from "./geo";
 import type { Point, Segment } from "./library";
+import type { Ground } from "./remind";
 
 /** First and last point kept, counted through all segments. */
 export type Span = [from: number, to: number];
@@ -38,16 +38,15 @@ const BRIDGE_MS = 18; // m/s, 35 kn: faster over water is a car on a bridge
 const WORTH_MS = 120_000; // less on land isn't worth a suggestion
 const MOST = 2000; // looks from each end
 
-/** The part on the water: from the last point on land before it to the first one after it. An end is only cut if
- * there is land right beside the water there: where the data ends, nobody knows. Null if there is nothing to cut.
- * `elevation`: metres, positive up; null where unknown. */
-export async function onWater(points: Point[], elevation: (p: Point) => Promise<number | null>, stopped = () => false): Promise<Span | null> {
+/** The part on the water: from the last point on land before it to the first one after it. Null if there is nothing
+ * to cut, or the ground isn't known. */
+export async function onWater(points: Point[], groundAt: (p: Point) => Promise<Ground>, stopped = () => false): Promise<Span | null> {
   const last = points.length - 1;
   if (last < 2 || !inOrder(points)) return null;
 
   /** The first point on land past the water, coming from one end; that end itself if it isn't on land. Null: no water. */
   const shore = async (end: number, step: 1 | -1): Promise<number | null> => {
-    let outer: { i: number; land: boolean } | null = null; // the look before this run of water
+    let outer: number | null = null; // the look before this run of water
     let run: number | null = null; // where it starts
     let before: number | null = null;
     let looks = 0;
@@ -55,15 +54,16 @@ export async function onWater(points: Point[], elevation: (p: Point) => Promise<
       const p = points[i]!;
       if (before !== null && i !== last - end && Math.abs(p.t - points[before]!.t) < EVERY_MS) continue;
       if (stopped() || ++looks > MOST) return null;
-      const elev = await elevation(p);
+      const ground = await groundAt(p);
+      if (!ground) return null;
       const q = before === null ? null : points[before]!;
       const speed = q && p.t !== q.t ? leg([q.lon, q.lat], [p.lon, p.lat]).m / (Math.abs(p.t - q.t) / 1000) : 0;
-      if (elev !== null && elev < LAND_M && speed < BRIDGE_MS) {
+      if (ground === "water" && speed < BRIDGE_MS) {
         run ??= i;
-        if (Math.abs(p.t - points[run]!.t) >= AFLOAT_MS) return outer?.land ? outer.i : end;
+        if (Math.abs(p.t - points[run]!.t) >= AFLOAT_MS) return outer ?? end;
       } else {
         run = null;
-        outer = { i, land: elev !== null && elev >= LAND_M };
+        outer = i;
       }
       before = i;
     }

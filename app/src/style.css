@@ -121,6 +121,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #sheet:has(.library) { height: 80vh; height: 80dvh; max-height: none; } /* fixed: the search box must not move while the list shrinks */
 #sheet:has(.mark-form) { max-height: 80vh; max-height: 80dvh; }
 .mark-form > .row { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 8px 16px 16px; background: #fff; } /* Save stays in view */
+.mark-form > .row:not(:last-child) { position: static; margin: 0; padding: 0; } /* or it would cover the top of the text after it */
 #sheet:has(.library) .sheet-body { flex: 1; }
 .find { display: flex; flex-direction: column; gap: 8px; }
 .find[hidden] { display: none; }
@@ -266,6 +267,15 @@ body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom
 }
 /* A computer doesn't go out on the water: recording starts from the list there */
 @media (min-width: 641px) and (pointer: fine) { #bar[data-state="idle"] { display: none; } }
+/* Asks to record, or to stop (ADR-105) */
+#remind {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 2; box-sizing: border-box; width: min(320px, calc(100vw - 80px));
+  background: rgba(20,40,70,0.95); color: #fff; padding: 12px; border-radius: 14px; font-size: 15px; line-height: 1.35;
+}
+#remind[hidden] { display: none; }
+#remind .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#remind button { flex: 1; font: inherit; min-height: 48px; padding: 0 10px; border: 0; border-radius: 8px; background: rgba(255,255,255,0.16); color: #fff; white-space: nowrap; cursor: pointer; }
+#remind .yes { background: #fff; color: #14406e; font-weight: 600; }
 /* The user's own position */
 .here { width: 48px; height: 48px; pointer-events: none; z-index: 2; }
 .here svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }

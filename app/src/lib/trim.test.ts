@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Point, Segment } from "./library";
 import { cut, nearestTo, onWater } from "./trim";
 
-/** A point every 20 s; `lon` stands for where it is: below 0 water, from 0 land, from 1 no data. */
+/** A point every 20 s; `lon` stands for where it is: below 0 water, from 0 land, from 1 not known. */
 const path = (...parts: [minutes: number, from: number, to: number][]): Segment => {
   const out: Point[] = [];
   for (const [min, from, to] of parts) {
@@ -11,7 +11,7 @@ const path = (...parts: [minutes: number, from: number, to: number][]): Segment 
   }
   return out;
 };
-const ground = async (p: Point) => (p.lon >= 1 ? null : p.lon >= 0 ? 2 : -10);
+const ground = async (p: Point) => (p.lon >= 1 ? null : p.lon >= 0 ? ("land" as const) : ("water" as const));
 const minutes = (s: Segment, span: [number, number] | null) => span && span.map((i) => Math.round(s[i]!.t / 60_000));
 
 describe("cutting", () => {
@@ -44,7 +44,7 @@ describe("the time on the water", () => {
     const bridge = path([60, -0.02, -0.001], [10, 0.001, 0.05], [5, -0.2, -0.13], [10, 0.05, 0.1]); // 20 m/s
     expect(minutes(bridge, await onWater(bridge, ground))).toEqual([0, 60]);
   });
-  it("cuts nothing where the depths end, on land only, without times, or once stopped", async () => {
+  it("cuts nothing where the ground isn't known, on land only, without times, or once stopped", async () => {
     const off = path([60, -0.02, -0.001], [30, 1, 1.2]);
     expect(await onWater(off, ground)).toBeNull();
     expect(await onWater(path([60, 0.1, 0.2]), ground)).toBeNull();

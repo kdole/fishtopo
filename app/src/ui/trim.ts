@@ -1,9 +1,9 @@
 /** The sheet that cuts the start and the end off a track (ADR-103), with what goes in gray on the map. */
 import { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
-import type { Depths } from "../lib/depths";
-import { formatDistance, leg } from "../lib/geo";
+import { formatNm, leg } from "../lib/geo";
 import { formatDuration, measureTrack, type Segment, type Track } from "../lib/library";
 import { formatTime } from "../lib/sun";
+import type { Ground } from "../lib/remind";
 import { cut, inOrder, nearestTo, onWater, type Span } from "../lib/trim";
 import { button, h } from "./dom";
 import { closeSheet, onSheetClose, openSheet } from "./sheet";
@@ -23,7 +23,7 @@ export function addTrimLayers(map: MlMap) {
 }
 
 /** `save` gets what is kept, and says whether it is stored. */
-export function openTrim(map: MlMap, track: Track, segments: Segment[], depths: Depths, save: (kept: Segment[]) => Promise<boolean>) {
+export function openTrim(map: MlMap, track: Track, segments: Segment[], groundAt: (p: { lon: number; lat: number }) => Promise<Ground>, save: (kept: Segment[]) => Promise<boolean>, closed: () => void) {
   const points = segments.flat();
   const last = points.length - 1;
   const timed = inOrder(points);
@@ -86,7 +86,7 @@ export function openTrim(map: MlMap, track: Track, segments: Segment[], depths: 
     kept.style.right = `${100 - share(span[1])}%`;
     const m = measureTrack(cut(segments, span));
     const whole = span[0] === 0 && span[1] === last;
-    total.textContent = `${whole ? "All of it" : "Kept"}: ${[formatDistance(m.distance), ...(timed ? [formatDuration(m.end! - m.start!)] : [])].join(" · ")}`;
+    total.textContent = `${whole ? "All of it" : "Kept"}: ${[formatNm(m.distance), ...(timed ? [formatDuration(m.end! - m.start!)] : [])].join(" · ")}`;
     go.disabled = whole;
     const line = (s: Segment) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: s.map((p) => [p.lon, p.lat]) } });
     const gone = [...(span[0] ? cut(segments, [0, span[0]]) : []), ...(span[1] < last ? cut(segments, [span[1], last]) : [])];
@@ -98,12 +98,13 @@ export function openTrim(map: MlMap, track: Track, segments: Segment[], depths: 
       ],
     });
   }
-  const label = (i: number) => (timed ? formatTime(new Date(points[i]!.t)) : formatDistance(far[i]!));
+  const label = (i: number) => (timed ? formatTime(new Date(points[i]!.t)) : formatNm(far[i]!));
 
   openSheet("Trim track", total, slider, ...rows, water, h("div", { className: "row" }, go, button("Cancel", closeSheet)));
   let open = true;
   onSheetClose(() => {
     open = false;
+    closed();
     (map.getSource("trim") as GeoJSONSource).setData({ type: "FeatureCollection", features: [] });
   });
   draw();
@@ -111,7 +112,7 @@ export function openTrim(map: MlMap, track: Track, segments: Segment[], depths: 
   const { clientHeight } = map.getContainer();
   map.fitBounds([w, s, e, n], { padding: { top: Math.min(40, clientHeight * 0.05), bottom: Math.min(sheetHeight() + 24, clientHeight * 0.65), left: 40, right: 70 }, maxZoom: 16, animate: false });
 
-  void onWater(points, (p) => depths({ lng: p.lon, lat: p.lat }), () => !open)
+  void onWater(points, groundAt, () => !open)
     .then((only) => {
       if (!only || !open) return;
       water.textContent = `Only the time on the water: ${label(only[0]).replace(/ P[SD]T$/, "")} to ${label(only[1])}`;

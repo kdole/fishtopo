@@ -43,11 +43,14 @@ export function inRing([x, y]: LonLat, ring: LonLat[]): boolean {
   return inside;
 }
 
+/** "0.04 nm", "12.3 nm": of tracks, always in one unit (Krishna) */
+export const formatNm = (m: number) => `${(m / M_PER_NM).toFixed(m / M_PER_NM < 9.995 ? 2 : 1)} nm`;
+
 /** "180 yd", "0.42 nm", "12.3 nm" */
 export function formatDistance(m: number): string {
   const nm = m / M_PER_NM;
   if (nm < YARDS_BELOW_NM) return `${Math.round(m / M_PER_YD)} yd`;
-  return `${nm.toFixed(nm < 9.995 ? 2 : 1)} nm`;
+  return formatNm(m);
 }
 
 /** "045° T": three digits, true north (no-break space). */

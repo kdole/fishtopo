@@ -3,11 +3,11 @@
  * the drying strip. The page fetches the tile bytes; this answers with finished images.
  *
  * Messages in: `{type: "coast", url}` once; `{type: "clip", id, z, x, y}` (then, if the tile has land,
- * we ask for its bytes with `{id, want: true}` and get `{id, bytes}` back); `{type: "dry", id, z, x, y, dem, photo}`.
- * Out: `{id, bmp}` or `{id, error}`. */
+ * we ask for its bytes with `{id, want: true}` and get `{id, bytes}` back); `{type: "dry", id, z, x, y, dem, photo}`;
+ * `{type: "ground", id, lon, lat}`. Out: `{id, bmp}`, `{id, land}` or `{id, error}`. */
 import { blank, decodeElevations, dryingAlpha } from "../lib/drying";
 import { readPixels } from "../lib/pixels";
-import { type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
+import { isLand, type Ring, tilePaths, type WorldRing, worldRings } from "../lib/landclip";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -130,6 +130,7 @@ self.onmessage = async ({ data: m }) => {
     return;
   }
   try {
+    if (m.type === "ground") return self.postMessage({ id: m.id, land: isLand(await rings, m.lon, m.lat) });
     const bmp = m.type === "clip" ? await clip(m.id, m.z, m.x, m.y) : await dry(m.dem, m.photo);
     self.postMessage({ id: m.id, bmp }, [bmp]);
   } catch (e) {

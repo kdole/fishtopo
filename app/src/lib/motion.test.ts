@@ -20,6 +20,11 @@ describe("the course shown", () => {
     for (let t = 2000; t <= 20_000; t += 1000) h = nextHeading(h, { speed: 2, course: 10, t })!;
     expect(h.course).toBeCloseTo(10, 0);
   });
+  it("follows the phone's own course closely: past a corner in 3 s", () => {
+    let h = nextHeading(null, { speed: 2, course: 0, t: 0, own: { course: 0 } })!;
+    for (let t = 1000; t <= 3000; t += 1000) h = nextHeading(h, { speed: 2, course: 90, t, own: { course: 90 } })!;
+    expect(h.course).toBeGreaterThan(80);
+  });
 });
 
 it("the numbers and their labels", () => {

@@ -1,15 +1,18 @@
 /** The device's position as it moves, and the screen kept on meanwhile: for the
  * user's own marker (ADR-102), live sharing (ADR-082) and recording (ADR-094). */
 import { type Fix, speedAndCourse } from "../lib/live";
+import { Settler } from "../lib/settle";
 
 const ASK_AFTER_MS = 25_000; // without news
 const ASK_EVERY_MS = 5_000;
 
-/** `speed`, `course`: the device's own, or worked out from earlier fixes. `own`: only what the device gave. */
+/** `speed`, `course`: the device's own, or worked out from earlier fixes. `own`: only what the device gave.
+ * `settling`: the GPS is still finding itself; not for a track. */
 export interface Moving extends Fix {
   speed: number | null;
   course: number | null;
   own: { speed: number; course: number }; // NaN: not given
+  settling: boolean;
 }
 
 interface Follower {
@@ -47,7 +50,8 @@ export function followGps(onFix: Follower["onFix"], onError: Follower["onError"]
 
 function watchGps() {
   const options = { enableHighAccuracy: true, maximumAge: 0 };
-  let recent: Fix[] = [];
+  let recent: Fix[] = []; // settled ones
+  const settler = new Settler();
   let last = Date.now();
   let stopped = false; // an answer asked for by `ask` can still come after that
   const got = ({ coords: c }: GeolocationPosition) => {
@@ -56,8 +60,10 @@ function watchGps() {
     last = f.t;
     recent = recent.filter((r) => f.t - r.t < 30_000);
     const given = (v: number | null) => (v !== null && v >= 0 ? v : NaN); // some give -1 for unknown
-    const moving: Moving = { ...f, ...speedAndCourse(c, recent, f), own: { speed: given(c.speed), course: given(c.heading) } };
-    recent.push(f);
+    const own = { speed: given(c.speed), course: given(c.heading) };
+    const motion = speedAndCourse(c, recent, f);
+    const moving: Moving = { ...f, ...motion, own, settling: settler.settling(f, own.speed, motion.speed ?? NaN) };
+    if (!moving.settling) recent.push(f);
     for (const o of observers) o.fix(moving);
     for (const x of [...followers]) if (followers.has(x)) x.onFix(moving);
   };
@@ -74,7 +80,11 @@ function watchGps() {
     if (Date.now() - last >= ASK_AFTER_MS) navigator.geolocation.getCurrentPosition(got, failed, { ...options, timeout: 20_000 });
   }, ASK_EVERY_MS);
   // iOS can leave a watch dead after the phone was locked.
-  const onVisible = () => void (document.visibilityState === "visible" && again());
+  const onVisible = () => {
+    if (document.visibilityState !== "visible") return;
+    settler.wake();
+    again();
+  };
   document.addEventListener("visibilitychange", onVisible);
   return {
     again,

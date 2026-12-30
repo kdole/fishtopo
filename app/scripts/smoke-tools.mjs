@@ -2,8 +2,8 @@
 // and in, delete) and sun times. Uses a fresh browser profile, so no real marks are touched.
 //   node scripts/smoke-tools.mjs [--url http://localhost:5173/] [--browser webkit] [--width 390 --height 844]
 //     [--shots DIR]   (saves a screenshot of each tool)
-//     [--part tools|library|record|view]   (a part of it: measure, marks, sun; or folders, tracks, the list; or
-//     recording; or layers, sheets, share. They can run side by side)
+//     [--part tools|library|record|trips|view]   (a part of it: measure, marks, sun; or folders, tracks, the list; or
+//     recording; or the GPS after a lock, reminders, trim; or layers, sheets, share. They can run side by side)
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -640,18 +640,20 @@ if (!o.part || o.part === "tools") {
   check((await typeNamed("Ramp 2")) === "launch", "and keeps its type when edited");
 }
 
+// A boat going north, about 11 m a step
+let lat = 37.6;
+const sail = async (p, steps) => {
+  for (let i = 0; i < steps; i++) {
+    await context.setGeolocation({ latitude: (lat += 0.0001), longitude: -122.53, accuracy: 5 });
+    await p.waitForTimeout(1000);
+  }
+};
+const tracks = async () => (await entries("tracks")).filter((x) => !x.deleted);
+const bar = (p) => p.getAttribute("#record", "aria-label");
+
 if (!o.part || o.part === "record") {
-  // Recording (ADR-094): a boat going north, about 11 m a step
+  // Recording (ADR-094)
   await context.grantPermissions(["geolocation"]);
-  let lat = 37.6;
-  const sail = async (p, steps) => {
-    for (let i = 0; i < steps; i++) {
-      await context.setGeolocation({ latitude: (lat += 0.0001), longitude: -122.53, accuracy: 5 });
-      await p.waitForTimeout(1000);
-    }
-  };
-  const tracks = async () => (await entries("tracks")).filter((x) => !x.deleted);
-  const bar = (p) => p.getAttribute("#record", "aria-label");
   await context.setGeolocation({ latitude: lat, longitude: -122.53, accuracy: 5 });
   await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.53, 37.6], zoom: 15 }));
   // The location button: on, following; a drag stops that, a press goes back, another turns it off
@@ -694,7 +696,7 @@ if (!o.part || o.part === "record") {
 
   await page.click("#record");
   await sail(page, 7);
-  check(/^Recording: \d+ s, \d+ yd$/.test(await bar(page)), `recording: ${await bar(page)}`);
+  check(/^Recording: \d+ s, 0\.\d\d nm$/.test(await bar(page)), `recording: ${await bar(page)}`);
   check((await state("following")) && (await centred()), "recording follows the user");
   await shot("recording");
   let [t] = await tracks();
@@ -703,7 +705,7 @@ if (!o.part || o.part === "record") {
   check(!(await page.locator(".library .badge.line").count()), "and not in the list yet");
   await page.click(".actions >> text=Recording…");
   await page.waitForFunction(() => !document.getElementById("sheet").getAnimations().length);
-  check(/Distance\d+ yd.*Moving0:0[3-9].*Maximum[\d.]+ kn/.test(await page.textContent("#sheet dl")), `numbers: ${await page.textContent("#sheet dl")}`);
+  check(/Distance0\.\d\d nm.*Moving0:0[3-9].*Maximum[\d.]+ kn/.test(await page.textContent("#sheet dl")), `numbers: ${await page.textContent("#sheet dl")}`);
   await targets("recording sheet");
   await shot("recording-sheet");
 
@@ -783,6 +785,65 @@ if (!o.part || o.part === "record") {
   await third.close();
   await wipe();
 
+}
+
+if (!o.part || o.part === "trips") {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: lat, longitude: -122.53, accuracy: 5 });
+  // The screen locked and on again: the first positions are off, and stay out of the track (ADR-105)
+  await page.reload();
+  await ready();
+  await page.click("#record");
+  await sail(page, 4);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  for (const off of [0.0006, -0.0005, 0.0004, -0.0003]) {
+    await context.setGeolocation({ latitude: (lat += 0.0001), longitude: -122.53 + off, accuracy: 9 });
+    await page.waitForTimeout(1000);
+  }
+  await sail(page, 7);
+  await page.click("#record");
+  await page.click("#sheet >> text=Stop and save");
+  await page.waitForSelector("#readout >> text=Edit track");
+  const lons = (await entries("points")).flatMap((b) => [...b.data].filter((_, i) => i % 6 === 2));
+  const spread = Math.max(...lons) - Math.min(...lons);
+  check(lons.length > 1 && spread < 1e-6, `no zig-zag after the screen was locked: ${lons.length} points, ${(spread * 88_000).toFixed(0)} m`);
+  await wipe();
+
+  // Reminders (ADR-105), on a clock ten times as fast: under way on the water, then home
+  const trek = await context.newPage();
+  trek.on("pageerror", (e) => errors.push(String(e)));
+  await trek.addInitScript(() => {
+    const now = Date.now.bind(Date);
+    const t0 = now();
+    Date.now = () => t0 + (now() - t0) * 10;
+  });
+  await context.setGeolocation({ latitude: 37.6, longitude: -122.53, accuracy: 5 });
+  await trek.goto(o.url);
+  await trek.waitForSelector('#record[data-state="idle"]');
+  await trek.click('button[title="My location"]');
+  const prompt = (what, steps, step, from) => async () => {
+    let lon = from;
+    for (let i = 0; i < steps; i++) {
+      if (await trek.isVisible("#remind")) break;
+      await context.setGeolocation({ latitude: 37.6, longitude: (lon += step), accuracy: 5 });
+      await trek.waitForTimeout(500);
+    }
+    return (await trek.isVisible("#remind")) && (await trek.textContent("#remind")).includes(what);
+  };
+  check(await prompt("Record this trip?", 40, 0.0001, -122.53)(), `under way, it asks to record: ${await trek.textContent("#remind")}`);
+  if (o.shots) await trek.screenshot({ path: `${o.shots}/${o.browser}-remind.png` });
+  await trek.click("#remind .yes");
+  await trek.waitForSelector('#record:not([data-state="idle"])');
+  const trip0 = (await tracks()).find((x) => x.open);
+  check(trip0?.count > 5 && trip0.end - trip0.start >= 45_000, `with the positions since setting off: ${trip0?.count} in ${(trip0?.end - trip0?.start) / 1000} s`);
+  check(!(await prompt("", 16, 0.0001, -122.526)()), "nothing more is asked on the water");
+  check(await prompt("Back ashore?", 60, 0.00005, -122.49)(), "on land, it asks to stop");
+  await trek.click("#remind .yes");
+  await trek.waitForSelector("#readout >> text=Edit track");
+  check((await tracks()).every((x) => !x.open) && (await trek.isHidden("#remind")), "and the track is saved");
+  await trek.close();
+  await wipe();
+
   // Trim (ADR-103): an hour on the water, then 20 minutes inland with the recording left on
   await page.reload();
   await ready();
@@ -792,13 +853,15 @@ if (!o.part || o.part === "record") {
     return `<trkpt lat="37.6" lon="${lon.toFixed(6)}"><time>${new Date(t0 + i * 30_000).toISOString()}</time></trkpt>`;
   });
   await page.click('button[title="Marks and tracks"]');
-  await importGpx("trip.gpx", `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trip</name><trkseg>${trip.join("")}</trkseg></trk></gpx>`);
-  await page.click(".mark-list >> text=Trip").catch(() => page.click(".library >> text=Trip"));
+  await importGpx("trip.gpx", `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trip</name><trkseg>${trip.join("")}</trkseg></trk><trk><name>Other</name><trkseg>${trip.slice(0, 50).join("")}</trkseg></trk></gpx>`);
+  await page.click('.library [data-key^="item-"] >> text="Trip"');
   await page.click("#readout >> text=Trim");
   const suggestion = await page.waitForSelector(".suggest:not([hidden])").then((b) => b.textContent(), () => "none");
   const [, landed] = /: 10:00 AM.* to (1[01]:\d\d) AM/.exec(suggestion) ?? [];
   check(landed >= "11:00" && landed <= "11:06", `the time on the water is suggested: ${suggestion}`);
   await targets("trim");
+  const shownNow = () => page.evaluate(() => [...new Set(window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => f.properties.id))].length);
+  check((await shownNow()) === 1, "other tracks are hidden meanwhile");
   check(await page.isDisabled("#sheet >> text=/^Trim$/"), "nothing to trim yet");
   // Dragged by its handle, a little downwards too: the sheet must stay
   const s = await page.locator(".trim-slider").boundingBox();
@@ -815,21 +878,23 @@ if (!o.part || o.part === "record") {
   await shot("trim");
   await page.click("#sheet >> text=/^Trim$/");
   await page.waitForSelector("#readout >> text=Undo");
-  const [cutTo] = await tracks();
-  const have = async () => (await entries("points")).reduce((n, b) => n + b.data.length / 6, 0);
+  const theTrip = async () => (await tracks()).find((x) => x.name === "Trip");
+  const cutTo = await theTrip();
+  const have = async () => (await entries("points")).reduce((n, b) => n + b.data.length / 6, -50); // the other's
   check(cutTo.count < 135 && cutTo.count === (await have()) && cutTo.end < t0 + 67 * 60_000 && cutTo.distance < 2600, `trimmed: ${cutTo.count} points, ${Math.round(cutTo.distance)} m`);
   const east = () => page.evaluate(() => Math.max(...window.__fishtopoMap.getSource("tracks").serialize().data.features.flatMap((f) => f.geometry.coordinates.map((c) => c[0]))));
   check((await east()) < -122.5, "on the map too");
   await shot("trimmed");
   await page.click("#readout >> text=Undo");
   await page.waitForSelector("#readout >> text=Undo", { state: "detached" });
-  const [back] = await tracks();
+  const back = await theTrip();
   check(back.count === 161 && (await have()) === 161 && (await east()) > -122.47, "undone, points and all");
   await page.click("#readout >> text=Trim");
   await page.click("#sheet >> text=Cancel");
   await page.waitForSelector("#sheet", { state: "hidden" });
   const preview = await page.evaluate(() => window.__fishtopoMap.getSource("trim").serialize().data.features.length);
-  check(preview === 0 && (await page.isVisible("#readout")) && (await tracks())[0].count === 161, "Cancel changes nothing");
+  check(preview === 0 && (await page.isVisible("#readout")) && (await theTrip()).count === 161, "Cancel changes nothing");
+  check((await shownNow()) === 2, "and the other track is back");
   // The same as a recording left on, stopped at home: its card says so
   await page.evaluate(
     () =>
@@ -838,7 +903,7 @@ if (!o.part || o.part === "record") {
         r.onsuccess = () => {
           const t = r.result.transaction("tracks", "readwrite");
           const s = t.objectStore("tracks");
-          s.getAll().onsuccess = (ev) => s.put({ ...ev.target.result.find((x) => !x.deleted), open: true });
+          s.getAll().onsuccess = (ev) => s.put({ ...ev.target.result.find((x) => x.name === "Trip"), open: true });
           t.oncomplete = () => (r.result.close(), ok());
         };
       }),

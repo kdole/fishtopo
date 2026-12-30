@@ -18,7 +18,8 @@ import { positionNow } from "./position";
 import { wireRecorder } from "./record";
 import { closeSheet, openSheet } from "./sheet";
 import { addTrimLayers, openTrim } from "./trim";
-import type { Depths } from "../lib/depths";
+import type { Ground } from "../lib/remind";
+import { wireReminders } from "./remind";
 import { onWater } from "../lib/trim";
 
 const store = browserStore();
@@ -87,9 +88,10 @@ export interface View {
   dismiss(): void;
 }
 
-export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: Depths): Marks {
+export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, groundAt: (p: { lon: number; lat: number }) => Promise<Ground>): Marks {
   let lib: Stored = { marks: [], tracks: [], folders: [], open: [], unreadable: 0 }; // unreadable entries are left as they are
   let peek: string | null = null; // the item opened from the list: drawn even if hidden, until its card is closed
+  let alone: string | null = null; // the track being trimmed: the others are hidden meanwhile
   let locating: AbortController | null = null; // while waiting for a position to save
   let fresh: { id: string; text: string } | null = null; // saved by saveHere, until its readout is closed
   const points = new Map<string, Segment[]>(); // of the tracks drawn so far
@@ -98,7 +100,7 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
   const none = { type: "FeatureCollection" as const, features: [] };
   map.addSource("tracks", { type: "geojson", data: none });
   const round = { "line-cap": "round", "line-join": "round" } as const;
-  const layout = { ...round, "line-sort-key": ["case", ["get", "today"], 1, 0] as ExpressionSpecification }; // today's on top
+  const layout = { ...round, "line-sort-key": ["+", ["case", ["get", "today"], 1, 0], ["case", ["get", "open"], 2, 0]] as ExpressionSpecification }; // the one whose card is open on top, then today's
   const width = (part: "casing" | "line"): ExpressionSpecification => ["case", ["get", "today"], TODAY_WIDTH[part], WIDTH[part]];
   map.addLayer({ id: "tracks-gaps", type: "line", source: "tracks", filter: IS_GAP, paint: gapPaint(["get", "color"]) });
   map.addLayer({ id: "tracks-casing", type: "line", source: "tracks", filter: ["!", IS_GAP], layout, paint: { "line-color": "#fff", "line-width": width("casing") } });
@@ -145,7 +147,7 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
         geometry: { type: "Point", coordinates: [m.lon, m.lat] },
       })),
     });
-    const tracks = drawn(lib.tracks);
+    const tracks = drawn(lib.tracks).filter((t) => !alone || t.id === alone);
     const missing = tracks.map((t) => t.id).filter((t) => !points.has(t));
     try {
       const read = missing.length ? await store.points(missing) : [];
@@ -159,7 +161,7 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
       type: "FeatureCollection",
       features: tracks.flatMap((t) => {
         const segments = points.get(t.id) ?? [];
-        const look = { id: t.id, color: hexOf(t), today: isToday(t) };
+        const look = { id: t.id, color: hexOf(t), today: isToday(t), open: t.id === peek };
         const line = (gap: boolean) => (s: Segment) => ({
           type: "Feature" as const,
           properties: { ...look, gap },
@@ -224,6 +226,8 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
     },
     say: (text) => view.card([h("div", { role: "alert", className: "nav" }, text)], []),
   });
+
+  wireReminders(recorder, groundAt);
 
   const list = wireList({
     recorder,
@@ -396,7 +400,7 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
   async function landTime(t: Track): Promise<string> {
     try {
       const all = ((await store.points([t.id])).get(t.id) ?? []).flat();
-      const only = await onWater(all, (p) => depths({ lng: p.lon, lat: p.lat }));
+      const only = await onWater(all, groundAt);
       if (!only || only[1] === all.length - 1) return "";
       return `The last ${formatDuration(all.at(-1)!.t - all[only[1]]!.t)} are on land: Trim can cut them off.`;
     } catch {
@@ -421,12 +425,18 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: 
       else view.dismiss(); // deleted in another tab
       return true;
     };
-    openTrim(map, t, segments, depths, (kept) =>
+    openTrim(map, t, segments, groundAt, (kept) =>
       reshape(kept, measureTrack(kept), () => [
         [h("div", { className: "nav", role: "status" }, "Trimmed")],
         [button("Undo", () => void reshape(segments, t, () => [[], []]))],
       ]),
+      () => {
+        alone = null;
+        void draw();
+      },
     );
+    alone = t.id;
+    void draw();
   }
 
   function trackCard(t: Track, more: HTMLElement[] = [], buttons: HTMLButtonElement[] = []) {

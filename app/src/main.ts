@@ -35,7 +35,7 @@ import { addCredits, openAbout, showNotice } from "./ui/about";
 import { button, closeButton, h, svg } from "./ui/dom";
 import { confidenceLayers, confidenceNote } from "./ui/hatch";
 import { layersOff, switchOff, toggleLayers, wireLayers } from "./ui/layers";
-import { landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
+import { groundReader, landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
 import { wireBar } from "./ui/bar";
 import { wireHere } from "./ui/here";
@@ -171,9 +171,10 @@ async function main() {
   map.addControl(toolbar([["Layers", ICON_LAYERS, toggleLayers]]), "top-right");
   map.addControl(new NavigationControl({ showCompass: false }), "top-right"); // not on small or touch screens (style.css)
   map.addControl(scaleControl(), "bottom-left");
+  const groundAt = groundReader(land);
   const bar = wireBar();
   const here = wireHere(map, bar, {
-    depthAt: (ll) => depthBelow(map, depths, ll),
+    depthAt: (ll) => depthBelow(depths, groundAt, ll),
     say: (text) => readout.card([h("div", { role: "alert", className: "nav" }, text)], []),
   });
   map.addControl(here.control, "top-right");
@@ -184,7 +185,7 @@ async function main() {
     addLayers(map, manifest, url);
     wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
-    tools.marks = wireMarks(map, readout, here, bar, depths);
+    tools.marks = wireMarks(map, readout, here, bar, groundAt);
     tools.measure = wireMeasure(map);
     here.addLayers(); // over all the others
     if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
@@ -669,10 +670,10 @@ async function depthText(map: MlMap, depths: Depths, ll: LngLat): Promise<string
 }
 
 /** The depth under the boat, wherever the map is; null on land, without data, or if it can't be loaded. */
-async function depthBelow(map: MlMap, depths: Depths, ll: LngLat): Promise<number | null> {
+async function depthBelow(depths: Depths, groundAt: ReturnType<typeof groundReader>, ll: LngLat): Promise<number | null> {
+  if ((await groundAt({ lon: ll.lng, lat: ll.lat })) === "land") return null;
   const elev = await depths(ll).catch(() => null);
-  if (elev === null || elev >= LAND_M) return null;
-  return map.getLayer("fishtopo-land") && map.getBounds().contains(ll) && onLand(map, ll) ? null : elev;
+  return elev === null || elev >= LAND_M ? null : elev;
 }
 
 /** One line per hazard or aid near the tap (icons are small: within 14 px), at most four. */
