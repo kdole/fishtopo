@@ -26,7 +26,14 @@ const context = await browser.newContext({ viewport: { width: +o.width, height: 
 const page = await context.newPage();
 page.setDefaultTimeout(20_000);
 const errors = [];
-page.on("pageerror", (e) => errors.push(String(e)));
+// WebKit reports each request that a reload cuts off as an error of the page, "… due to access control checks".
+// Left out only until the reload is done: at any other time that text is a real one (CORS).
+let reloading = false;
+const reload = async () => {
+  reloading = true;
+  await page.reload().finally(() => (reloading = false));
+};
+page.on("pageerror", (e) => (reloading && /due to access control checks\.?$/.test(e.message)) || errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 let answer = ""; // to the next question for a name
 let refuse = false;
@@ -121,7 +128,7 @@ const wipe = async () => {
         };
       }),
   );
-  await page.reload();
+  await reload();
   await ready();
 };
 /** Import a file in the open list; what the list says then. */
@@ -297,7 +304,7 @@ if (!o.part || o.part === "library") {
         };
       }),
   );
-  await page.reload();
+  await reload();
   await ready();
   await until("an old folder's color goes to its tracks", async () => (await colors()) === "#f57c00,#f57c00,#f57c00");
   check((await all("tracks")).every((t) => t.color === "orange") && (await all("folders")).every((f) => !("color" in f)), "and is stored there, not on the folder");
@@ -442,7 +449,7 @@ if (!o.part || o.part === "tools") {
   check((await readout()).includes("Reef <b>&") && (await page.isVisible('#readout .badge[aria-label="Rockfish"]')), "saved mark shows in the readout, name as plain text");
   const [m] = await stored();
   check(m?.type === "rockfish" && Math.abs(m.lat - at[1]) < 1e-4 && Math.abs(m.lon - at[0]) < 1e-4, "stored at the tapped spot");
-  await page.reload();
+  await reload();
   await ready();
   await page.waitForFunction(() => window.__fishtopoMap.queryRenderedFeatures({ layers: ["marks"] }).length > 0);
   check(true, "mark is drawn after a reload");
@@ -564,7 +571,7 @@ if (!o.part || o.part === "tools") {
   const oldMark = (id, name) => ({ id, name, type: "fish", note: "", lat: 37.602, lon: -122.519, created: "2026-12-19T20:00:00.000Z" });
   const putOld = (...marks) => page.evaluate((t) => localStorage.setItem("fishtopo.marks", t), JSON.stringify({ version: 1, marks }));
   await putOld(oldMark("old1", "Old 1"), oldMark("old2", "Old 2"));
-  await page.reload();
+  await reload();
   await ready();
   check((await drawn(3)) && (await stored()).filter((x) => x.changed === "2026-12-19T20:00:00.000Z").length === 2, "marks of the old app are moved");
   check((await page.evaluate(() => JSON.parse(localStorage.getItem("fishtopo.marks")).marks.length)) === 2, "their old text stays");
@@ -581,7 +588,7 @@ if (!o.part || o.part === "tools") {
   await second.click(".mark-form >> text=Delete");
   check(await drawn(2), "a mark deleted in another tab goes here too");
   await second.close();
-  await page.reload();
+  await reload();
   await ready();
   check((await drawn(2)) && !(await stored()).some((x) => x.name === picked), "a deleted mark isn't moved again");
 
@@ -619,7 +626,7 @@ if (!o.part || o.part === "tools") {
       }),
     { ...oldMark("v1", "Version 1"), changed: "2026-12-27T20:00:00.000Z" },
   );
-  await page.reload();
+  await reload();
   await ready();
   check((await drawn(1)) && (await stored())[0].name === "Version 1", "marks of the first database version are kept");
 
@@ -710,7 +717,7 @@ if (!o.part || o.part === "record") {
   await shot("recording-sheet");
 
   // A reload goes on, as a new part; then a pause
-  await page.reload();
+  await reload();
   await ready();
   await page.waitForSelector("#record[data-state='on'], #record[data-state='warn']");
   await sail(page, 4);
@@ -791,7 +798,7 @@ if (!o.part || o.part === "trips") {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: lat, longitude: -122.53, accuracy: 5 });
   // The screen locked and on again: the first positions are off, and stay out of the track (ADR-105)
-  await page.reload();
+  await reload();
   await ready();
   await page.click("#record");
   await sail(page, 4);
@@ -845,7 +852,7 @@ if (!o.part || o.part === "trips") {
   await wipe();
 
   // Trim (ADR-103): an hour on the water, then 20 minutes inland with the recording left on
-  await page.reload();
+  await reload();
   await ready();
   const t0 = Date.parse("2026-12-20T18:00:00Z");
   const trip = Array.from({ length: 161 }, (_, i) => {
@@ -908,7 +915,7 @@ if (!o.part || o.part === "trips") {
         };
       }),
   );
-  await page.reload();
+  await reload();
   await ready();
   await page.click("#sheet .row >> text=Save");
   const said = await page.waitForSelector("#readout >> text=/The last 1[4-9] min are on land/").then(() => true, () => false);
@@ -920,7 +927,7 @@ if (!o.part || o.part === "trips") {
 if (!o.part || o.part === "view") {
   // Share: a view with a pin, Photo and hazards off opens the same in a fresh profile
   await page.evaluate(() => localStorage.removeItem("fishtopo.marks"));
-  await page.reload();
+  await reload();
   await ready();
   const closed = () => page.waitForSelector("#sheet", { state: "hidden" }).then(() => true, () => false);
   const layers = async () => {
