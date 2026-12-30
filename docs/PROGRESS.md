@@ -12,6 +12,7 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-30: order of work: app shell with a GPS test, then satellite data on the web, then the apps (ADR-106, ADR-107). The shell is in `app/native/`. Krishna's test: with the phone locked for 10 minutes a position came every second, and the page got them all. Open: gaps of 6 to 15 s just after unlocking, a real walk, a whole trip.
 - 2026-12-29: the Live button is blue while sharing, amber without a connection or GPS, like the dot in the bar (ADR-102): live; Krishna: looks good on the phone.
 - 2026-12-30: `smoke:tools` no longer fails now and then in WebKit: requests cut off by its own reloads counted as errors. If `trips` still does, look at its second tab being closed (not tested).
 - 2026-12-29: reminders to record and to stop, no zig-zag after a lock, land told by the coastline (trim took some land for water), other tracks hidden while trimming, tracks in nm (ADR-105); text under the live sharing form's buttons no longer cut off: live. To try on a trip: both reminders, locking the phone while moving.
@@ -32,15 +33,13 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.
 - 2026-12-28: "Mark my position" button, saved at one tap; the library button is now a list (ADR-092); live; try it outdoors on a phone.
 - 2026-12-28: new surveys for the gaps Navionics fills (Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay, Fort Bragg → Gualala; ADR-090), BlueTopo pinned to one release (ADR-093). Live, after Krishna's look at the before/after pictures. Don't delete `data/raw/bluetopo`: NOAA no longer serves that release.
-- 2026-12-27: managing marks and tracks on the web: list with search, sort, folders, colours, show / hide; GPX for tracks (ADR-092); live 2026-12-28; try the list, its search box and the menus on a real iPhone.
-- 2026-12-27: order of work changed: tracks and marks on the web before the apps, no live updates at first (ADR-088).
 
 ## To check
 - On real phones, before a wider launch (ADR-072): iPhone and Android on mobile data; the sheet's swipe down in Safari; how long a first visit takes on an iPhone 13 (~7 s before ADR-065).
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next
-In [PLAN §Order of work](PLAN.md); first up: try marks and recording on the water, then the bare app shell (ADR-088).
+In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-107); the map inside the app needs its origin in R2's CORS rules (ADR-106). Marks and recording on the water when Krishna gets out.
 
 **Small to-dos**
 - Depth colours past 3,000 ft: options for Krishna.
@@ -53,6 +52,7 @@ In [PLAN §Order of work](PLAN.md); first up: try marks and recording on the wat
 - DNS: no CAA record (low).
 
 ## Open questions (for Krishna)
+- Retire TunaTemp and move all of it here (ADR-107)? Settle its data address before the first store release.
 0. Sync through the user's Google Drive, after the apps (ADR-091)? Visible file or hidden folder; encrypted or not?
 1. Is the privacy note in About right (ADR-072)?
 2. The 2024 aerial photos are live, but no licence is stated for that year (data-sources.md). Ask USDA for written confirmation?

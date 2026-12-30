@@ -1,0 +1,8 @@
+{
+  "appId": "com.fishtopo.app",
+  "appName": "FishTopo",
+  "webDir": "www",
+  "server": {
+    "appStartPath": "/gps-test.html"
+  }
+}

@@ -13,7 +13,7 @@ name: Deploy app
 on:
   push:
     branches: [main]
-    paths: ["app/**", "styles/**", ".github/workflows/deploy-app.yml"]
+    paths: ["app/**", "!app/native/**", "styles/**", ".github/workflows/deploy-app.yml"]
   workflow_dispatch:
 permissions:
   contents: read

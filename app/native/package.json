@@ -1,0 +1,16 @@
+{
+  "name": "fishtopo-native",
+  "private": true,
+  "description": "The iOS app's shell (ADR-106). Locked apart from the web app, whose build doesn't need it",
+  "scripts": {
+    "sync": "node build.mjs && cap sync ios",
+    "open": "cap open ios",
+    "test": "node --test gps-test/summary.check.mjs"
+  },
+  "dependencies": {
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1"
+  },
+  "type": "module"
+}

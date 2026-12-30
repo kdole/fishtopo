@@ -6,7 +6,8 @@ When a new entry replaces all or part of an old one, say so in the old one's sta
 This file is too long to read whole: pick from the index, then read that entry (`grep -n '^## ADR-042'`).
 
 ## Index by topic
-- **Repo, platforms, base map:** 001, 013, 048, 072, 088
+- **Repo, platforms, base map:** 001, 013, 048, 072, 088, 106
+- **Satellite data:** 107
 - **Hosting, publishing, deploys:** 002, 003, 014, 042, 043, 044, 061, 075, 077, 085, 086
 - **Security:** 071, 075, 077, 083, 087
 - **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
@@ -1119,3 +1120,26 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 - **Tracks' distances are always in nm.** Measuring, sharing and the scale bar keep yards below 0.25 nm, where short distances are what counts.
 **Consequences:** Reminders only come with the page open and the screen on. After a lock the track goes on some seconds later, by a straight line. Replayed on a walk Krishna recorded on an iPhone with three locks: usual accuracy 2 to 3.5 m, 20 to 50 m after a lock, for up to 12 s. All three zig-zags go, and 615 m become 475. Tracks saved before keep theirs. The reminders' thresholds are still to be checked on real trips.
 **Alternatives:** smoothing the whole track (a Kalman filter): rounds off real turns. Leaving out positions by their stated accuracy alone: it would do for that walk, but phones can state a good one while still off.
+
+## ADR-106 — The iOS shell: Capacitor in its own folder, first with a GPS test
+**2026-12-30 · Accepted** (Krishna: the shell first; details my call). Step 3 of ADR-088.
+**Context:** Two things are unknown: whether iOS keeps giving positions with the screen locked, and whether the page is awake to receive them. The second decides if native code must write the track itself, as ADR-089 assumes.
+**Decision:**
+- **`app/native/`**, with its own package and lock file (like `app/deploy/`), so that the web build and its deploy don't depend on it. Capacitor 9, versions pinned. The Xcode project is committed; the web files copied into it are not.
+- **Our own small plugin** (`GpsTestPlugin.swift`) instead of a ready-made one: those hand positions only to the page. It writes each position to a file and also sends it to the page, which answers; the page's answers go in the same file. The app opens on the test page (`gps-test/`), with a link to the map.
+- **"While using the app" is the only permission asked for:** it should be enough if recording starts with the app in front. iOS then shows its blue location sign.
+- The log stays on the phone (Files → On My iPhone → FishTopo) until the next start.
+**Consequences:** The test page and plugin go once the real recorder is there. The map in the app gets no data until R2's CORS rules allow the app's origin, `capacitor://localhost`. The web app's content policy is sent as a header, which the app doesn't have: it needs one in the page before release.
+**Alternatives:** the community background-location plugin: positions only reach the page, so a sleeping page would lose them.
+**Result, 2026-12-30** (Krishna's iPhone 15 Pro Max, signed with a free Apple account, "While using the app"): about 10½ minutes locked gave 625 positions, never more than 1.0 s apart, and the page heard all of them at once. So recording with the screen locked works, and the page stayed awake that long. Locking doesn't seem to cost accuracy: 4 to 5 m in some locked minutes, 10 to 14 m in others, with the phone lying mostly still. Not explained: in the 40 s after unlocking, five gaps of 6 to 15 s. Not tested: a real walk, hours, a phone short of memory, battery use (85 % before and after). Native code still writes the track (ADR-089): nothing promises that the page stays awake for a whole trip.
+
+## ADR-107 — Satellite data: read TunaTemp's published files
+**2026-12-30 · Accepted in outline** (Krishna: after the shell test, before the first store release; the look is still open).
+**Context:** TunaTemp (Krishna's, tunatemp.com) publishes water temperature, temperature breaks, chlorophyll and currents every hour for nearly the same area (its `pipeline/config.yaml`). Without live updates (ADR-088), what the first store release lacks needs another one.
+**Decision:**
+- FishTopo reads the files on `data.tunatemp.com`; no second pipeline. Its CORS rules and our content policy must allow it.
+- First temperature, breaks and the data's age; then chlorophyll and currents. Altimetry, buoys and older runs stay in TunaTemp.
+- Proposed look: a "Water" view in place of the depth colours, with contours, marks and tracks kept; breaks also as lines over the relief.
+**Consequences:** FishTopo then depends on TunaTemp's hourly job and file format, which installed apps will go on reading: missing or old data must be plain to see, and the format must stay readable. The sources' credits (NOAA, NASA, Copernicus) come along.
+**Being considered** (Krishna, 2026-12-30): retire TunaTemp and bring all of it into FishTopo, which could open on temperature or on depths. Then altimetry, buoys and older runs come too, and TunaTemp's pipeline moves last. To settle before the first store release: serve the files from FishTopo's own data host, as installed apps go on asking for the address they were built with.
+**Alternatives:** after the store release: one more release, and closer to the season; a link to tunatemp.com: no marks, tracks or depths beside the temperature.

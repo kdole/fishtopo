@@ -15,6 +15,8 @@ How it works: `docs/architecture/app.md`; deploying: `docs/architecture/publishi
 - `node scripts/make-images.mjs`: icons and link preview. `node scripts/landmap-shots.mjs OUT_DIR`: land map screenshots.
 - Deploy: push to main, then Krishna approves the run on GitHub (Actions → Cloudflare Worker, ADR-043, ADR-075). Pushing app changes is outward-facing: **ask Krishna first**.
 
+- iOS app (ADR-106), in `app/native/`: `npm ci --ignore-scripts` once; `npm run build` in `app/`, then `npm run sync` and `npm run open` (Xcode) in `app/native/`; `npm test` there checks the test page's sums. If `xcodebuild` asks for Xcode: `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Compile only: `xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -derivedDataPath ../../pipeline/data/scratch/ios-build CODE_SIGNING_ALLOWED=NO build`.
+
 ## Gotchas
 - `?region=` and `?data=` work only on the dev server (ADR-071). `?land=topo|photo|plain` overrides the saved land map everywhere.
 - MapLibre GL JS 6: no default export (use named imports), and the worker URL must be set (`setWorkerUrl(workerUrl)` with `?url` import) or Vite breaks it. Generate icons with `map.setMissingStyleImageResolver`, not the `styleimagemissing` event (too late: icons stay missing).

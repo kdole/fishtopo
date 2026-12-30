@@ -187,6 +187,8 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
    - Local state: scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
 
 ## Recent, 2026-12-23 → 25 (moved from PROGRESS 2026-12-29)
+- 2026-12-27: managing marks and tracks on the web: list with search, sort, folders, colours, show / hide; GPX for tracks (ADR-092); live 2026-12-28; try the list, its search box and the menus on a real iPhone.
+- 2026-12-27: order of work changed: tracks and marks on the web before the apps, no live updates at first (ADR-088).
 - 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
 - 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
 - 2026-12-25: R2 cleaned up, 17.6 → 4.6 GB; `fishtopo prune` (ADR-085).

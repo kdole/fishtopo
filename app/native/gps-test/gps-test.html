@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>GPS test</title>
+    <style>
+      body { font: 17px system-ui; margin: 0; padding: calc(env(safe-area-inset-top) + 16px) 20px 40px; color: #222; background: #fff; }
+      button { font: inherit; min-height: 48px; padding: 0 24px; }
+      table { border-collapse: collapse; width: 100%; margin: 20px 0; }
+      th, td { text-align: right; padding: 8px 4px; border-bottom: 1px solid #ddd; }
+      th:first-child { text-align: left; font-weight: normal; }
+      #events { font-size: 14px; white-space: pre-line; }
+    </style>
+  </head>
+  <body>
+    <h1>GPS test</h1>
+    <p>Start, lock the phone, walk for 15 minutes or more, unlock, stop. A new start replaces the last log.</p>
+    <button id="toggle">Start</button>
+    <p id="state" role="status"></p>
+    <table id="table"></table>
+    <div id="events"></div>
+    <p><a href="/">Open the map</a> (stop the test first)</p>
+    <script type="module" src="/gps-test.js"></script>
+  </body>
+</html>
