@@ -39,7 +39,7 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next
-In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-107); the map inside the app needs its origin in R2's CORS rules (ADR-106). Marks and recording on the water when Krishna gets out.
+In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-107). In the app the map loads, but its top button is under the status bar (ADR-106). Marks and recording on the water when Krishna gets out.
 
 **Small to-dos**
 - Depth colours past 3,000 ft: options for Krishna.
