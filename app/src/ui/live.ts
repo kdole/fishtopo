@@ -1,4 +1,4 @@
-import { LngLat, LngLatBounds, type Map as MlMap, Marker } from "maplibre-gl";
+import { type IControl, LngLat, LngLatBounds, type Map as MlMap, Marker } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
 import { formatCourse, formatDistance, leg } from "../lib/geo";
 import {
@@ -6,7 +6,7 @@ import {
   parseLink, type Position, roughness, steadyCourse,
 } from "../lib/live";
 import type { Bar } from "./bar";
-import { button, h } from "./dom";
+import { button, h, svg } from "./dom";
 import type { Here } from "./here";
 import { followGps, keepScreenOn } from "./gps";
 import { type LiveEvents, openLive } from "./livesocket";
@@ -101,6 +101,7 @@ function formatEnd(ms: number): string {
 
 type Member = Position & { at: number }; // at: when it was so by our clock, never in the future
 
+const BUTTON = svg('<circle cx="10" cy="10" r="2"/><path d="M6.5 13.5a5 5 0 0 1 0-7M13.5 6.5a5 5 0 0 1 0 7M3.9 16.1a8.6 8.6 0 0 1 0-12.2M16.1 3.9a8.6 8.6 0 0 1 0 12.2"/>');
 /** The triangle for the course, tucked behind the face; its border is as wide as the face's (2.5 px). */
 const ARROW = '<svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M0-31.5L12-8H-12Z"/></svg>';
 
@@ -132,7 +133,7 @@ function memberIcon(id: string, onclick: () => void) {
 }
 
 /** Runs one group from joining to leaving. */
-function runSession(map: MlMap, here: Here, bar: Bar, s: Session, first: Position | null, onOver: (why: "ended" | "full" | "replaced") => void) {
+function runSession(map: MlMap, here: Here, bar: Pick<Bar, "live">, s: Session, first: Position | null, onOver: (why: "ended" | "full" | "replaced") => void) {
   const members = new Map<string, Member>();
   const icons = new Map<string, { marker: Marker; icon: ReturnType<typeof memberIcon> }>();
   let on: string[] = [];
@@ -395,8 +396,21 @@ function firstFix(): Promise<Fix & { speed: number | null; course: number | null
   });
 }
 
-/** Handles links to a group and goes on sharing after a reload. Returns the Live button's action. */
-export function wireLive(map: MlMap, here: Here, bar: Bar): () => void {
+/** Handles links to a group and goes on sharing after a reload. Returns the Live button, coloured while sharing. */
+export function wireLive(map: MlMap, here: Here, bar: Bar): IControl {
+  const b = button("", press);
+  b.innerHTML = BUTTON;
+  b.title = b.ariaLabel = "Live location";
+  const box = h("div", { className: "maplibregl-ctrl maplibregl-ctrl-group tools share-live" }, b);
+  /** The bar and the button always say the same. */
+  const status: Pick<Bar, "live"> = {
+    live(l) {
+      bar.live(l);
+      b.dataset.state = !l ? "off" : l.ok ? "on" : "warn";
+      const label = !l ? "Live location" : l.ok ? "Live location, sharing" : "Live location, sharing interrupted";
+      if (b.ariaLabel !== label) b.ariaLabel = label;
+    },
+  };
   let running: ReturnType<typeof runSession> | null = null;
 
   /** The saved group may be another by now, joined in another tab: that one stays. */
@@ -427,7 +441,7 @@ export function wireLive(map: MlMap, here: Here, bar: Bar): () => void {
     running?.close();
     save("localStorage", SESSION_KEY, JSON.stringify(s));
     save("sessionStorage", HERE_KEY, s.secret);
-    running = runSession(map, here, bar, s, first, (why) => {
+    running = runSession(map, here, status, s, first, (why) => {
       if (why === "replaced") return takenOver(s.token);
       forget(s);
       openSheet("Live location", h("p", {}, why === "full" ? "This group is full (20 people)." : "The group's time is up. Nobody sees your location any more."));
@@ -517,7 +531,9 @@ export function wireLive(map: MlMap, here: Here, bar: Bar): () => void {
   fromAddress();
   addEventListener("hashchange", fromAddress);
 
-  return () => {
+  return { onAdd: () => box, onRemove: () => box.remove() };
+
+  function press() {
     if (running) return running.openList();
     // The form for a link was closed without an answer: this button must not start another group instead.
     if (parseLink(location.hash)) return void fromAddress();
@@ -529,7 +545,7 @@ export function wireLive(map: MlMap, here: Here, bar: Bar): () => void {
       h("div", {}, `You were sharing with a group that runs until ${formatEnd(last.until)}. The others may still see your last position.`),
       h("div", { className: "row" }, button("Share again", () => (run(last, null), running?.openList()), "primary"), button("Leave group", () => void leaveSaved(last), "danger")),
     );
-  };
+  }
 
   async function leaveSaved(last: Session) {
     forget(last);

@@ -292,7 +292,9 @@ body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom
 .locate [data-state="waiting"] svg { animation: waiting 1s ease-in-out infinite alternate; }
 @keyframes waiting { to { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .locate [data-state="waiting"] svg { animation: none; opacity: 0.5; } }
-/* Live location (ADR-082) */
+/* Live location (ADR-082). The button: blue while sharing, amber without a connection or GPS */
+.share-live [data-state="on"] svg { stroke: #1a73e8; }
+.share-live [data-state="warn"] svg { stroke: #c77700; }
 .member { width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; z-index: 1; }
 .member .body { position: absolute; inset: 0; display: grid; place-items: center; }
 .member .face {

@@ -12,6 +12,7 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-29: the Live button is blue while sharing, amber without a connection or GPS, like the dot in the bar (ADR-102): committed, not pushed.
 - 2026-12-29: reminders to record and to stop, no zig-zag after a lock, land told by the coastline (trim took some land for water), other tracks hidden while trimming, tracks in nm (ADR-105); text under the live sharing form's buttons no longer cut off: pushed, live once Krishna approves the deploy. To try on a trip: both reminders, locking the phone while moving.
 - 2026-12-29: Krishna recorded and trimmed a walk on a phone: works.
 - 2026-12-29: blank page when loading during a deploy: the page now reloads by itself, then offers Try again (ADR-104): live.

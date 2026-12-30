@@ -136,6 +136,7 @@ async function boats(type) {
   };
   const shot = (page, what) => o.shots && page.screenshot({ path: `${o.shots}/${name}-${what}.png` });
   const pill = (page, text) => page.waitForFunction((t) => document.querySelector("#live-status:not([hidden])")?.ariaLabel === t, text);
+  const lit = (page, state) => page.waitForFunction((s) => (document.querySelector('button[title="Live location"]')?.dataset.state ?? "off") === s, state);
   const names = (page) => page.$$eval(".member", (els) => els.map((e) => e.ariaLabel).sort());
 
   const a = await boat(37.6, -122.52);
@@ -148,6 +149,8 @@ async function boats(type) {
   await a.page.fill('.mark-form input[type="text"]', "Ann Lee");
   await a.page.click("text=Start sharing");
   await pill(a.page, "Live · 1");
+  await lit(a.page, "on");
+  ok((await a.page.getAttribute('button[title="Live location"]', "aria-label")) === "Live location, sharing", "the button shows that you are sharing");
   const link = await a.page.inputValue('#sheet input[aria-label="Link"], #sheet input[readonly]');
   ok(/#live=[\w-]{22}\.\w+$/.test(link), "starting gives a link");
 
@@ -220,7 +223,8 @@ async function boats(type) {
   if (!o.url) {
     await down();
     await Promise.all([pill(a.page, "Live · connecting…"), pill(b.page, "Live · connecting…")]);
-    ok((await a.page.$$(".member")).length === 1, "a lost connection shows, and the last positions stay");
+    await lit(a.page, "warn");
+    ok((await a.page.$$(".member")).length === 1, "a lost connection shows, on the button too, and the last positions stay");
     await up();
     await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
     ok(true, "both reconnect by themselves");
@@ -237,6 +241,7 @@ async function boats(type) {
   await b.page.click("button:text-is('Stop sharing')");
   await pill(a.page, "Live · 1");
   ok(!(await a.page.$(".member")) && !(await b.page.$(".member")) && !(await b.page.$(".here")), "stopping takes the icon away everywhere");
+  await lit(b.page, "off");
   ok(await b.page.evaluate(() => localStorage.getItem("fishtopo.live") === null), "and forgets the group");
 
   await b.page.goto(link); // same page: only the address's # changes

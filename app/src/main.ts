@@ -178,7 +178,7 @@ async function main() {
     say: (text) => readout.card([h("div", { role: "alert", className: "nav" }, text)], []),
   });
   map.addControl(here.control, "top-right");
-  map.addControl(toolbar([["Live location", ICON_LIVE, wireLive(map, here, bar)]]), "top-right");
+  map.addControl(wireLive(map, here, bar), "top-right");
 
   // Not "load": that waits for the base map's tiles first.
   map.once("style.load", () => {
@@ -508,7 +508,6 @@ function scaleControl(): IControl {
 }
 
 const ICON_LAYERS = svg('<path d="M10 2.5l7.5 4.2L10 10.9 2.5 6.7zM2.5 10.2l7.5 4.2 7.5-4.2M2.5 13.6l7.5 4.2 7.5-4.2"/>');
-const ICON_LIVE = svg('<circle cx="10" cy="10" r="2"/><path d="M6.5 13.5a5 5 0 0 1 0-7M13.5 6.5a5 5 0 0 1 0 7M3.9 16.1a8.6 8.6 0 0 1 0-12.2M16.1 3.9a8.6 8.6 0 0 1 0 12.2"/>');
 const ICON_SAVE_HERE = svg('<path d="M10 18s5.5-5.6 5.5-10a5.5 5.5 0 0 0-11 0c0 4.4 5.5 10 5.5 10zM10 5.4v5.2M7.4 8h5.2"/>');
 /** A list, of a pin and a track: the library, not a button that drops a pin. */
 const ICON_LIBRARY = svg('<path d="M4.7 9.2S7.4 6.6 7.4 4.5a2.7 2.7 0 0 0-5.4 0c0 2.1 2.7 4.7 2.7 4.7zM1.8 17c.4-3.6 2.6-3.6 2.9-1.8s2.6 1.6 2.9-2M11 5.5h7.2M11 15h7.2"/>');
