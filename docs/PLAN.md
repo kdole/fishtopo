@@ -99,6 +99,8 @@ How it works: ARCHITECTURE.md.
 - [x] One store, ready for tracks; existing marks moved over (ADR-089) — 2026-12-27
 - [x] Managing marks and tracks: search, sort, folders, colours, show / hide (ADR-092) — 2026-12-27
 - [x] Track recording with the screen on (web): distance, elapsed and moving time, current / average / maximum speed; saved tracks list (ADR-094) — 2026-12-28
+- [x] Own position with course line, bar at the bottom with a Record button (ADR-102) — 2026-12-29, to be tried on a phone
+- [ ] Trim a track; reminders to start and stop recording; travel-up map if the relief still reads well (ADR-102)
 - [ ] Track recording with the screen locked (native apps, ADR-088)
 - [ ] Simple routes
 - [x] GPX for tracks (ADR-092) — 2026-12-27

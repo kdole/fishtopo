@@ -23,6 +23,16 @@ export function leg(a: LonLat, b: LonLat): { m: number; course: number } {
   };
 }
 
+/** Where a leg of `m` metres on a true course ends: the inverse of `leg`. */
+export function along([lon, lat]: LonLat, course: number, m: number): LonLat {
+  const p1 = rad(lat);
+  const dPhi = (m / R) * Math.cos(rad(course));
+  const p2 = p1 + dPhi;
+  const dPsi = Math.asinh(Math.tan(p2)) - Math.asinh(Math.tan(p1));
+  const q = Math.abs(dPsi) > 1e-9 ? dPhi / dPsi : Math.cos(p1); // due east / west: 0 / 0
+  return [lon + (((m / R) * Math.sin(rad(course))) / q) * (180 / Math.PI), (p2 * 180) / Math.PI];
+}
+
 /** Whether a point lies inside a ring (even-odd rule). */
 export function inRing([x, y]: LonLat, ring: LonLat[]): boolean {
   let inside = false;

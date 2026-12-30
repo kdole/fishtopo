@@ -19,7 +19,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .maplibregl-ctrl-attrib a[href="#sources"] { position: relative; padding: 18px 8px; margin: 0 -8px; }
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
-  position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
+  position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2;
   background: rgba(20,40,70,0.9); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 14px;
   white-space: nowrap; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
 }
@@ -35,7 +35,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #readout-actions button { padding: 0 8px; } /* four in a row on a 360 px phone */
 #measure button:disabled { opacity: 0.4; cursor: default; }
 #measure {
-  position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
+  position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
   background: rgba(20,40,70,0.9); color: #fff; padding: 6px 6px 6px 12px; border-radius: 14px; font-size: 14px;
   width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px;
 }
@@ -210,24 +210,64 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 }
 #land-switch button + button { border-left: 1px solid #14406e; }
 #land-switch button[aria-pressed="true"] { background: #14406e; color: #fff; }
-/* Live location (ADR-082) */
-#live-pill, #record-pill {
-  position: absolute; top: 10px; left: 10px; z-index: 2; min-height: 48px; padding: 0 16px 0 12px; border: 0; border-radius: 24px;
-  background: rgba(20,40,70,0.9); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+/* The bar at the bottom (ADR-102) */
+#bar {
+  position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
+  display: flex; align-items: center; max-width: calc(100vw - 16px); min-height: 48px; padding: 0 4px; border-radius: 24px;
+  background: rgba(20,40,70,0.9); color: #fff; font-size: 16px; white-space: nowrap;
 }
-#record-pill { font-variant-numeric: tabular-nums; }
-#record-pill[hidden] { display: none; }
-body:has(#live-pill) #record-pill { top: 66px; }
-#record-pill[data-state="on"]::before { background: #ff4d4d; }
-#live-pill::before, #record-pill::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #ffb300; }
-#live-pill[data-ok="true"]::before { background: #4cd964; }
+#bar[hidden], #bar [hidden] { display: none; }
+#bar button {
+  display: flex; align-items: center; min-height: 48px; min-width: 48px; padding: 0 10px; border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+#bar[data-state="wide"] { min-height: 52px; border-radius: 16px; }
+.motion { display: flex; padding-left: 4px; }
+.motion:not([hidden]) + #record:not([hidden]) { border-left: 1px solid rgba(255,255,255,0.25); }
+#live-status { border-left: 1px solid rgba(255,255,255,0.25) !important; }
+.cell { display: flex; flex-direction: column; align-items: center; min-width: 40px; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.cell b { font-size: 17px; line-height: 20px; }
+.cell small { font-size: 11px; font-weight: 400; line-height: 14px; opacity: 0.85; }
+#bar .dot { flex: none; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; background: #ff4d4d; }
+#record .what:not(:empty) { margin-right: 4px; }
+#record[data-state="warn"] .dot, #record[data-state="unfinished"] .dot, #live-status .dot { background: #ffb300; }
+#live-status[data-ok="true"] .dot { background: #4cd964; }
+#live-status .cell { min-width: 0; }
+/* The scale bar and the ⓘ make way for it on a phone; the readout goes above all of them */
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }
+body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom: calc(72px + env(safe-area-inset-bottom)); }
+@media (max-width: 1100px) {
+  body:has(#bar:not([hidden])):has(.maplibregl-compact-show) .maplibregl-ctrl-bottom-right { bottom: calc(58px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  body:has(#bar[data-state="wide"]:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) { bottom: calc(58px + env(safe-area-inset-bottom)); }
+  body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom: calc(108px + env(safe-area-inset-bottom)); }
+}
+/* A computer doesn't go out on the water: recording starts from the list there */
+@media (min-width: 641px) and (pointer: fine) { #bar[data-state="idle"] { display: none; } }
+/* The user's own position */
+.here { width: 48px; height: 48px; pointer-events: none; z-index: 2; }
+.here svg { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)); }
+.here path, .here .still { fill: #1a73e8; stroke: #fff; stroke-width: 2.5px; stroke-linejoin: round; }
+.here .edge, .here .ring { display: none; fill: none; }
+.here .edge { stroke: #fff; stroke-width: 6px; }
+.here .ring { stroke: var(--color); stroke-width: 3px; }
+.here.shared :is(.edge, .ring) { display: inline; }
+.here[data-moving="true"] .still, .here:not([data-moving="true"]) path { display: none; }
+.here[data-stale="true"] :is(path, .still) { fill: #7a8696; }
+.locate svg { fill: none; stroke: #333; }
+.locate [data-state="following"] svg, .locate [data-state="waiting"] svg { fill: #1a73e8; stroke: #1a73e8; }
+.locate [data-state="on"] svg { stroke: #1a73e8; }
+.locate [data-state="waiting"] svg { animation: waiting 1s ease-in-out infinite alternate; }
+@keyframes waiting { to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .locate [data-state="waiting"] svg { animation: none; opacity: 0.5; } }
+/* Live location (ADR-082) */
 .member { width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; z-index: 1; }
 .member .body { position: absolute; inset: 0; display: grid; place-items: center; }
 .member .face {
   width: 35px; height: 35px; box-sizing: border-box; border: 2.5px solid #fff; border-radius: 50%; background: var(--color); color: #fff;
   display: grid; place-items: center; font-size: 13px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.5); position: relative;
 }
-.member.mine .face { border-color: #1da1f2; box-shadow: 0 0 0 2px #fff, 0 1px 5px rgba(0,0,0,0.6); }
 .member .arrow { position: absolute; inset: 0; }
 .member .arrow[hidden] { display: none; }
 .member .arrow svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0,0,0,0.5)); }

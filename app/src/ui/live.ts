@@ -5,7 +5,9 @@ import {
   cleanName, type Fix, formatAge, formatSpeed, FRESH_MS, initials, linkUrl, type LiveLink, MAX_NAME, type Member as Identity, memberColor, newLink, newMember,
   parseLink, type Position, roughness, steadyCourse,
 } from "../lib/live";
+import type { Bar } from "./bar";
 import { button, h } from "./dom";
+import type { Here } from "./here";
 import { followGps, keepScreenOn } from "./gps";
 import { type LiveEvents, openLive } from "./livesocket";
 import { linkRow } from "./share";
@@ -102,12 +104,12 @@ type Member = Position & { at: number }; // at: when it was so by our clock, nev
 /** The triangle for the course, tucked behind the face; its border is as wide as the face's (2.5 px). */
 const ARROW = '<svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M0-31.5L12-8H-12Z"/></svg>';
 
-/** A member on the map: initials on their colour, a triangle for the course, speed or age below. */
-function memberIcon(id: string, mine: boolean, onclick: () => void) {
+/** Another member on the map: initials on their colour, a triangle for the course, speed or age below. */
+function memberIcon(id: string, onclick: () => void) {
   const arrow = h("i", { className: "arrow", innerHTML: ARROW });
   const face = h("span", { className: "face" });
   const label = h("span", { className: "label" });
-  const el = h("button", { type: "button", className: `member${mine ? " mine" : ""}` }, h("span", { className: "body" }, arrow, face, label));
+  const el = h("button", { type: "button", className: "member" }, h("span", { className: "body" }, arrow, face, label));
   el.style.setProperty("--color", memberColor(id));
   el.addEventListener("click", (ev) => {
     ev.stopPropagation(); // not also a tap on the map
@@ -130,7 +132,7 @@ function memberIcon(id: string, mine: boolean, onclick: () => void) {
 }
 
 /** Runs one group from joining to leaving. */
-function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why: "ended" | "full" | "replaced") => void) {
+function runSession(map: MlMap, here: Here, bar: Bar, s: Session, first: Position | null, onOver: (why: "ended" | "full" | "replaced") => void) {
   const members = new Map<string, Member>();
   const icons = new Map<string, { marker: Marker; icon: ReturnType<typeof memberIcon> }>();
   let on: string[] = [];
@@ -140,9 +142,7 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   let sent: Position | null = null;
   let latest: Position | null = null;
 
-  const pill = button("", openList);
-  pill.id = "live-pill";
-  document.body.append(pill);
+  here.sharedAs(memberColor(s.id));
   const status = h("div", { className: "hint", role: "status" });
   const list = h("ul", { className: "mark-list" });
   const rows = new Map<string, { li: HTMLLIElement; dot: HTMLElement; name: HTMLElement; info: HTMLElement }>();
@@ -160,13 +160,16 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
   function render() {
     const all = [...members.values()].sort((a, b) => Number(b.id === s.id) - Number(a.id === s.id) || a.name.localeCompare(b.name));
     for (const p of all) {
-      let i = icons.get(p.id);
-      if (!i) {
-        const icon = memberIcon(p.id, p.id === s.id, () => openMember(p.id));
-        icons.set(p.id, (i = { icon, marker: new Marker({ element: icon.el }).setLngLat([p.lon, p.lat]).addTo(map) }));
+      // Not ourselves: `ui/here.ts` draws that.
+      if (p.id !== s.id) {
+        let i = icons.get(p.id);
+        if (!i) {
+          const icon = memberIcon(p.id, () => openMember(p.id));
+          icons.set(p.id, (i = { icon, marker: new Marker({ element: icon.el }).setLngLat([p.lon, p.lat]).addTo(map) }));
+        }
+        i.icon.update(p);
+        i.marker.setLngLat([p.lon, p.lat]);
       }
-      i.icon.update(p);
-      i.marker.setLngLat([p.lon, p.lat]);
       // Rows are kept and changed in place: one replaced under a finger would lose the tap.
       let r = rows.get(p.id);
       if (!r) {
@@ -185,13 +188,17 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
       if (members.has(id)) continue;
       marker.remove();
       icons.delete(id);
-      rows.delete(id);
     }
+    for (const id of rows.keys()) if (!members.has(id)) rows.delete(id);
     const lis = all.map((p) => rows.get(p.id)!.li);
     if (lis.length !== list.children.length || lis.some((li, i) => li !== list.children[i])) list.replaceChildren(...lis);
     const silent = new Set([...on, ...unreadable].filter((id) => id !== s.id && !members.has(id))).size;
-    pill.textContent = `Live · ${!connected ? "connecting…" : `${gpsLost ? "no GPS" : members.size}${silent ? ` · ${silent} not sharing` : ""}`}`;
-    pill.dataset.ok = String(connected && !gpsLost);
+    bar.live({
+      text: `Live · ${!connected ? "connecting…" : `${gpsLost ? "no GPS" : members.size}${silent ? ` · ${silent} not sharing` : ""}`}`,
+      value: !connected ? "…" : gpsLost ? "no GPS" : silent ? `${members.size}/${members.size + silent}` : String(members.size),
+      ok: connected && !gpsLost,
+      open: openList,
+    });
     const rough = latest ? roughness(latest) : "";
     status.textContent = [
       ...(!connected ? ["No connection: trying again. Others see your last position."] : []),
@@ -321,7 +328,8 @@ function runSession(map: MlMap, s: Session, first: Position | null, onOver: (why
     stopGps();
     releaseScreen();
     for (const { marker } of icons.values()) marker.remove();
-    pill.remove();
+    here.sharedAs(null);
+    bar.live(null);
     if (list.isConnected || detail?.body.isConnected) closeSheet();
     return true;
   }
@@ -388,7 +396,7 @@ function firstFix(): Promise<Fix & { speed: number | null; course: number | null
 }
 
 /** Handles links to a group and goes on sharing after a reload. Returns the Live button's action. */
-export function wireLive(map: MlMap): () => void {
+export function wireLive(map: MlMap, here: Here, bar: Bar): () => void {
   let running: ReturnType<typeof runSession> | null = null;
 
   /** The saved group may be another by now, joined in another tab: that one stays. */
@@ -419,7 +427,7 @@ export function wireLive(map: MlMap): () => void {
     running?.close();
     save("localStorage", SESSION_KEY, JSON.stringify(s));
     save("sessionStorage", HERE_KEY, s.secret);
-    running = runSession(map, s, first, (why) => {
+    running = runSession(map, here, bar, s, first, (why) => {
       if (why === "replaced") return takenOver(s.token);
       forget(s);
       openSheet("Live location", h("p", {}, why === "full" ? "This group is full (20 people)." : "The group's time is up. Nobody sees your location any more."));

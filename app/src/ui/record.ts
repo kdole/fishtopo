@@ -6,7 +6,9 @@ import { averageSpeed, COLORS, formatClock, formatDuration, gapsIn, Meter, newId
 import { formatSpeed } from "../lib/live";
 import type { Chunk, Store } from "../lib/store";
 import { formatDateTime, formatDay } from "../lib/sun";
+import type { Bar } from "./bar";
 import { button, h } from "./dom";
+import type { Here } from "./here";
 import { gapPaint, IS_GAP, TODAY_WIDTH } from "./trackline";
 import { followGps, keepScreenOn, type Moving } from "./gps";
 import { closeSheet, openSheet } from "./sheet";
@@ -70,6 +72,8 @@ export interface Recorder {
 interface Needs {
   map: MlMap;
   store: Store;
+  bar: Bar;
+  here: Here;
   tracks(): Track[];
   /** A finished track is in the store. */
   finished(id: string): Promise<void>;
@@ -77,7 +81,7 @@ interface Needs {
   say(text: string): void;
 }
 
-export function wireRecorder({ map, store, tracks, finished, say }: Needs): Recorder {
+export function wireRecorder({ map, store, bar, here, tracks, finished, say }: Needs): Recorder {
   let rec: Recording | null = null;
   let starting = false;
   let offered: Track | null = null; // unfinished, from an earlier visit
@@ -87,11 +91,6 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
   map.addLayer({ id: "recording-gaps", type: "line", source: "recording", filter: IS_GAP, paint: gapPaint(COLORS[TODAY].hex) });
   map.addLayer({ id: "recording-casing", type: "line", source: "recording", filter: ["!", IS_GAP], layout: round, paint: { "line-color": "#fff", "line-width": TODAY_WIDTH.casing } });
   map.addLayer({ id: "recording-line", type: "line", source: "recording", filter: ["!", IS_GAP], layout: round, paint: { "line-color": COLORS[TODAY].hex, "line-width": TODAY_WIDTH.line } });
-
-  const pill = button("", () => (rec ? openRecording() : offered && openOffer(offered)));
-  pill.id = "record-pill";
-  pill.hidden = true;
-  document.body.append(pill);
 
   let drawnAt = 0;
   function draw(now = false) {
@@ -116,17 +115,8 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
   /** What there is to say before the numbers; "" if all is well. */
   const state = (r: Recording) => (r.unsaved ? "Can't save" : r.paused ? "Paused" : lost(r) ? "No GPS" : r.track ? "" : "Finding GPS…");
   function show() {
-    pill.hidden = !rec && !offered;
-    if (!rec) {
-      pill.textContent = "Unfinished track";
-      pill.dataset.state = "off";
-      return;
-    }
-    const m = rec.meter.get();
-    const speed = rec.speed !== null && !state(rec) ? [formatSpeed(rec.speed)] : [];
-    pill.textContent = [state(rec), ...(rec.track ? [formatClock(elapsed(rec)), formatDistance(m.distance), ...speed] : [])].filter(Boolean).join(" · ");
-    pill.ariaLabel = `Recording: ${pill.textContent}`;
-    pill.dataset.state = state(rec) ? "off" : "on";
+    if (!rec) return bar.record({ state: offered ? "unfinished" : "idle" });
+    bar.record({ state: "on", note: state(rec), elapsed: rec.track && elapsed(rec), distance: formatDistance(rec.meter.get().distance) });
     numbers?.();
   }
   let numbers: (() => void) | null = null; // of the open sheet
@@ -160,6 +150,7 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     }
     draw();
     show();
+    bar.pulse();
   }
 
   let storing: Promise<unknown> = Promise.resolve();
@@ -206,6 +197,7 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     const screen = keepScreenOn();
     r.heard = Date.now();
     r.stopGps = () => (gps(), screen(), (r.stopGps = null));
+    here.follow();
   }
   function pause(r: Recording) {
     r.paused = true;
@@ -383,16 +375,16 @@ export function wireRecorder({ map, store, tracks, finished, say }: Needs): Reco
     }
     show();
   }
+  const open = () => {
+    if (rec) return openRecording();
+    if (offered) return openOffer(offered); // that one first
+    closeSheet();
+    if (!("geolocation" in navigator)) return say("This browser can't give your location.");
+    void start(null);
+  };
+  bar.onRecord(open);
+  show();
   void look(true);
 
-  return {
-    active: () => !!rec,
-    open() {
-      if (rec) return openRecording();
-      if (offered) return openOffer(offered); // that one first
-      closeSheet();
-      if (!("geolocation" in navigator)) return say("This browser can't give your location.");
-      void start(null);
-    },
-  };
+  return { active: () => !!rec, open };
 }

@@ -135,7 +135,7 @@ async function boats(type) {
     return { ctx, page };
   };
   const shot = (page, what) => o.shots && page.screenshot({ path: `${o.shots}/${name}-${what}.png` });
-  const pill = (page, text) => page.waitForFunction((t) => document.getElementById("live-pill")?.textContent === t, text);
+  const pill = (page, text) => page.waitForFunction((t) => document.querySelector("#live-status:not([hidden])")?.ariaLabel === t, text);
   const names = (page) => page.$$eval(".member", (els) => els.map((e) => e.ariaLabel).sort());
 
   const a = await boat(37.6, -122.52);
@@ -154,12 +154,13 @@ async function boats(type) {
   await b.page.goto(link);
   await b.page.waitForSelector("text=Join and share");
   await sleep(1500);
-  ok(!sockets.length && !(await b.page.$("#live-pill")), "opening the link connects nothing");
+  ok(!sockets.length && !(await b.page.$("#live-status:not([hidden])")), "opening the link connects nothing");
   await shot(b.page, "join");
   await b.page.fill('.mark-form input[type="text"]', "bob");
   await b.page.click("text=Join and share");
   await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
   ok((await names(a.page)).join().includes("bob") && (await names(b.page)).join().includes("Ann Lee"), "both see each other");
+  ok((await a.page.$$(".member")).length === 1 && (await a.page.isVisible(".here.shared .ring")), "and themselves as the arrow or dot, with a ring");
   const secret = link.split("=")[1].split(".")[0];
   ok(sockets.length === 1 && !sockets[0].includes(secret), "the server isn't given the secret");
   ok(!b.page.url().includes("live="), "the link leaves the address bar");
@@ -170,13 +171,34 @@ async function boats(type) {
     await b.ctx.setGeolocation({ latitude: 37.62 + i * 0.000065, longitude: -122.53 + i * 0.000083, accuracy: 5 });
     await sleep(2000);
   }
-  await a.page.waitForFunction(() => /^bob, \d+\.\d kn$/.test(document.querySelector(".member:not(.mine)").ariaLabel));
+  await a.page.waitForFunction(() => /^bob, \d+\.\d kn$/.test(document.querySelector(".member").ariaLabel));
   const kn = Number(/([\d.]+) kn/.exec((await names(a.page)).join())[1]);
   ok(kn > 6 && kn < 14, `speed arrives (${kn} kn)`);
-  ok(await a.page.isVisible(".member:not(.mine) .arrow"), "with a course arrow");
+  ok(await a.page.isVisible(".member .arrow"), "with a course arrow");
   await sleep(2000);
   await shot(b.page, "map");
-  await a.page.click("#live-pill");
+  // Recording as well, on a narrow phone: one GPS for both, and it all fits in the bar
+  await b.page.setViewportSize({ width: 360, height: 740 });
+  if (await b.page.isVisible("#sheet .close")) await b.page.click("#sheet .close");
+  await b.page.click("#record");
+  for (let i = 8; i <= 12; i++) {
+    await b.ctx.setGeolocation({ latitude: 37.62 + i * 0.000065, longitude: -122.53 + i * 0.000083, accuracy: 5 });
+    await sleep(1200);
+  }
+  const fits = await b.page.evaluate(() => {
+    const r = document.getElementById("bar").getBoundingClientRect();
+    const inside = [...document.querySelectorAll("#bar button, #bar .cell")].every((e) => e.getBoundingClientRect().right <= r.right + 1);
+    return r.left >= 0 && r.right <= innerWidth && inside && document.getElementById("bar").scrollWidth <= Math.ceil(r.width);
+  });
+  await shot(b.page, "bar");
+  ok(fits && (await b.page.isVisible(".motion")), `the bar holds it all at 360 px: ${await b.page.textContent("#bar")}`);
+  await b.page.click("#record");
+  await b.page.click("#sheet >> text=Stop and save");
+  await b.page.waitForSelector("#readout >> text=Edit track");
+  await b.page.click("#readout .close");
+  ok((await b.page.isVisible(".here")) && (await b.page.isVisible(".motion")), "sharing keeps the location on after the recording stops");
+  await b.page.setViewportSize({ width: 390, height: 844 });
+  await a.page.click("#live-status");
   await a.page.waitForSelector("#sheet.open");
   await sleep(400);
   await shot(a.page, "list");
@@ -185,7 +207,7 @@ async function boats(type) {
   await shot(a.page, "member");
   await a.page.click("text=Show on map");
   await sleep(1500);
-  await a.page.locator(".member:not(.mine)").click();
+  await a.page.locator(".member").click();
   ok(await a.page.isVisible("#sheet h2:text-is('bob')"), "a tap on an icon opens its details");
   ok(await a.page.isHidden("#readout"), "and not the depth");
 
@@ -195,7 +217,7 @@ async function boats(type) {
   if (!o.url) {
     await down();
     await Promise.all([pill(a.page, "Live · connecting…"), pill(b.page, "Live · connecting…")]);
-    ok((await a.page.$$(".member")).length === 2, "a lost connection shows, and the last positions stay");
+    ok((await a.page.$$(".member")).length === 1, "a lost connection shows, and the last positions stay");
     await up();
     await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
     ok(true, "both reconnect by themselves");
@@ -205,13 +227,13 @@ async function boats(type) {
   await tab.goto(url);
   await tab.waitForFunction(() => window.__fishtopoMap);
   await sleep(500);
-  ok(!(await tab.$("#live-pill")), "a new visit doesn't share by itself");
+  ok(!(await tab.$("#live-status:not([hidden])")), "a new visit doesn't share by itself");
   await tab.close();
 
-  await b.page.click("#live-pill");
+  await b.page.click("#live-status");
   await b.page.click("button:text-is('Stop sharing')");
   await pill(a.page, "Live · 1");
-  ok((await a.page.$$(".member")).length === 1 && !(await b.page.$(".member")), "stopping takes the icon away everywhere");
+  ok(!(await a.page.$(".member")) && !(await b.page.$(".member")) && !(await b.page.$(".here")), "stopping takes the icon away everywhere");
   ok(await b.page.evaluate(() => localStorage.getItem("fishtopo.live") === null), "and forgets the group");
 
   await b.page.goto(link); // same page: only the address's # changes
@@ -222,16 +244,16 @@ async function boats(type) {
     window.__ws.close();
   });
   await pill(a.page, "Live · connecting…");
-  await b.page.click("#live-pill");
+  await b.page.click("#live-status");
   await b.page.click("button:text-is('Stop sharing')");
   await b.page.waitForFunction(() => localStorage.getItem("fishtopo.live.leaving") === null);
-  ok((await a.page.$$(".member")).length === 2, "without a connection, someone who left still shows");
+  ok((await a.page.$$(".member")).length === 1, "without a connection, someone who left still shows");
   await a.page.evaluate(() => {
     window.__cut = false;
     dispatchEvent(new Event("online"));
   });
   await pill(a.page, "Live · 1");
-  ok((await a.page.$$(".member")).length === 1, "and goes once it's back");
+  ok(!(await a.page.$(".member")), "and goes once it's back");
 
   if (!o.url) {
     const leaving = () => b.page.evaluate(() => localStorage.getItem("fishtopo.live.leaving"));
@@ -240,7 +262,7 @@ async function boats(type) {
     await Promise.all([pill(a.page, "Live · 2"), pill(b.page, "Live · 2")]);
     await down();
     await pill(b.page, "Live · connecting…");
-    await b.page.click("#live-pill");
+    await b.page.click("#live-status");
     await b.page.click("button:text-is('Stop sharing')");
     await b.page.waitForSelector("#sheet h2:text-is('Sharing stopped')");
     ok((await leaving()) !== null, "stopping without a connection is remembered");
@@ -250,7 +272,7 @@ async function boats(type) {
     await b.page.goto(url);
     await pill(a.page, "Live · 1");
     await sleep(500);
-    ok((await leaving()) === null && !(await b.page.$("#live-pill")), "and made good at the next visit, without sharing again");
+    ok((await leaving()) === null && !(await b.page.$("#live-status:not([hidden])")), "and made good at the next visit, without sharing again");
   }
 
   // A first visit by link, the form closed unanswered; then a laptop's rough position.
@@ -286,12 +308,12 @@ async function boats(type) {
   await tab2.click("text=Join and share");
   await Promise.all([pill(tab2, "Live · 2"), pill(d.page, "Live · 2"), pill(a.page, "Live · 1")]);
   await b.page.waitForSelector("text=you left this group in another tab");
-  ok(!(await b.page.$("#live-pill")) && !(await b.page.$(".member")), "joining a group in another tab leaves the first one");
+  ok(!(await b.page.$("#live-status:not([hidden])")) && !(await b.page.$(".member")), "joining a group in another tab leaves the first one");
   await b.page.reload();
   await b.page.waitForFunction(() => window.__fishtopoMap);
   await tab2.reload();
   await pill(tab2, "Live · 2");
-  ok(!(await b.page.$("#live-pill")), "and only the new one goes on after a reload");
+  ok(!(await b.page.$("#live-status:not([hidden])")), "and only the new one goes on after a reload");
   ok((await names(tab2)).some((n) => /Dee.*± 2\.70 nm/.test(n)), "a rough position says so on the map");
   await d.page.waitForSelector("text=Your position is only good to ± 2.70 nm");
   ok(true, "and to whoever sends it");
@@ -304,7 +326,7 @@ async function boats(type) {
     await c.page.fill('.mark-form input[type="text"]', "Cy");
     await c.page.click("text=Join and share");
     ok(await c.page.waitForSelector("text=Location is blocked").then(() => true), "blocked location is explained");
-    ok(!(await c.page.$("#live-pill")), "and nothing is shared");
+    ok(!(await c.page.$("#live-status:not([hidden])")), "and nothing is shared");
   }
   ok(!errors.length, `no errors ${errors.join(" | ").slice(0, 400)}`);
   await browser.close();

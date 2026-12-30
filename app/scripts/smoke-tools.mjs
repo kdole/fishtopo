@@ -651,13 +651,51 @@ if (!o.part || o.part === "record") {
     }
   };
   const tracks = async () => (await entries("tracks")).filter((x) => !x.deleted);
-  const pill = (p) => p.textContent("#record-pill");
+  const bar = (p) => p.getAttribute("#record", "aria-label");
   await context.setGeolocation({ latitude: lat, longitude: -122.53, accuracy: 5 });
   await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-122.53, 37.6], zoom: 15 }));
-  await page.click('button[title="Marks and tracks"]');
-  await page.click("text=Record track");
+  // The location button: on, following; a drag stops that, a press goes back, another turns it off
+  const locate = 'button[title="My location"]';
+  const state = (s) => page.waitForSelector(`${locate}[data-state="${s}"]`).then(() => true, () => false);
+  const centred = () =>
+    page.waitForFunction(() => {
+      const map = window.__fishtopoMap;
+      const [h, c] = [document.querySelector(".here")?.getBoundingClientRect(), map.getContainer()];
+      return h && !map.isMoving() && Math.hypot(h.x + h.width / 2 - c.clientWidth / 2, h.y + h.height / 2 - c.clientHeight / 2) < 3;
+    }).then(() => true, () => false);
+  check((await page.isVisible("#record")) && (await page.isHidden(".motion")), "a Record button, and no numbers while the location is off");
+  await targets("map with the Record button");
+  await shot("record-button");
+  await page.click(locate);
+  check((await state("following")) && (await centred()), "the location button centres the map on the user");
+  check((await page.getAttribute(".here", "data-moving")) === "false", "a dot when still");
+  await sail(page, 5);
+  check((await page.getAttribute(".here", "data-moving")) === "true" && (await centred()), "an arrow under way, and the map follows");
+  const motion = await page.textContent(".motion");
+  check(/^[\d.]+kn(000|359|001)°COG T\d+ft charted$/.test(motion), `speed, course and charted depth: ${motion}`);
+  const kinds = () => page.evaluate(() => window.__fishtopoMap.getSource("here").serialize().data.features.map((f) => f.properties.kind).join());
+  check((await kinds()) === "course,tick", `the course line with its 10 minutes: ${await kinds()}`);
+  await targets("under way");
+  await shot("under-way");
+  await page.mouse.move(195, 420);
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(600);
+  check(await state("following"), "zooming doesn't stop the following");
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 5 });
+  await page.mouse.up();
+  check(await state("on"), "dragging the map does");
+  await sail(page, 1);
+  check((await page.textContent(".motion")).includes("ft charted"), "and the numbers stay");
+  await page.click(locate);
+  check((await state("following")) && (await centred()), "a press goes back");
+  await page.click(locate);
+  check((await state("off")) && !(await page.$(".here")) && (await page.isHidden(".motion")), "another turns the location off");
+
+  await page.click("#record");
   await sail(page, 7);
-  check(/^0:\d\d · \d+ yd · [\d.]+ kn$/.test(await pill(page)), `recording: ${await pill(page)}`);
+  check(/^Recording: \d+ s, \d+ yd$/.test(await bar(page)), `recording: ${await bar(page)}`);
+  check((await state("following")) && (await centred()), "recording follows the user");
   await shot("recording");
   let [t] = await tracks();
   check(t?.open === true && t.count >= 3, "stored while it runs, as unfinished");
@@ -672,11 +710,11 @@ if (!o.part || o.part === "record") {
   // A reload goes on, as a new part; then a pause
   await page.reload();
   await ready();
-  await page.waitForSelector("#record-pill:not([hidden])");
+  await page.waitForSelector("#record[data-state='on'], #record[data-state='warn']");
   await sail(page, 4);
-  await page.click("#record-pill");
+  await page.click("#record");
   await page.click("#sheet >> text=Pause");
-  check((await pill(page)).startsWith("Paused"), "paused");
+  check((await bar(page)).startsWith("Recording: Paused"), "paused");
   const paused = (await tracks())[0];
   await sail(page, 3);
   await page.click("#sheet >> text=Resume");
@@ -693,7 +731,7 @@ if (!o.part || o.part === "record") {
   check(/^Track [A-Z][a-z]{2} \d+/.test(t.name) && (await page.textContent("#readout-body")).includes(t.name), `its card is open: ${await page.textContent("#readout-body")}`);
   const [, average, max] = /average ([\d.]+) kn · max ([\d.]+) kn/.exec(await page.textContent("#readout-body")) ?? [];
   check(+max >= +average && +average > 10, `the maximum isn't below the average: ${average}, ${max}`);
-  check(await page.isHidden("#record-pill"), "and the pill is gone");
+  check((await bar(page)) === "Record" && !(await page.$(".here")), "and the Record button is back, the location off");
   await shot("recorded");
   const drawnAs = () => page.evaluate(() => window.__fishtopoMap.getSource("tracks").serialize().data.features.map((f) => `${f.properties.color} ${f.properties.today}`)[0]);
   check((await drawnAs()) === "#e8391d true", `today's track is red and wider: ${await drawnAs()}`);

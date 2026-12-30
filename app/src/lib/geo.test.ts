@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCourse, formatDistance, leg, inRing } from "./geo";
+import { along, formatCourse, formatDistance, leg, inRing } from "./geo";
 
 describe("rhumb-line legs", () => {
   it("a minute of latitude is a nautical mile, due north and south", () => {
@@ -40,6 +40,18 @@ describe("inRing", () => {
       expect(inRing([1, 1], r)).toBe(true);
       expect(inRing([2, 3], r)).toBe(false);
       expect(inRing([5, 1], r)).toBe(false);
+    }
+  });
+});
+
+describe("the end of a leg", () => {
+  it("is where the leg back measures the same", () => {
+    for (const course of [0, 37, 90, 180, 270, 341]) {
+      for (const m of [50, 1852, 55_560]) {
+        const l = leg([-122.5, 37.6], along([-122.5, 37.6], course, m));
+        expect(l.m / m).toBeCloseTo(1, 6);
+        expect(Math.abs(((l.course - course + 540) % 360) - 180)).toBeLessThan(1e-4);
+      }
     }
   });
 });

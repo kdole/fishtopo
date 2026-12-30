@@ -7,6 +7,8 @@ import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
 import { formatSpan, formatTime, mapDate } from "../lib/sun";
 import { formatSpeed } from "../lib/live";
+import type { Bar } from "./bar";
+import type { Here } from "./here";
 import { button, h, markBadge, recolorBadge } from "./dom";
 import { colorPicker, folderSelect } from "./fields";
 import { gapPaint, IS_GAP, TODAY_WIDTH, WIDTH } from "./trackline";
@@ -82,7 +84,7 @@ export interface View {
   dismiss(): void;
 }
 
-export function wireMarks(map: MlMap, view: View): Marks {
+export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
   let lib: Stored = { marks: [], tracks: [], folders: [], open: [], unreadable: 0 }; // unreadable entries are left as they are
   let peek: string | null = null; // the item opened from the list: drawn even if hidden, until its card is closed
   let locating: AbortController | null = null; // while waiting for a position to save
@@ -200,6 +202,8 @@ export function wireMarks(map: MlMap, view: View): Marks {
   const recorder = wireRecorder({
     map,
     store,
+    bar,
+    here,
     tracks: () => lib.tracks,
     async finished(id) {
       await refresh();

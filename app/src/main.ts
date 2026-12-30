@@ -1,7 +1,6 @@
 import {
   addProtocol,
   type GeoJSONSource,
-  GeolocateControl,
   type IControl,
   type LayerSpecification,
   LngLat,
@@ -21,14 +20,13 @@ import { dateOf } from "./lib/marks";
 import { formatLatLon } from "./lib/coords";
 import { splitCredits } from "./lib/credits";
 import { type DataSource, devSource, REGION, regionBase } from "./lib/datasource";
-import { decodeTerrarium, formatDepth } from "./lib/depth";
+import { formatDepth } from "./lib/depth";
+import { type Depths, depthReader, LAND_M } from "./lib/depths";
 import { allowedIntro, colorExpression, type MpaProps, mpaRules, rulesLink, typeInfo } from "./lib/mpa";
 import { fetchManifest, NoManifest } from "./lib/manifest";
 import { COLORS, describe as describeNavaid, ICON_ID_EXPRESSION, iconImage, type NavaidProps } from "./lib/navaids";
 import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
-import { inRing } from "./lib/geo";
-import { readPixels } from "./lib/pixels";
 import { passing, retrying } from "./lib/retry";
 import { startView } from "./lib/startview";
 import { parseView, viewLink } from "./lib/viewlink";
@@ -39,6 +37,8 @@ import { confidenceLayers, confidenceNote } from "./ui/hatch";
 import { layersOff, switchOff, toggleLayers, wireLayers } from "./ui/layers";
 import { landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
 import { markIcon, type Marks, wireMarks } from "./ui/marks";
+import { wireBar } from "./ui/bar";
+import { wireHere } from "./ui/here";
 import { wireLive } from "./ui/live";
 import { type Measure, wireMeasure } from "./ui/measure";
 import { openShare } from "./ui/share";
@@ -143,7 +143,7 @@ async function main() {
   const coastFile = new URL(url("land"), location.href).href;
   const coast = coastUrl(coastFile); // one download for the land fill and the land tiles (ADR-087)
   const land = "land-topo" in manifest.layers ? loadCoast(coast) : undefined;
-  const dem = open("bathy-dem"); // one zoom, read directly for tap-for-depth (ADR-026)
+  const depths = depthReader(open("bathy-dem"), manifest.dem, manifest.polygon); // one zoom, read directly (ADR-026)
 
   const [w, s, e, n] = manifest.bbox;
   await styles;
@@ -171,25 +171,28 @@ async function main() {
   map.addControl(toolbar([["Layers", ICON_LAYERS, toggleLayers]]), "top-right");
   map.addControl(new NavigationControl({ showCompass: false }), "top-right"); // not on small or touch screens (style.css)
   map.addControl(scaleControl(), "bottom-left");
-  map.addControl(
-    new GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }),
-    "top-right",
-  );
-  map.addControl(toolbar([["Live location", ICON_LIVE, wireLive(map)]]), "top-right");
+  const bar = wireBar();
+  const here = wireHere(map, bar, {
+    depthAt: (ll) => depthBelow(map, depths, ll),
+    say: (text) => readout.card([h("div", { role: "alert", className: "nav" }, text)], []),
+  });
+  map.addControl(here.control, "top-right");
+  map.addControl(toolbar([["Live location", ICON_LIVE, wireLive(map, here, bar)]]), "top-right");
 
   // Not "load": that waits for the base map's tiles first.
   map.once("style.load", () => {
     addLayers(map, manifest, url);
     wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
-    tools.marks = wireMarks(map, readout);
+    tools.marks = wireMarks(map, readout, here, bar);
     tools.measure = wireMeasure(map);
+    here.addLayers(); // over all the others
     if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
     map.addControl(toolbar([["Mark my position", ICON_SAVE_HERE, tools.marks.saveHere]]), "top-right");
     map.addControl(toolbar([["Marks and tracks", ICON_LIBRARY, tools.marks.openList]]), "top-right");
   });
   const tools: Tools = {};
-  const readout = wireReadout(map, dem, manifest, tools);
+  const readout = wireReadout(map, depths, tools);
   // Nav-aid icons are drawn when first needed (buoys and beacons in each colour they come in). The
   // resolver, unlike the styleimagemissing event, lets MapLibre wait for the image before laying out.
   map.setMissingStyleImageResolver((id) => {
@@ -475,7 +478,8 @@ const toLngLat = (p: { lat: number; lon: number }) => new LngLat(p.lon, p.lat);
 
 /** Scale bar in nautical miles, yards when zoomed in (MapLibre's own ScaleControl has no yards). */
 function scaleControl(): IControl {
-  const maxPx = 140; // the shortest bar, half of it, still holds its label
+  // The shortest bar, half of it, still holds its label; on a phone it stays clear of the Record button.
+  const maxPx = innerWidth <= 640 ? 110 : 140;
   const el = document.createElement("div");
   el.className = "maplibregl-ctrl maplibregl-ctrl-scale";
   let map: MlMap | undefined;
@@ -528,7 +532,7 @@ interface Tools {
 
 /** Tap → a crosshair on the exact spot (or on the mark tapped) and the readout for it, with what can be
  * done there; × or Escape clears both. While measuring, taps add points instead. */
-function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
+function wireReadout(map: MlMap, depths: Depths, tools: Tools) {
   const out = document.getElementById("readout")!;
   const body = document.getElementById("readout-body")!;
   const actions = document.getElementById("readout-actions")!;
@@ -559,7 +563,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     mark.setLngLat(ll).addTo(map);
     // Everything but the depth is known now: show it at once, the depth when its tile is in.
     const line = h("div", {}, `Depth … · ${formatLatLon(ll.lat, ll.lng)}`);
-    void depthText(map, dem, m, ll)
+    void depthText(map, depths, ll)
       .catch((e: unknown) => {
         console.error(e);
         return "Couldn't load the depth";
@@ -598,7 +602,7 @@ function wireReadout(map: MlMap, dem: PMTiles, m: Manifest, tools: Tools) {
     const a = el.getBoundingClientRect();
     const b = out.getBoundingClientRect();
     if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
-      map.panBy([0, a.bottom - b.top + 8]);
+      map.panBy([0, a.bottom - b.top + 8], {}, { here: true }); // goes on following the boat
     }
   };
   map.on("click", (ev: { lngLat: LngLat }) => {
@@ -653,33 +657,22 @@ function answersLoaded(map: MlMap): boolean {
   return !missing.has("mpa") && ["land", "confidence", "navaids", "mpa"].every((s) => !map.getSource(s) || map.isSourceLoaded(s));
 }
 
-/** Depth at a point from the DEM tiles (one zoom: manifest `dem.zoom`), or why there is none. */
-async function depthText(map: MlMap, dem: PMTiles, m: Manifest, ll: LngLat): Promise<string> {
-  const at = (z: number) => {
-    const n = 2 ** z;
-    const latR = (ll.lat * Math.PI) / 180;
-    return [((ll.lng + 180) / 360) * n, ((1 - Math.asinh(Math.tan(latR)) / Math.PI) / 2) * n] as const;
-  };
+const onLand = (map: MlMap, ll: LngLat) => map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
+
+/** Depth at a tapped point, or why there is none. */
+async function depthText(map: MlMap, depths: Depths, ll: LngLat): Promise<string> {
   // Asked now, while the spot is on screen, and again at the end: our land may have come in meanwhile.
-  const onLand = () => map.queryRenderedFeatures(map.project(ll), { layers: ["fishtopo-land"] }).length > 0;
-  if (map.getLayer("fishtopo-land") && onLand()) return "Land";
-  // Tiles along the region's edge reach past it, with 0 m there.
-  if (m.polygon && !inRing([ll.lng, ll.lat], m.polygon)) return "No depth data here";
-  let [x, y] = at(m.dem.zoom);
-  let resp = await dem.getZxy(m.dem.zoom, Math.floor(x), Math.floor(y));
-  if (!resp && m.dem.coarse_zoom !== undefined) {
-    [x, y] = at(m.dem.coarse_zoom);
-    resp = await dem.getZxy(m.dem.coarse_zoom, Math.floor(x), Math.floor(y));
-  }
-  const [tx, ty] = [Math.floor(x), Math.floor(y)];
-  if (onLand()) return "Land";
-  if (!resp) return "No depth data here";
-  const bmp = await createImageBitmap(new Blob([resp.data]));
-  const pixels = await readPixels(bmp);
-  const px = Math.min(bmp.width - 1, Math.floor((x - tx) * bmp.width));
-  const py = Math.min(bmp.height - 1, Math.floor((y - ty) * bmp.height));
-  const [r, g, b] = pixels.subarray(4 * (py * bmp.width + px));
-  return formatDepth(decodeTerrarium(r!, g!, b!));
+  if (map.getLayer("fishtopo-land") && onLand(map, ll)) return "Land";
+  const elev = await depths(ll);
+  if (onLand(map, ll)) return "Land";
+  return elev === null ? "No depth data here" : formatDepth(elev);
+}
+
+/** The depth under the boat, wherever the map is; null on land, without data, or if it can't be loaded. */
+async function depthBelow(map: MlMap, depths: Depths, ll: LngLat): Promise<number | null> {
+  const elev = await depths(ll).catch(() => null);
+  if (elev === null || elev >= LAND_M) return null;
+  return map.getLayer("fishtopo-land") && map.getBounds().contains(ll) && onLand(map, ll) ? null : elev;
 }
 
 /** One line per hazard or aid near the tap (icons are small: within 14 px), at most four. */

@@ -17,10 +17,10 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
-- **App: readout, tools, layout:** 047, 049, 078, 080
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101
+- **App: readout, tools, layout:** 047, 049, 078, 080, 102
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
-- **Live location:** 082, 083, 084
+- **Live location:** 082, 083, 084, 102
 - **Docs and checks:** 086
 
 ---
@@ -795,7 +795,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** a dropped connection costs a moment instead of the page. With no connection at all the message takes ~3 s to show, up to ~50 s if requests hang.
 
 ## ADR-080 — Nothing on the map but buttons: a Layers sheet instead of the panel
-**2026-12-23 · Accepted** (Krishna: clean, minimalist, as much of the screen for the map as possible).
+**2026-12-23 · Accepted** (Krishna: clean, minimalist, as much of the screen for the map as possible). Partly changed by ADR-102 (a Record button and a bar at the bottom).
 **Context:** The panel in the top left covered about a tenth of a phone's screen all the time, for settings that are rarely changed; the zoom buttons repeat what pinching does.
 **Decision:**
 - The panel is gone. A Layers button, first on the right edge, opens a sheet with the land map, the layer switches and About (`ui/layers.ts`). The name FishTopo no longer shows on the map.
@@ -820,7 +820,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Consequences:** `FreshCache` relies on how PMTiles 4.5 names its cache entries: check it when updating. The noise was simulated, not seen in Brave itself. A tile that fails four times stays blank until it leaves the screen and comes back.
 
 ## ADR-082 — Live location sharing: groups by link, encrypted between the devices
-**2026-12-23 · Accepted; changed by ADR-083 and ADR-084** (Krishna's idea and draft; sharing is mutual, 8 h by default, on the web first; details my call). Adds to ADR-043, ADR-075 and ADR-080.
+**2026-12-23 · Accepted; changed by ADR-083 and ADR-084** (Krishna's idea and draft; sharing is mutual, 8 h by default, on the web first; details my call). Adds to ADR-043, ADR-075 and ADR-080. Partly changed by ADR-102 (the pill, and the own icon).
 **Context:** Friends on the water want to see each other on the map. Until now nobody's position left their device, there are no accounts (ADR-048), and the site was static files only.
 **Decision:**
 - A group is a link, `#live=<secret>.<end>`: 128 random bits and the time it ends (2, 8 or 24 h). Opening it only asks; nothing connects before "Join and share" and a first position. To see others you share too.
@@ -971,7 +971,7 @@ Measured on `duxbury-hmb`: steps across block edges in fill pixels went from med
 **Alternatives:** the newest release with the old one under it: keeps both, but also keeps what NOAA removed on purpose; worth a look if a later release brings new surveys.
 
 ## ADR-094 — Recording tracks on the web, while the page is open
-**2026-12-28 · Accepted** (Krishna; details my call). Step 2 of ADR-088, on the store of ADR-089 and ADR-092.
+**2026-12-28 · Accepted** (Krishna; details my call). Step 2 of ADR-088, on the store of ADR-089 and ADR-092. Partly changed by ADR-102 (the pill).
 **Context:** A web page gets no positions while the phone is locked or another app is in front, and iOS may reload it on the way back.
 **Decision:**
 - **Stored as it goes:** new points every 5 s and when the page is hidden, as a track marked `open`, which the list and the map leave out until it is stopped. A reload in the same tab within 3 hours goes on by itself (still paused if it was paused); otherwise the unfinished track is offered at the next visit: continue, save or delete.
@@ -1072,3 +1072,19 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Tried** on simulated 4-hour tracks at 1 and 3 kn (GPS wander of 2 to 4 m): 155 to 250 points an hour instead of 3,600, in about 10 ms; measured again from those, the distance is within 1%. Not yet on a real trip.
 **Consequences:** The points left out are gone, with their speeds. A track restored from a GPX file on another device is measured from the points left, so its distance and top speed can be a little lower. At anchor the GPS's wander keeps more points than the line needs.
 **Alternatives:** a point every 5 or 10 m while recording: simpler, but it cuts corners over a small spot and keeps points straight stretches don't need.
+
+## ADR-102 — One own position, and a bar at the bottom with a Record button
+**2026-12-29 · Accepted** (Krishna: an obvious way to start, an arrowhead, a course line, less ticking, no pills; details my call). Changes ADR-080, ADR-082 and ADR-094.
+**Context:** Recording was started from the Marks and tracks list, where nobody looks for it, and didn't show where the user is. The location button, recording and live sharing each had a GPS watch and a look of their own. Two pills covered the top left, one with ticking seconds.
+**Decision:**
+- **One GPS watch** (`ui/gps.ts`), on while the location button, a recording or live sharing needs it. While it is on, the user's own marker shows.
+- **Marker:** an arrowhead from 1 kn (until below 0.7), else a dot; gray after 35 s without a position. While sharing it has a ring in the colour the others see, instead of a disc with initials.
+- **Course line:** the course over ground, smoothed over about 3 s, to the edge of the screen, with a dot where it leads in 10 minutes. Not a heading: GPS doesn't know where the bow points.
+- **Location button:** an arrow, filled while the map follows. A press turns the location on and follows; dragging, or going to a mark, stops the following but leaves the location on; zooming doesn't stop it. A press while following turns the location off, unless something else needs it. Replaces MapLibre's `GeolocateControl`.
+- **Bar at the bottom:** speed, course (true) and charted depth while the location is on; the Record button, which becomes time and distance; the number of people while sharing. On phones the Record button is always there; on computers the bar shows only when there is something in it. Starting a recording makes the map follow.
+- **Depth is called "charted":** at MLLW, without the tide. None on land or when the position is rougher than 100 m.
+- **Time:** seconds for the first minute, then minutes. The seconds came from the clock, not the GPS; now the red dot pulses with each position recorded.
+
+**Consequences:** On phones something is always on the map besides the buttons. Low-confidence depths aren't marked as such in the bar; a tap on the map still says so.
+**Alternatives:** turning the map to the phone's compass: needs a permission on iOS, unreliable near metal and magnets, meaningless in a pocket. Travel-up: left for later, as the relief's shading is part of the tiles, and light from below can make reefs look like holes; to be tried first.
+**Next:** trimming a track; reminders to start and to stop; then travel-up.

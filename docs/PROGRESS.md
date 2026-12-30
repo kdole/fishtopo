@@ -7,11 +7,12 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 154 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 162 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-29: one own position (arrowhead, course line, new location button) and a bar at the bottom with Record, speed, course, charted depth and sharing, instead of the pills (ADR-102): pushed, live once Krishna approves the deploy. To try on a real iPhone, on the water: following, the arrow while drifting, the bar's height above Safari's toolbar, battery. Next: trim, reminders, travel-up.
 - 2026-12-29: ADR-096 to ADR-101 pushed; live once Krishna approves the deploy. Then try the mark and track forms and a recording on a real iPhone.
 - 2026-12-29: recorded tracks are thinned when saved, to 2.5 m (ADR-101). To check on a real trip: how many points are left.
 - 2026-12-29: a dashed line across a track's gaps of up to 15 minutes and half a mile, also while recording (ADR-100).
@@ -36,7 +37,7 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - 2026-12-23: live location sharing (ADR-082), Layers sheet (ADR-080), audit before launch (ADR-081), deploys need approval (ADR-075), checks before publishing (ADR-077).
 
 ## To check
-- On real phones, before a wider launch (ADR-072): iPhone and Android on mobile data; the course triangle while moving; the sheet's swipe down in Safari; how long a first visit takes on an iPhone 13 (~7 s before ADR-065).
+- On real phones, before a wider launch (ADR-072): iPhone and Android on mobile data; the sheet's swipe down in Safari; how long a first visit takes on an iPhone 13 (~7 s before ADR-065).
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next

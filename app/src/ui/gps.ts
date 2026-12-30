@@ -1,4 +1,5 @@
-/** The device's position as it moves, and the screen kept on meanwhile: for live sharing (ADR-082) and recording (ADR-094). */
+/** The device's position as it moves, and the screen kept on meanwhile: for the
+ * user's own marker (ADR-102), live sharing (ADR-082) and recording (ADR-094). */
 import { type Fix, speedAndCourse } from "../lib/live";
 
 const ASK_AFTER_MS = 25_000; // without news
@@ -11,8 +12,40 @@ export interface Moving extends Fix {
   own: { speed: number; course: number }; // NaN: not given
 }
 
-/** Follows the GPS. */
-export function followGps(onFix: (f: Moving) => void, onError: (e: GeolocationPositionError) => void) {
+interface Follower {
+  onFix: (f: Moving) => void;
+  onError: (e: GeolocationPositionError) => void;
+}
+/** Told of everything without keeping the GPS on. */
+interface Observer {
+  started(): void;
+  fix(f: Moving): void;
+  stopped(): void;
+}
+const followers = new Set<Follower>();
+const observers = new Set<Observer>();
+let gps: { again(): void; stop(): void } | null = null;
+
+export const observeGps = (o: Observer) => void observers.add(o);
+
+/** Follows the GPS, until the function it returns is called. All share one watch, on while anyone follows. */
+export function followGps(onFix: Follower["onFix"], onError: Follower["onError"]) {
+  const me: Follower = { onFix, onError };
+  followers.add(me);
+  if (gps) gps.again(); // so that a newcomer needn't wait until the device moves
+  else {
+    gps = watchGps();
+    for (const o of observers) o.started();
+  }
+  return () => {
+    if (!followers.delete(me) || followers.size) return;
+    gps?.stop();
+    gps = null;
+    for (const o of observers) o.stopped();
+  };
+}
+
+function watchGps() {
   const options = { enableHighAccuracy: true, maximumAge: 0 };
   let recent: Fix[] = [];
   let last = Date.now();
@@ -23,27 +56,34 @@ export function followGps(onFix: (f: Moving) => void, onError: (e: GeolocationPo
     last = f.t;
     recent = recent.filter((r) => f.t - r.t < 30_000);
     const given = (v: number | null) => (v !== null && v >= 0 ? v : NaN); // some give -1 for unknown
-    onFix({ ...f, ...speedAndCourse(c, recent, f), own: { speed: given(c.speed), course: given(c.heading) } });
+    const moving: Moving = { ...f, ...speedAndCourse(c, recent, f), own: { speed: given(c.speed), course: given(c.heading) } };
     recent.push(f);
+    for (const o of observers) o.fix(moving);
+    for (const x of [...followers]) if (followers.has(x)) x.onFix(moving);
   };
-  const failed = (e: GeolocationPositionError) => void (stopped || onError(e));
+  const failed = (e: GeolocationPositionError) => {
+    if (!stopped) for (const x of [...followers]) if (followers.has(x)) x.onError(e);
+  };
   let watch = navigator.geolocation.watchPosition(got, failed, options);
+  const again = () => {
+    navigator.geolocation.clearWatch(watch);
+    watch = navigator.geolocation.watchPosition(got, failed, options);
+  };
   // Some browsers report only changes: ask, so that someone at anchor doesn't look lost.
   const ask = setInterval(() => {
     if (Date.now() - last >= ASK_AFTER_MS) navigator.geolocation.getCurrentPosition(got, failed, { ...options, timeout: 20_000 });
   }, ASK_EVERY_MS);
   // iOS can leave a watch dead after the phone was locked.
-  const onVisible = () => {
-    if (document.visibilityState !== "visible") return;
-    navigator.geolocation.clearWatch(watch);
-    watch = navigator.geolocation.watchPosition(got, failed, options);
-  };
+  const onVisible = () => void (document.visibilityState === "visible" && again());
   document.addEventListener("visibilitychange", onVisible);
-  return () => {
-    stopped = true;
-    navigator.geolocation.clearWatch(watch);
-    clearInterval(ask);
-    document.removeEventListener("visibilitychange", onVisible);
+  return {
+    again,
+    stop() {
+      stopped = true;
+      navigator.geolocation.clearWatch(watch);
+      clearInterval(ask);
+      document.removeEventListener("visibilitychange", onVisible);
+    },
   };
 }
 

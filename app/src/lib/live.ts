@@ -25,8 +25,8 @@ export interface Keys {
 }
 
 export const MAX_NAME = 24;
-const MS_PER_KN = 1852 / 3600;
-const MIN_COURSE_MS = MS_PER_KN; // 1 kn: below it a GPS course is mostly noise
+export const MS_PER_KN = 1852 / 3600;
+export const MIN_COURSE_MS = MS_PER_KN; // 1 kn: below it a GPS course is mostly noise
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
