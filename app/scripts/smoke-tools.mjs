@@ -782,6 +782,74 @@ if (!o.part || o.part === "record") {
   check((await tracks()).filter((x) => !x.open).length === 2, "an unfinished track can be saved in the next visit");
   await third.close();
   await wipe();
+
+  // Trim (ADR-103): an hour on the water, then 20 minutes inland with the recording left on
+  await page.reload();
+  await ready();
+  const t0 = Date.parse("2026-12-20T18:00:00Z");
+  const trip = Array.from({ length: 161 }, (_, i) => {
+    const lon = i <= 120 ? -122.53 + (i / 120) * 0.02 : -122.51 + ((i - 120) / 40) * 0.05;
+    return `<trkpt lat="37.6" lon="${lon.toFixed(6)}"><time>${new Date(t0 + i * 30_000).toISOString()}</time></trkpt>`;
+  });
+  await page.click('button[title="Marks and tracks"]');
+  await importGpx("trip.gpx", `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Trip</name><trkseg>${trip.join("")}</trkseg></trk></gpx>`);
+  await page.click(".mark-list >> text=Trip").catch(() => page.click(".library >> text=Trip"));
+  await page.click("#readout >> text=Trim");
+  const suggestion = await page.waitForSelector(".suggest:not([hidden])").then((b) => b.textContent(), () => "none");
+  const [, landed] = /: 10:00 AM.* to (1[01]:\d\d) AM/.exec(suggestion) ?? [];
+  check(landed >= "11:00" && landed <= "11:06", `the time on the water is suggested: ${suggestion}`);
+  await targets("trim");
+  check(await page.isDisabled("#sheet >> text=/^Trim$/"), "nothing to trim yet");
+  // Dragged by its handle, a little downwards too: the sheet must stay
+  const s = await page.locator(".trim-slider").boundingBox();
+  await page.mouse.move(s.x + s.width, s.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(s.x + s.width / 2, s.y + 44, { steps: 6 });
+  await page.mouse.up();
+  const ends = () => page.$$eval(".trim-end b", (b) => b.map((x) => x.textContent).join(" – "));
+  check(/^10:00 AM.* – 10:(39|40|41) AM/.test(await ends()), `the end can be dragged: ${await ends()}`);
+  await page.click('[aria-label="Start later"]');
+  await page.click('[aria-label="Start later"]');
+  check((await ends()).startsWith("10:01"), "the start goes a point at a time");
+  await page.click(".suggest");
+  await shot("trim");
+  await page.click("#sheet >> text=/^Trim$/");
+  await page.waitForSelector("#readout >> text=Undo");
+  const [cutTo] = await tracks();
+  const have = async () => (await entries("points")).reduce((n, b) => n + b.data.length / 6, 0);
+  check(cutTo.count < 135 && cutTo.count === (await have()) && cutTo.end < t0 + 67 * 60_000 && cutTo.distance < 2600, `trimmed: ${cutTo.count} points, ${Math.round(cutTo.distance)} m`);
+  const east = () => page.evaluate(() => Math.max(...window.__fishtopoMap.getSource("tracks").serialize().data.features.flatMap((f) => f.geometry.coordinates.map((c) => c[0]))));
+  check((await east()) < -122.5, "on the map too");
+  await shot("trimmed");
+  await page.click("#readout >> text=Undo");
+  await page.waitForSelector("#readout >> text=Undo", { state: "detached" });
+  const [back] = await tracks();
+  check(back.count === 161 && (await have()) === 161 && (await east()) > -122.47, "undone, points and all");
+  await page.click("#readout >> text=Trim");
+  await page.click("#sheet >> text=Cancel");
+  await page.waitForSelector("#sheet", { state: "hidden" });
+  const preview = await page.evaluate(() => window.__fishtopoMap.getSource("trim").serialize().data.features.length);
+  check(preview === 0 && (await page.isVisible("#readout")) && (await tracks())[0].count === 161, "Cancel changes nothing");
+  // The same as a recording left on, stopped at home: its card says so
+  await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const r = indexedDB.open("fishtopo");
+        r.onsuccess = () => {
+          const t = r.result.transaction("tracks", "readwrite");
+          const s = t.objectStore("tracks");
+          s.getAll().onsuccess = (ev) => s.put({ ...ev.target.result.find((x) => !x.deleted), open: true });
+          t.oncomplete = () => (r.result.close(), ok());
+        };
+      }),
+  );
+  await page.reload();
+  await ready();
+  await page.click("#sheet .row >> text=Save");
+  const said = await page.waitForSelector("#readout >> text=/The last 1[4-9] min are on land/").then(() => true, () => false);
+  check(said, `a recording that ends on land says so: ${await page.textContent("#readout-body")}`);
+  await targets("card of a track to trim");
+  await wipe();
 }
 
 if (!o.part || o.part === "view") {

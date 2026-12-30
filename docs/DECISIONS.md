@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080, 102
-- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102
+- **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087
 - **Live location:** 082, 083, 084, 102
 - **Docs and checks:** 086
@@ -1088,3 +1088,14 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Consequences:** On phones something is always on the map besides the buttons. Low-confidence depths aren't marked as such in the bar; a tap on the map still says so.
 **Alternatives:** turning the map to the phone's compass: needs a permission on iOS, unreliable near metal and magnets, meaningless in a pocket. Travel-up: left for later, as the relief's shading is part of the tiles, and light from below can make reefs look like holes; to be tried first.
 **Next:** trimming a track; reminders to start and to stop; then travel-up.
+
+## ADR-103 — Trimming a track's ends
+**2026-12-29 · Accepted** (Krishna: a way to cut off the drive home; details my call). A track's points could not be changed before.
+**Decision:**
+- **"Trim" on a track's card,** also of an imported one: a line with two handles, − and + for a point at a time, what goes in gray on the map. Start and end only, nothing from the middle.
+- **"Only the time on the water"** is offered when there is some: from the depth tiles, looking inwards from each end for a minute in a row on water. Faster than 35 kn over water counts as a bridge. An end is only cut if there is land right beside that water, so not where our depths end, and only from 2 minutes on. After a recording stops, its card says how long its end is on land. Nothing is cut without a tap.
+- **The points cut off are deleted** (`store.reshape`: points and numbers in one transaction; name, folder and colour as they are now). **Undo** on the card until it is closed.
+- **All numbers are worked out again** from the points left, or the drive's top speed would stay. A recorded track has been thinned (ADR-101), so they can be a little lower than before.
+**Consequences:** Trimming goes to the nearest stored point, at most 30 s off in a recorded track. The suggestion downloads the depth tiles along the way. An older GPX file with ids doesn't bring the cut part back while the track is here (ADR-096); one without ids adds the whole track again.
+**Alternatives:** hiding the ends and keeping the points: a way back at any time, but every reader and export would have to know. Stopping the recording by itself on land: a stop on a beach would end the trip.
+**Next:** reminders to start and to stop, which can use the same test for water.

@@ -7,12 +7,13 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 162 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 168 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-29: one own position (arrowhead, course line, new location button) and a bar at the bottom with Record, speed, course, charted depth and sharing, instead of the pills (ADR-102): pushed, live once Krishna approves the deploy. To try on a real iPhone, on the water: following, the arrow while drifting, the bar's height above Safari's toolbar, battery. Next: trim, reminders, travel-up.
+- 2026-12-29: Trim on a track's card: two handles, "Only the time on the water", Undo (ADR-103): pushed, live once Krishna approves the deploy. To try on a real iPhone: dragging the handles, and the suggestion on a real trip.
+- 2026-12-29: one own position (arrowhead, course line, new location button) and a bar at the bottom with Record, speed, course, charted depth and sharing, instead of the pills (ADR-102): live. To try on a real iPhone, on the water: following, the arrow while drifting, the bar's height above Safari's toolbar, battery. Next: reminders, travel-up.
 - 2026-12-29: ADR-096 to ADR-101 pushed; live once Krishna approves the deploy. Then try the mark and track forms and a recording on a real iPhone.
 - 2026-12-29: recorded tracks are thinned when saved, to 2.5 m (ADR-101). To check on a real trip: how many points are left.
 - 2026-12-29: a dashed line across a track's gaps of up to 15 minutes and half a mile, also while recording (ADR-100).
@@ -30,11 +31,6 @@ _Last updated: 2026-12-29. Current state only; the dated log is in [archive/prog
 - 2026-12-27: marks moved from `localStorage` to IndexedDB (ADR-089); live, Krishna's marks moved over.
 - 2026-12-27: order of work changed: tracks and marks on the web before the apps, no live updates at first (ADR-088).
 - 2026-12-27: the coastline is downloaded once instead of twice in WebKit (ADR-087); live, checked in Safari (Krishna).
-- 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
-- 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
-- 2026-12-25: R2 cleaned up, 17.6 → 4.6 GB; `fishtopo prune` (ADR-085).
-- 2026-12-24: live sharing reviewed for security and bugs, fixed, live, tried on two phones (ADR-083, ADR-084).
-- 2026-12-23: live location sharing (ADR-082), Layers sheet (ADR-080), audit before launch (ADR-081), deploys need approval (ADR-075), checks before publishing (ADR-077).
 
 ## To check
 - On real phones, before a wider launch (ADR-072): iPhone and Android on mobile data; the sheet's swipe down in Safari; how long a first visit takes on an iPhone 13 (~7 s before ADR-065).

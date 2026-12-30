@@ -17,7 +17,17 @@ let changes = 0; // openings and closings so far: a slide that ends after a newe
 
 export const sheetOpen = () => open;
 
+let ended: (() => void) | null = null;
+/** Run once when what is in the sheet now goes: closed, or replaced by something else. */
+export const onSheetClose = (f: () => void) => void (ended = f);
+const end = () => {
+  const f = ended;
+  ended = null;
+  f?.();
+};
+
 export function openSheet(heading: string, ...content: Node[]) {
+  end();
   title.textContent = heading;
   // A new element each time: iOS can keep the last content's `touch-action`, and then a long text wouldn't scroll.
   const next = h("div", { className: "sheet-body" }, ...content);
@@ -39,6 +49,7 @@ export function openSheet(heading: string, ...content: Node[]) {
 export function closeSheet() {
   if (!open) return;
   open = false;
+  end();
   const change = ++changes;
   sheet.inert = true; // taps go to the map while it slides away
   sheet.classList.remove("open");
@@ -64,7 +75,7 @@ let drag: { id: number; from: number; y: number; t: number; speed: number; movin
 sheet.addEventListener("pointerdown", (ev) => {
   const at = ev.target as Element;
   const onHeader = header.contains(at) && !close.contains(at);
-  const onBody = ev.pointerType === "touch" && body.contains(at) && body.classList.contains("fits") && !at.closest('[type="text"], [type="date"], textarea');
+  const onBody = ev.pointerType === "touch" && body.contains(at) && body.classList.contains("fits") && !at.closest('[type="text"], [type="date"], [type="range"], textarea');
   if (!ev.isPrimary || ev.button !== 0 || !(onHeader || onBody)) return;
   drag = { id: ev.pointerId, from: ev.clientY, y: ev.clientY, t: ev.timeStamp, speed: 0, moving: false };
 });

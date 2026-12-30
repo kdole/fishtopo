@@ -32,7 +32,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
   font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,0.16); border: 0; border-radius: 8px;
   min-height: 48px; padding: 0 10px; cursor: pointer;
 }
-#readout-actions button { padding: 0 8px; } /* four in a row on a 360 px phone */
+#readout-actions button { padding: 0 8px; min-width: 48px; } /* four in a row on a 360 px phone */
 #measure button:disabled { opacity: 0.4; cursor: default; }
 #measure {
   position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
@@ -169,6 +169,27 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
   display: block; font: inherit; font-size: 13px; min-height: 48px; padding: 0; border: 0; background: none; color: #9cf; cursor: pointer;
   text-align: left; white-space: normal; overflow-wrap: anywhere;
 }
+/* Trim (ADR-103): two sliders on one line, of which only the handles can be touched */
+.trim-slider { position: relative; height: 48px; margin: 0 2px; }
+.trim-slider::before, .trim-slider i { content: ""; position: absolute; top: 21px; height: 6px; border-radius: 3px; }
+.trim-slider::before { left: 0; right: 0; background: #c3c8ce; }
+.trim-slider i { background: #14406e; }
+.trim-slider input { position: absolute; inset: 0 -24px; width: calc(100% + 48px); height: 48px; margin: 0; appearance: none; -webkit-appearance: none; background: none; pointer-events: none; touch-action: none; }
+.trim-slider input::-webkit-slider-runnable-track { height: 48px; background: none; }
+.trim-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 48px; height: 48px; border: 0; pointer-events: auto; cursor: grab;
+  background: radial-gradient(circle, #14406e 0 9px, #fff 10px 12px, #14406e 13px, transparent 14px);
+}
+.trim-slider input::-moz-range-thumb {
+  width: 48px; height: 48px; border: 0; pointer-events: auto; cursor: grab;
+  background: radial-gradient(circle, #14406e 0 9px, #fff 10px 12px, #14406e 13px, transparent 14px);
+}
+.trim-slider input:focus-visible { outline: 2px solid #4a90d9; }
+.sheet-body:has(.trim-slider) { padding-left: 26px; padding-right: 26px; }
+.trim-end span { flex: 1; font-variant-numeric: tabular-nums; }
+.sheet-body .row.trim-end button { font-size: 20px; }
+.sheet-body .suggest { font: inherit; min-height: 48px; padding: 0 12px; border: 1px solid #14406e; border-radius: 8px; background: #eaf1fb; color: #14406e; cursor: pointer; }
+.sheet-body .suggest[hidden] { display: none; }
 .sun-times { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 0; }
 .sun-times dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 /* Tapped spot: red crosshair and centre dot on a white edge so it shows on every depth colour */

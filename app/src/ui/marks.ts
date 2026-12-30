@@ -1,7 +1,7 @@
 /** Marks and tracks on the map, and their forms (ADR-049, ADR-092). The list is in library.ts. */
 import { type ExpressionSpecification, type GeoJSONSource, LngLat, type Map as MlMap } from "maplibre-gl";
 import { formatLatLon } from "../lib/coords";
-import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, isToday, type Item, averageSpeed, formatDuration, gapsIn, newId, nextLook, type Segment, type Track, TYPE_COLORS } from "../lib/library";
+import { colorOf, COLORS, type Folder, folderOf, hexOf, inkOn, isShown, isToday, type Item, averageSpeed, formatDuration, gapsIn, newId, nextLook, measureTrack, type Segment, type Track, TYPE_COLORS } from "../lib/library";
 import { dateOf, isMarkType, type Mark, MARK_TYPES, type MarkType, nameAs, nextName, typeOf } from "../lib/marks";
 import { MARK_PATHS } from "../lib/markpaths";
 import { browserStore, isOutdated, type Stored } from "../lib/store";
@@ -17,6 +17,9 @@ import { refOf, trackLine, wireList } from "./library";
 import { positionNow } from "./position";
 import { wireRecorder } from "./record";
 import { closeSheet, openSheet } from "./sheet";
+import { addTrimLayers, openTrim } from "./trim";
+import type { Depths } from "../lib/depths";
+import { onWater } from "../lib/trim";
 
 const store = browserStore();
 
@@ -84,12 +87,14 @@ export interface View {
   dismiss(): void;
 }
 
-export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
+export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar, depths: Depths): Marks {
   let lib: Stored = { marks: [], tracks: [], folders: [], open: [], unreadable: 0 }; // unreadable entries are left as they are
   let peek: string | null = null; // the item opened from the list: drawn even if hidden, until its card is closed
   let locating: AbortController | null = null; // while waiting for a position to save
   let fresh: { id: string; text: string } | null = null; // saved by saveHere, until its readout is closed
-  const points = new Map<string, Segment[]>(); // of the tracks drawn so far; a track's points never change
+  const points = new Map<string, Segment[]>(); // of the tracks drawn so far
+  /** Which points a track has: a trim, here or in another tab, changes them (ADR-103). */
+  const shape = (t: Track) => [t.count, t.start, t.end, ...t.bbox].join();
   const none = { type: "FeatureCollection" as const, features: [] };
   map.addSource("tracks", { type: "geojson", data: none });
   const round = { "line-cap": "round", "line-join": "round" } as const;
@@ -143,7 +148,9 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
     const tracks = drawn(lib.tracks);
     const missing = tracks.map((t) => t.id).filter((t) => !points.has(t));
     try {
-      if (missing.length) for (const [t, segments] of await store.points(missing)) points.set(t, segments);
+      const read = missing.length ? await store.points(missing) : [];
+      if (id !== drawing) return; // read before a trim, maybe
+      for (const [t, segments] of read) points.set(t, segments);
     } catch (e) {
       console.error("tracks can't be read", e); // those that could be are drawn
     }
@@ -176,8 +183,10 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
     }
     if (id < shown) return; // a later look came back first
     shown = id;
+    const shapes = new Map(lib.tracks.map((t) => [t.id, shape(t)]));
     lib = now;
-    for (const t of points.keys()) if (!lib.tracks.some((x) => x.id === t)) points.delete(t);
+    const same = new Set(lib.tracks.filter((t) => shapes.get(t.id) === shape(t)).map((t) => t.id));
+    for (const t of points.keys()) if (!same.has(t)) points.delete(t);
     void draw();
     list.redraw();
   };
@@ -208,7 +217,10 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
     async finished(id) {
       await refresh();
       const t = lib.tracks.find((x) => x.id === id);
-      if (t) openTrack(t);
+      if (!t) return;
+      const line = h("div", { className: "nav" });
+      openTrack(t, [line]);
+      void landTime(t).then((text) => (line.textContent = text));
     },
     say: (text) => view.card([h("div", { role: "alert", className: "nav" }, text)], []),
   });
@@ -227,6 +239,7 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
       setPeek(i.id);
     },
   });
+  addTrimLayers(map);
   void refresh();
   // At midnight today's tracks become yesterday's.
   setInterval(() => {
@@ -371,15 +384,52 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
   }
 
   /** The whole track on screen, clear of the card and the buttons on the right. */
-  function openTrack(t: Track) {
+  function openTrack(t: Track, more: HTMLElement[] = []) {
     const [w, s, e, n] = t.bbox;
-    trackCard(t);
+    trackCard(t, more);
     const { clientHeight, clientWidth } = map.getContainer();
     const padding = { top: Math.min(60, clientHeight * 0.1), bottom: Math.min(230, clientHeight * 0.4), left: Math.min(40, clientWidth * 0.1), right: 70 };
     map.fitBounds([w, s, e, n], { padding, maxZoom: 16, animate: false });
   }
 
-  function trackCard(t: Track) {
+  /** For a recording left on after landing: how long, to say so beside the Trim button. */
+  async function landTime(t: Track): Promise<string> {
+    try {
+      const all = ((await store.points([t.id])).get(t.id) ?? []).flat();
+      const only = await onWater(all, (p) => depths({ lng: p.lon, lat: p.lat }));
+      if (!only || only[1] === all.length - 1) return "";
+      return `The last ${formatDuration(all.at(-1)!.t - all[only[1]]!.t)} are on land: Trim can cut them off.`;
+    } catch {
+      return ""; // offline
+    }
+  }
+
+  async function trim(t: Track) {
+    let segments: Segment[];
+    try {
+      segments = (await store.points([t.id])).get(t.id) ?? [];
+    } catch (e) {
+      console.error(e);
+      return alert("Couldn't read the track. Reload the page and try again.");
+    }
+    const reshape = async (to: Segment[], numbers: Parameters<typeof store.reshape>[1], more: (now: Track) => [HTMLElement[], HTMLButtonElement[]]) => {
+      const r = await change(store.reshape(t.id, numbers, to));
+      if (!r) return false;
+      await refresh();
+      const now = lib.tracks.find((x) => x.id === t.id);
+      if (now) trackCard(now, ...more(now));
+      else view.dismiss(); // deleted in another tab
+      return true;
+    };
+    openTrim(map, t, segments, depths, (kept) =>
+      reshape(kept, measureTrack(kept), () => [
+        [h("div", { className: "nav", role: "status" }, "Trimmed")],
+        [button("Undo", () => void reshape(segments, t, () => [[], []]))],
+      ]),
+    );
+  }
+
+  function trackCard(t: Track, more: HTMLElement[] = [], buttons: HTMLButtonElement[] = []) {
     const item: Item & { kind: "track" } = { kind: "track", ...t };
     const times = t.start !== null && t.end !== null ? [h("div", {}, formatSpan(new Date(t.start), new Date(t.end)))] : [];
     const average = averageSpeed(t);
@@ -388,8 +438,8 @@ export function wireMarks(map: MlMap, view: View, here: Here, bar: Bar): Marks {
       ...(t.maxSpeed !== undefined ? [`max ${formatSpeed(t.maxSpeed)}`] : []),
     ].join(" · ");
     view.card(
-      [h("div", {}, h("b", {}, t.name)), h("div", {}, trackLine(item)), ...times, ...(speeds ? [h("div", {}, speeds)] : []), ...(t.note ? [h("div", { className: "nav note" }, t.note)] : [])],
-      [button("Edit track", () => editTrack(t))],
+      [h("div", {}, h("b", {}, t.name)), h("div", {}, trackLine(item)), ...times, ...(speeds ? [h("div", {}, speeds)] : []), ...(t.note ? [h("div", { className: "nav note" }, t.note)] : []), ...more],
+      [button("Edit track", () => editTrack(t)), ...(t.count > 2 ? [button("Trim", () => void trim(t))] : []), ...buttons],
     );
     setPeek(t.id);
   }

@@ -1,6 +1,6 @@
 /** Where marks, tracks and folders are kept (ADR-089, ADR-092): IndexedDB, behind an async interface that the
  * apps can fill with native storage. */
-import { type Added, asFolder, asTrack, type Folder, type Library, type NewTrack, ownColors, type Segment, type Track } from "./library";
+import { type Added, asFolder, asTrack, type Folder, type Library, type Measured, type NewTrack, ownColors, type Segment, type Track } from "./library";
 import { asMark, type Filed, type Mark, movedMarks, readOldMarks } from "./marks";
 
 export type Kind = keyof Library;
@@ -16,6 +16,8 @@ export type Undo = (Ref & { changed: string; before: unknown })[];
 export type Chunk = { seg: number; points: Segment };
 
 export interface Store {
+  /** Give a track other points and the numbers that go with them (ADR-103), whatever else of it has changed. False if it was deleted meanwhile. */
+  reshape(id: string, numbers: Measured, segments: Segment[]): Promise<boolean>;
   /** Everything but the tracks' points, and how many entries couldn't be read (those stay stored as they are). */
   load(): Promise<Stored>;
   /** The points of these tracks. */
@@ -304,6 +306,19 @@ export function browserStore(): Store {
         for (const b of toBatches(track.id, segments.map((points, seg) => ({ seg, points })))) s.points.put(b);
       });
       changed();
+    },
+    async reshape(id, { start, end, distance, count, bbox, moving, maxSpeed }, segments) {
+      const there = await run("readwrite", async (s) => {
+        const old = (await done(s.tracks.get(id))) as Track | undefined;
+        if (!old || isDeleted(old)) return false;
+        const { moving: _m, maxSpeed: _s, ...rest } = old;
+        s.tracks.put({ ...rest, start, end, distance, count, bbox, ...(moving !== undefined && { moving }), ...(maxSpeed !== undefined && { maxSpeed }), changed: new Date().toISOString() });
+        s.points.delete(batchesOf(id));
+        for (const b of toBatches(id, segments.map((points, seg) => ({ seg, points })))) s.points.put(b);
+        return true;
+      });
+      changed();
+      return there;
     },
     async remove(refs) {
       await run("readwrite", async (s) => {

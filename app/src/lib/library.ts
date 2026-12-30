@@ -105,7 +105,7 @@ export function asTrack(r: unknown): Track | null {
   return ok ? (t as Track) : null;
 }
 
-type Measured = Pick<Track, "start" | "end" | "distance" | "count" | "bbox" | "moving" | "maxSpeed">;
+export type Measured = Pick<Track, "start" | "end" | "distance" | "count" | "bbox" | "moving" | "maxSpeed">;
 const STILL_SPEED = 0.257; // m/s: 0.5 kn
 const MIN_STEP = 5; // m
 const MAX_STEP = 50;

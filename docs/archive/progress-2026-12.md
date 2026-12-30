@@ -185,3 +185,10 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
    - Smoke on the live site failed ~1 run in 3 (Chromium and WebKit): "The source image could not be decoded". Cause: the browser handed back a cut-off range (2,116 of a photo tile's 12,094 bytes; R2 sends them all), likely from a cache entry of a request cancelled while the test flips Photo/Topo. Fixed with `WholeSource` (ADR-066 update), live: 6/6 smoke runs pass on a local build against live data. The console warns `… asking again` when it happens.
    - First visit on an iPhone 13: ~7 s before ADR-065; to hear back from Krishna after the fixes.
    - Local state: scratch helpers in `pipeline/data/scratch/` (`run_stage.sh` stage queue, `gmrt_prefetch.py`, `app-scripts/` with a drag profiler and screenshot scripts: run them from `app/` so Playwright resolves); old relief without z6–9 kept as `data/scratch/bathy-relief-z10.pmtiles` (delete when happy).
+
+## Recent, 2026-12-23 → 25 (moved from PROGRESS 2026-12-29)
+- 2026-12-25: docs and instructions reorganized, pipeline checks in CI (ADR-086).
+- 2026-12-25: data-sources.md starts with a table of every published source and its licence; licences of the NOAA surveys and all CSMP areas confirmed.
+- 2026-12-25: R2 cleaned up, 17.6 → 4.6 GB; `fishtopo prune` (ADR-085).
+- 2026-12-24: live sharing reviewed for security and bugs, fixed, live, tried on two phones (ADR-083, ADR-084).
+- 2026-12-23: live location sharing (ADR-082), Layers sheet (ADR-080), audit before launch (ADR-081), deploys need approval (ADR-075), checks before publishing (ADR-077).

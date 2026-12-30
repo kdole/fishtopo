@@ -184,7 +184,7 @@ async function main() {
     addLayers(map, manifest, url);
     wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
-    tools.marks = wireMarks(map, readout, here, bar);
+    tools.marks = wireMarks(map, readout, here, bar, depths);
     tools.measure = wireMeasure(map);
     here.addLayers(); // over all the others
     if (view?.pin) readout.showWhenDrawn(toLngLat(view.pin));
