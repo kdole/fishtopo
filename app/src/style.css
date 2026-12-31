@@ -1,6 +1,10 @@
 /* No bouncing of the page itself: on iOS the sheets don't scroll while it settles */
 html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: system-ui, -apple-system, sans-serif; }
-#map { position: absolute; inset: 0; }
+/* Past the visible part above and below, behind the bars of Safari on an iPhone; 0 elsewhere (ADR-110) */
+:root { --over-top: 0px; --over-bottom: 0px; }
+#map { position: absolute; inset: 0 0 auto; height: calc(100% + var(--over-top) + var(--over-bottom)); }
+html.over { overflow: hidden; } /* scrolled by --over-top, and it stays there (fullscreen.ts) */
+.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right { top: var(--over-top); }
 #notice { max-width: 320px; box-sizing: border-box; border: 0; border-radius: 14px; padding: 16px; color: #222; font-size: 15px; line-height: 1.4; }
 #notice::backdrop { background: rgba(0,0,0,0.4); }
 #notice h2 { font-size: 18px; margin: 0; color: #a33; }
@@ -19,7 +23,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 .maplibregl-ctrl-attrib a[href="#sources"] { position: relative; padding: 18px 8px; margin: 0 -8px; }
 .maplibregl-ctrl-attrib .nfn { color: #a33; }
 #readout {
-  position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2;
+  position: fixed; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2;
   background: rgba(20,40,70,0.9); color: #fff; padding: 6px 12px; border-radius: 14px; font-size: 14px;
   white-space: nowrap; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
 }
@@ -35,12 +39,16 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #readout-actions button { padding: 0 8px; min-width: 48px; } /* four in a row on a 360 px phone */
 #measure button:disabled { opacity: 0.4; cursor: default; }
 #measure {
-  position: absolute; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
+  position: fixed; bottom: calc(64px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
   background: rgba(20,40,70,0.9); color: #fff; padding: 6px 6px 6px 12px; border-radius: 14px; font-size: 14px;
   width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 6px;
 }
 #measure[hidden], body.sheet-open #measure, body.sheet-open #readout { display: none; }
 .measure-text { margin-right: 6px; }
+/* The map shows through what lies on it: the same for the buttons, the folded ⓘ and the scale bar. Unfolded, the ⓘ's text needs its white */
+:root { --see-through: rgba(255,255,255,0.75); }
+.maplibregl-ctrl-group, .maplibregl-ctrl-scale, .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background-color: var(--see-through); }
+.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button { background-color: transparent; } /* MapLibre's is a second half-white layer */
 .maplibregl-ctrl-scale { font-size: 14px; font-weight: 600; line-height: 20px; color: #222; }
 .tools button { display: grid; place-items: center; }
 /* MapLibre's are 29 px, with 20 px icons in ours */
@@ -234,7 +242,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 :is(#land-switch, #water-switch) button[aria-pressed="true"] { background: #14406e; color: #fff; }
 /* What the water's colours stand for (ADR-108). Taps go through it, and the reminders may cover it. */
 #water-key {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 1; box-sizing: border-box; pointer-events: none;
+  position: fixed; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 1; box-sizing: border-box; pointer-events: none;
   width: max-content; max-width: min(230px, calc(100vw - 80px)); padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.9); color: #222; font-size: 13px; line-height: 17px;
 }
 #water-key[hidden], #water-key [hidden] { display: none; }
@@ -245,7 +253,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #water-key.warn { background: #fff1d6; }
 /* The bar at the bottom (ADR-102) */
 #bar {
-  position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
+  position: fixed; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;
   display: flex; align-items: center; max-width: calc(100vw - 16px); min-height: 48px; padding: 0 4px; border-radius: 24px;
   background: rgba(20,40,70,0.9); color: #fff; font-size: 16px; white-space: nowrap;
 }
@@ -267,20 +275,20 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
 #live-status[data-ok="true"] .dot { background: #4cd964; }
 #live-status .cell { min-width: 0; }
 /* The scale bar and the ⓘ make way for it on a phone; the readout goes above all of them */
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(var(--over-bottom) + env(safe-area-inset-bottom)); }
 body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom: calc(72px + env(safe-area-inset-bottom)); }
 @media (max-width: 1100px) {
-  body:has(#bar:not([hidden])):has(.maplibregl-compact-show) .maplibregl-ctrl-bottom-right { bottom: calc(58px + env(safe-area-inset-bottom)); }
+  body:has(#bar:not([hidden])):has(.maplibregl-compact-show) .maplibregl-ctrl-bottom-right { bottom: calc(58px + var(--over-bottom) + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) {
-  body:has(#bar[data-state="wide"]:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) { bottom: calc(58px + env(safe-area-inset-bottom)); }
+  body:has(#bar[data-state="wide"]:not([hidden])) :is(.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) { bottom: calc(58px + var(--over-bottom) + env(safe-area-inset-bottom)); }
   body:has(#bar[data-state="wide"]:not([hidden])) :is(#readout, #measure) { bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
 /* A computer doesn't go out on the water: recording starts from the list there */
 @media (min-width: 641px) and (pointer: fine) { #bar[data-state="idle"] { display: none; } }
 /* Asks to record, or to stop (ADR-105) */
 #remind {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 2; box-sizing: border-box; width: min(320px, calc(100vw - 80px));
+  position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; z-index: 2; box-sizing: border-box; width: min(320px, calc(100vw - 80px));
   background: rgba(20,40,70,0.95); color: #fff; padding: 12px; border-radius: 14px; font-size: 15px; line-height: 1.35;
 }
 #remind[hidden] { display: none; }

@@ -70,8 +70,8 @@ export function openTrim(map: MlMap, track: Track, segments: Segment[], groundAt
     const p = points[span[k]!]!;
     const { x, y } = map.project([p.lon, p.lat]);
     const { clientWidth, clientHeight } = map.getContainer();
-    const free = clientHeight - sheetHeight();
-    if (x < 20 || x > clientWidth - 60 || y < 20 || y > free - 20) map.easeTo({ center: [p.lon, p.lat], offset: [0, (free - clientHeight) / 2], duration: 200 });
+    const { top = 0, bottom = 0 } = map.getPadding(); // what is off the screen (ADR-110)
+    if (x < 20 || x > clientWidth - 60 || y < top + 20 || y > clientHeight - bottom - sheetHeight() - 20) map.easeTo({ center: [p.lon, p.lat], offset: [0, -sheetHeight() / 2], duration: 200 });
   }
 
   function draw() {

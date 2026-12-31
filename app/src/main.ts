@@ -33,6 +33,7 @@ import { parseView, parseWater, viewLink } from "./lib/viewlink";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { addCredits, openAbout, showNotice } from "./ui/about";
 import { button, closeButton, h, svg } from "./ui/dom";
+import { fillScreen, keepVisible } from "./ui/fullscreen";
 import { confidenceLayers, confidenceNote } from "./ui/hatch";
 import { layersOff, switchOff, toggleLayers, wireLayers } from "./ui/layers";
 import { groundReader, landMode, landShown, loadCoast, wireLandMap } from "./ui/landmap";
@@ -169,6 +170,7 @@ async function main() {
     attributionControl: { compact: true, customAttribution: ATTRIBUTION },
   });
   (window as unknown as { __fishtopoMap: MlMap }).__fishtopoMap = map; // for scripts/smoke.mjs
+  keepVisible(map);
   retryGeojson(map);
   autoHideAttribution(map, ATTRIBUTION_SHOW_MS);
   map.touchZoomRotate.disableRotation();
@@ -748,6 +750,7 @@ document.addEventListener("click", (ev) => {
   ev.preventDefault();
   openAbout(true);
 });
+fillScreen();
 showNotice(!location.hash.startsWith("#live="));
 main().catch((err: unknown) => {
   const div = document.createElement("div");

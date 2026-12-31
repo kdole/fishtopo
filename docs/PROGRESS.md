@@ -7,11 +7,12 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 203 (2026-12-30), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 205 (2026-12-30), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
+- 2026-12-30: the map runs behind the clock and the address bar in iPhone Safari, and the buttons, ⓘ and scale bar let it show through (ADR-110). Krishna: looks great on the iPhone (over Wi-Fi). Pushed, live once Krishna approves the deploy. To try once live: following while recording.
 - 2026-12-30: contours for deep water and the wide view: tried and set aside (ADR-109): too jagged, and the shelf needs more lines. The try is in `pipeline/data/scratch/contours-adr109/`; `contours-before/` there is a copy of the live file and can go.
 - 2026-12-30: TunaTemp moves here in stages (ADR-108). Water temperature and breaks are live, from `sat.fishtopo.com`; Krishna: looks good on the phone.
 - 2026-12-30: when the phone's own speed is plainly too low for the way it moved, speed and course come from the positions (ADR-106); tested on Krishna's walk. Pushed, live once Krishna approves the deploy.
@@ -42,7 +43,6 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-108): chlorophyll and the rest. In the app the map loads, but its top button is under the status bar (ADR-106). Marks and recording on the water when Krishna gets out.
 
 **Small to-dos**
-- iPhone Safari: the map stops at the clock and the address bar (Krishna, 2026-12-30). Tried on test pages in the iOS 27.3 simulator: a `fixed` map, or one no taller than the page, always does. One as tall as the screen, not `fixed`, with the page scrolled 62 px (the clock's height), shows behind both; `overflow: hidden` afterwards keeps it there. Then buttons, sheets, the map's centre and `clientHeight` sums need the visible part's insets; `env(safe-area-inset-*)` says 0 there.
 - Depth colours past 3,000 ft: options for Krishna.
 - A faint box west of Point Reyes at z7 (two deep sources meeting?).
 - At the next full re-merge: GMRT as NetCDF (data-sources.md; `data/scratch/gmrt_prefetch.py` did it by hand).

@@ -18,7 +18,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067, 109
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
-- **App: readout, tools, layout:** 047, 049, 078, 080, 102
+- **App: readout, tools, layout:** 047, 049, 078, 080, 102, 110
 - **Marks and tracks:** 049, 088, 089, 091, 092, 094, 095, 096, 097, 098, 099, 100, 101, 102, 103, 105
 - **App: loading and speed:** 065, 066, 070, 076, 079, 081, 087, 104
 - **Live location:** 082, 083, 084, 102
@@ -1176,3 +1176,13 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 - **Colour:** past 600 ft white on the depth colours, which are dark there; dark on the temperatures.
 **Consequences:** `contours.pmtiles` 153 → about 103 MB. The app and the data can go live in either order. A change of spacing traces every block again (25 min on `norcal`); `overview` only cuts the tiles again (~5 min).
 **Alternatives:** choosing the lines in the app: it would have to download all of them. 1,000 ft lines from z8: tried, too crowded on the slope.
+
+## ADR-110 — The map behind the clock and the address bar in iPhone Safari
+**2026-12-30 · Accepted** (asked for by Krishna, who tried it on an iPhone: looks great).
+**Context:** The map stopped below the clock and above the address bar. Safari 26 and later draws the page behind both, but, tried in the iOS 27.3 simulator, nothing that is `fixed`, and above the page's top nothing at all.
+**Decision:** The map is taller than the visible part, above and below, and the page is scrolled down by the part above and held there (`ui/fullscreen.ts`). What lies over the map is `fixed`, so it stays in the visible part; MapLibre's own controls keep clear by `--over-top` and `--over-bottom`, and its padding makes the map's centre and fitted views go by the visible part.
+- Safari doesn't say how high its bars are: 62 px are taken for the clock, the highest there is, and for the bottom what is left of the screen's height less the lowest clock (`lib/over.ts`). Too much is only drawn off the screen.
+- Only Safari 26+ on an iPhone held upright. Everywhere else both are 0 and the page isn't scrolled: landscape, iPad, other browsers, the installed page, the app.
+**Consequences:** The map draws about a quarter more there. The address bar stays its full size: Safari shrinks it when the page is scrolled by hand, and the map takes the drags. After typing, the page is put back where it was. A mark behind the clock or the address bar counts as on the screen.
+**Alternatives:** a bar colour like the map's: still two bands. A page that scrolls, so that the address bar shrinks: every drag on the map would have to do both.
+**With it** (Krishna's idea): the buttons, the folded ⓘ and the scale bar are all 75 % white (`--see-through`), as the scale bar was. Krishna compared it with 70 %; at 60 % the icons were hard to see over deep water. MapLibre's own half-white layer behind the ⓘ is off, or it would be brighter.
