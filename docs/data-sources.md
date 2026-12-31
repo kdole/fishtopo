@@ -210,6 +210,11 @@ OSM `natural=coastline` ways via Overpass (`https://overpass-api.de/api/interpre
 
 Built for the whole published region (`duxbury-pigeonpt`, 1,535 km² of land; 2026-12-19): topo relief to z16 44 MB, contours 18 MB. z17 topo from the 1 m lidar was built for the test area (5 MB for 64 km²) and dropped (ADR-050). 1 m lidar tiles cover it all (six or so 3DEP projects, 2018–2023; order of preference in `pipeline/config.yaml` `landmap`); their first overviews (2 m) are a 1.1 GB download. Photos (NAIP 2024): z8–16 141 MB, z17–18 within 1 km of the region's sea and over the drying strip 127 MB.
 
+## Water temperature ✅ (ADR-108)
+Made by TunaTemp's hourly job; its `docs/data-sources.md` holds the details until the pipeline moves here.
+- Readings: NOAA ACSPO, GOES-18 (hourly) and VIIRS on NOAA-20 and NOAA-21, 0.02°, about 1 to 3 h behind. The skin of the water: warm on calm sunny afternoons. GOES can drop the cold side of upwelling breaks.
+- Gaps: MUR v4.1 (NASA JPL), daily, 0.01° but heavily smoothed.
+
 ## Launch spots (PLAN Phase 7; looked at 2026-12-19) 🔎
 - **YourCoast** (California Coastal Commission): official JSON API of public coastal access points (1,500+ per its docs), `https://coastal.ca.gov/open-data/api-docs`. `api.coastal.ca.gov` didn't answer on 2026-12-19; fields and "Conditions of Use" not read. ⚠️
 - **SF Bay Area Water Trail** launch sites: `https://sfbaywatertrail.org/about-us/about-the-map/` says partner-produced data is public domain and may be used for non-commercial purposes; photos need written permission. Download location not found yet. ⚠️

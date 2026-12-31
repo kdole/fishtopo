@@ -226,12 +226,23 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; font-family: sy
   font: inherit; text-align: left; min-height: 48px; margin-top: 4px; padding: 0; border: 0; border-top: 1px solid #eee;
   background: none; color: #14406e; cursor: pointer;
 }
-#land-switch { display: flex; border: 1px solid #14406e; border-radius: 8px; overflow: hidden; }
-#land-switch button {
+:is(#land-switch, #water-switch) { display: flex; border: 1px solid #14406e; border-radius: 8px; overflow: hidden; }
+:is(#land-switch, #water-switch) button {
   flex: 1; font: inherit; min-height: 48px; padding: 0 8px; border: 0; background: #fff; color: #14406e; cursor: pointer;
 }
-#land-switch button + button { border-left: 1px solid #14406e; }
-#land-switch button[aria-pressed="true"] { background: #14406e; color: #fff; }
+:is(#land-switch, #water-switch) button + button { border-left: 1px solid #14406e; }
+:is(#land-switch, #water-switch) button[aria-pressed="true"] { background: #14406e; color: #fff; }
+/* What the water's colours stand for (ADR-108). Taps go through it, and the reminders may cover it. */
+#water-key {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); z-index: 1; box-sizing: border-box; pointer-events: none;
+  width: max-content; max-width: min(230px, calc(100vw - 80px)); padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,0.9); color: #222; font-size: 13px; line-height: 17px;
+}
+#water-key[hidden], #water-key [hidden] { display: none; }
+#water-key .scale { width: 190px; margin: 2px 0 4px; }
+#water-key .scale i { display: block; height: 10px; border-radius: 3px; }
+#water-key .ends { display: flex; justify-content: space-between; font-weight: 600; font-variant-numeric: tabular-nums; }
+#water-key .striped { color: #555; }
+#water-key.warn { background: #fff1d6; }
 /* The bar at the bottom (ADR-102) */
 #bar {
   position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box;

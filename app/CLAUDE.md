@@ -5,7 +5,7 @@ How it works: `docs/architecture/app.md`; deploying: `docs/architecture/publishi
 ## Commands
 - `npm run dev` → http://localhost:5173 (serves `pipeline/data/out` at `/data/`) · `npm test` · `npm run typecheck`
 - Phone on the same Wi-Fi: `npm run dev -- --host`, then open the printed network URL.
-- With the dev server running: `npm run smoke:tools` (measure, marks, tracks, folders, GPX, recording, sun) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`; both also with `--browser webkit`. `smoke:tools` in five parts side by side: `-- --part tools`, `library`, `record`, `trips` (GPS after a lock, reminders, trim) and `view`; at most two browsers at once (four time out).
+- With the dev server running: `npm run smoke:tools` (measure, marks, tracks, folders, GPX, recording, sun) and `npm run smoke -- [--url …] [--screenshot f.png --zoom 16 --center=-122.5175,37.5975]`; both also with `--browser webkit`. `smoke:tools` in six parts side by side: `-- --part tools`, `library`, `record`, `trips` (GPS after a lock, reminders, trim), `view` and `water` (temperature, from made-up files); at most two browsers at once (four time out).
 - Production build under its real headers (ADR-071; port 5174):
   - `npm run build && node scripts/check-build.mjs && npm run smoke:security` (~15 s)
   - `npm run smoke:launch` (ADR-072): first visit, and the map with OpenFreeMap cut off

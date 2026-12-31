@@ -88,7 +88,13 @@ How it works: ARCHITECTURE.md.
 - [ ] Tides: NOAA CO-OPS predictions for nearby stations, pre-fetched for offline; tide-adjusted depth readout as a stretch goal
 - [ ] Currents: CO-OPS current-station predictions; NOAA's SF Bay model (SFBOFS) as a stretch goal
 - [x] First light, sunrise, sunset, last light for a spot and date: computed on the device (ADR-049) — 2026-12-19
-- [ ] Satellite data from TunaTemp (ADR-107): water temperature, temperature breaks and the data's age first; then chlorophyll and currents
+- [ ] Satellite data, and TunaTemp retired (ADR-108):
+  - [x] Water temperature, breaks and the data's age, on the development server — 2026-12-30
+  - [x] `sat.fishtopo.com` for TunaTemp's bucket, its CORS rules, our content policy, `VITE_SATELLITE_URL` — 2026-12-30
+  - [ ] Live, and checked on a phone
+  - [ ] Chlorophyll, currents, altimetry, buoys, older runs (with a small list of runs, before the first store release)
+  - [ ] tunatemp.com redirects to the temperature view
+  - [ ] TunaTemp's pipeline in `satellite/`; the old repo archived
 - [x] Weather and swell: link that opens windy.com at the spot (ADR-049) — 2026-12-19. Built-in NOAA forecasts only if the link isn't enough
 
 ### Phase 6 — Marks, routes, tracks, measuring
@@ -121,7 +127,7 @@ The one list of what comes next; PROGRESS.md only says what is under way.
    1. Web: one store for marks and tracks (ADR-089); managing both; GPX for tracks (ADR-092) — done 2026-12-27
    2. Web: recording with the screen on (ADR-094); mark at the GPS position — done 2026-12-28
    3. Bare Capacitor shell on Krishna's phone: does GPS keep recording with the screen locked? (ADR-106) — yes, 2026-12-30
-   4. Web: satellite data from TunaTemp (Phase 5, ADR-107), before the first store release and the albacore season (≈ July 2027)
+   4. Web: satellite data, retiring TunaTemp (Phase 5, ADR-108), before the first store release and the albacore season (≈ July 2027)
    5. Apps: background recording, native storage, store releases (no live updates at first)
 2. Launch spots (Phase 7)
 3. Other data layers (Krishna's priority, 2026-12-18): ENC areas (restricted / caution, traffic lanes, cables), seabed type (`SBDARE`); CSMP seafloor character as a "where's the reef" layer (Phase 4, 2c)

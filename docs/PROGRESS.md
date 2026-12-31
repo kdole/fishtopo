@@ -7,12 +7,14 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - **Data on R2:** build `20261228T144353Z` live, `20261223T060405Z` to roll back to; 6.3 GB. Each full publish adds up to ~4.6 GB: prune after a few (ADR-085; `prune --delete` not yet used on R2).
 - **Works:** depth on tap, MPAs with take rules, hazards and aids, low-confidence hatching, measure, marks and tracks with folders and GPX, sun times, links to a view, Plain / Topo / Photo land map, live location sharing.
 - **Cloudflare:** a rate limiting rule guards `/live/` (ADR-083).
-- **Tests:** pipeline 194 (2026-12-28), app 187 (2026-12-29), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
+- **Tests:** pipeline 194 (2026-12-28), app 201 (2026-12-30), all pass. Smoke tests pass on the live site in both browsers (last run 2026-12-27, without `smoke:live`).
 - **Not tested:** Firefox, Brave, Android phones.
 - **Local only:** test regions `pacifica-hmb` and `pedro-point`; earlier stages in `data/out/norcal-sfbay`, `-south`, `-north` and `data/scratch/work-norcal-south`, `-north`. Helpers in `pipeline/data/scratch/` (`run_stage.sh`, `gmrt_prefetch.py`, `app-scripts/`: run those from `app/`); `bathy-relief-z10.pmtiles` there can go when Krishna is happy.
 
 ## Recent
-- 2026-12-30: order of work: app shell with a GPS test, then satellite data on the web, then the apps (ADR-106, ADR-107). The shell is in `app/native/`. Krishna's test: with the phone locked for 10 minutes a position came every second, and the page got them all. Open: gaps of 6 to 15 s just after unlocking, a real walk, a whole trip.
+- 2026-12-30: contours for deep water and the wide view: tried and set aside (ADR-109): too jagged, and the shelf needs more lines. The try is in `pipeline/data/scratch/contours-adr109/`; `contours-before/` there is a copy of the live file and can go.
+- 2026-12-30: TunaTemp moves here in stages (ADR-108). Water temperature and breaks work on the development server with live data; `sat.fishtopo.com` and its CORS rules are set up and checked, the production build uses them. Not committed or deployed.
+- 2026-12-30: order of work: app shell with a GPS test, then satellite data on the web, then the apps (ADR-106, ADR-107). The shell is in `app/native/`. Krishna's test: with the phone locked for 10 minutes a position came every second, and the page got them all. A 25-minute walk, mostly locked: no gaps, 2 to 3 m. Open: the phone's own speed and course were wrong for almost 2 minutes (fix proposed in ADR-106), a whole trip, battery.
 - 2026-12-29: the Live button is blue while sharing, amber without a connection or GPS, like the dot in the bar (ADR-102): live; Krishna: looks good on the phone.
 - 2026-12-30: `smoke:tools` no longer fails now and then in WebKit: requests cut off by its own reloads counted as errors. If `trips` still does, look at its second tab being closed (not tested).
 - 2026-12-29: reminders to record and to stop, no zig-zag after a lock, land told by the coastline (trim took some land for water), other tracks hidden while trimming, tracks in nm (ADR-105); text under the live sharing form's buttons no longer cut off: live. To try on a trip: both reminders, locking the phone while moving.
@@ -29,8 +31,6 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - 2026-12-29: GPX files carry ids and times of change; an import updates marks, tracks and folders instead of doubling them; same name within 3 m counts as the same mark, also the name and place it was imported with; Undo after an import (ADR-096). Next: "Recently deleted" for 30 days. Next for GPX: export a few marks with different icons from Garmin, Navionics and Gaia GPS, import ours there, then map `<sym>`.
 - 2026-12-28: our own mark icons instead of emoji, and types by species (ADR-095): live. 2026-12-29: a default colour per type, and vermilion, indigo and purple: pushed, live once Krishna approves the deploy; then try the form on a real iPhone. Open, not urgent: the squid plate's real source. Drawings and notes: `pipeline/data/scratch/mark-icons/README.md` (this Mac only).
 - 2026-12-28: mark type Crab instead of Launch; old Launch marks stay as they are (ADR-092).
-- 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Live; Krishna: works.
-- 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.
 - 2026-12-28: "Mark my position" button, saved at one tap; the library button is now a list (ADR-092); live; try it outdoors on a phone.
 - 2026-12-28: new surveys for the gaps Navionics fills (Point Cabrillo, Cordell and Rittenburg Banks, the escarpment, Point Lobos → Point Sur, Tomales Bay, Fort Bragg → Gualala; ADR-090), BlueTopo pinned to one release (ADR-093). Live, after Krishna's look at the before/after pictures. Don't delete `data/raw/bluetopo`: NOAA no longer serves that release.
 
@@ -39,7 +39,7 @@ _Last updated: 2026-12-30. Current state only; the dated log is in [archive/prog
 - Dependabot: one moderate alert, probably Pillow 13.0.0 (`ImageMath`, which we don't use): update when a fix is out.
 
 ## Next
-In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-107). In the app the map loads, but its top button is under the status bar (ADR-106). Marks and recording on the water when Krishna gets out.
+In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-108): deploy the first version, then chlorophyll and the rest. In the app the map loads, but its top button is under the status bar (ADR-106). Marks and recording on the water when Krishna gets out.
 
 **Small to-dos**
 - Depth colours past 3,000 ft: options for Krishna.
@@ -52,7 +52,6 @@ In [PLAN §Order of work](PLAN.md); first up: satellite data on the web (ADR-107
 - DNS: no CAA record (low).
 
 ## Open questions (for Krishna)
-- Retire TunaTemp and move all of it here (ADR-107)? Settle its data address before the first store release.
 0. Sync through the user's Google Drive, after the apps (ADR-091)? Visible file or hidden folder; encrypted or not?
 1. Is the privacy note in About right (ADR-072)?
 2. The 2024 aerial photos are live, but no licence is stated for that year (data-sources.md). Ask USDA for written confirmation?

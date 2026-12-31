@@ -29,7 +29,7 @@ import { openTiles, type Parts } from "./lib/parts";
 import { scaleBar } from "./lib/scale";
 import { passing, retrying } from "./lib/retry";
 import { startView } from "./lib/startview";
-import { parseView, viewLink } from "./lib/viewlink";
+import { parseView, parseWater, viewLink } from "./lib/viewlink";
 import { mapZoomForTiles, reliefTileSize } from "./lib/zoom";
 import { addCredits, openAbout, showNotice } from "./ui/about";
 import { button, closeButton, h, svg } from "./ui/dom";
@@ -44,6 +44,7 @@ import { type Measure, wireMeasure } from "./ui/measure";
 import { openShare } from "./ui/share";
 import { closeSheet, sheetOpen } from "./ui/sheet";
 import { openSun } from "./ui/sun";
+import { type WaterView, wireWater } from "./ui/water";
 import "./style.css";
 
 interface Manifest {
@@ -109,6 +110,10 @@ function stylesLoaded(): Promise<unknown> {
   );
 }
 
+/** Where the satellite data is (ADR-108), ending in "/": the build's own, like the map data's (`.env.production`).
+ * A build without it has no temperatures; development reads TunaTemp's address, the same files. */
+const SATELLITE_URL: string | undefined = import.meta.env.VITE_SATELLITE_URL ?? (import.meta.env.DEV ? "https://data.tunatemp.com/" : undefined);
+
 async function main() {
   const styles = stylesLoaded(); // listen before anything else is waited for
   // `<base>manifest.json` lists the region's files. Data URL: VITE_DATA_URL (production: R2, `.env.production`,
@@ -151,7 +156,7 @@ async function main() {
   const outline = manifest.polygon ?? ([[w, s], [w, n], [e, n], [e, s]] as [number, number][]);
   const view = parseView(location.hash); // a shared view (ADR-078)
   switchOff(view?.off ?? []);
-  addEventListener("hashchange", () => parseView(location.hash) && location.reload()); // another link opened in this tab
+  addEventListener("hashchange", () => (parseView(location.hash) || parseWater(location.hash).water) && location.reload()); // another link opened in this tab
   const map = new MlMap({
     container,
     style: basemapStyle(location.href),
@@ -185,6 +190,7 @@ async function main() {
     addLayers(map, manifest, url);
     wireLayers(map, (k) => k in manifest.layers);
     if (land) wireLandMap(map, url, open, (k) => k in manifest.layers, land, manifest.dem);
+    if (SATELLITE_URL) tools.water = wireWater(map, SATELLITE_URL);
     tools.marks = wireMarks(map, readout, here, bar, groundAt);
     tools.measure = wireMeasure(map);
     here.addLayers(); // over all the others
@@ -528,6 +534,7 @@ function toolbar(items: [string, string, () => void][]): IControl {
 interface Tools {
   marks?: Marks;
   measure?: Measure;
+  water?: WaterView;
 }
 
 /** Tap → a crosshair on the exact spot (or on the mark tapped) and the readout for it, with what can be
@@ -553,7 +560,7 @@ function wireReadout(map: MlMap, depths: Depths, tools: Tools) {
   const share = (at: LngLat) => {
     const { lat, lng: lon } = map.getCenter().wrap();
     const pin = { lat: at.lat, lon: at.wrap().lng };
-    openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off: layersOff() }));
+    openShare(viewLink(location.origin + location.pathname, { center: { lat, lon }, zoom: map.getZoom(), pin, land: landShown(), off: layersOff(), ...tools.water?.shown() }));
   };
   const show = (at: LngLat) => {
     const id = ++tap;
@@ -575,20 +582,20 @@ function wireReadout(map: MlMap, depths: Depths, tools: Tools) {
     const saving = saved && tools.marks?.justSaved(saved);
     const made = saved && !saving ? dateOf(saved) : ""; // one just saved has its time in a line of its own
     const name = saved ? [h("div", { className: "nav saved" }, tools.marks!.badge(saved), h("span", {}, h("b", {}, saved.name), made && ` · ${made}`))] : [];
-    const found = () => [...confidenceNote(map, ll), ...name, ...(saving ? [saving.line] : []), ...note, ...(tools.marks?.tracksAt(map.project(ll)) ?? []), ...navaidLines(map, ll), ...mpaLines(map, ll)];
+    const found = () => [...(tools.water && !onLand(map, ll) ? tools.water.lines(ll) : []), ...confidenceNote(map, ll), ...name, ...(saving ? [saving.line] : []), ...note, ...(tools.marks?.tracksAt(map.project(ll)) ?? []), ...navaidLines(map, ll), ...mpaLines(map, ll)];
     let shown = found();
     body.replaceChildren(line, ...shown);
     // Tapped before all of it was in: a hazard or protected area must not stay unsaid.
     const lookAgain = () =>
       setTimeout(() => {
         if (id !== tap) return;
-        const loading = !answersLoaded(map);
+        const loading = !answersLoaded(map) || tools.water?.loading();
         const now = map.getBounds().contains(ll) ? found() : [];
         const text = (els: HTMLElement[]) => els.map((e) => e.textContent).join("\n");
         if (now.length >= shown.length && text(now) !== text(shown)) body.replaceChildren(line, ...(shown = now));
         if (loading) lookAgain(); // else that was the last look, with everything drawn
       }, 700);
-    if (!answersLoaded(map)) lookAgain();
+    if (!answersLoaded(map) || tools.water?.loading()) lookAgain();
     const { marks } = tools;
     if (saving) actions.replaceChildren(button("Edit mark", () => marks?.edit(saved)), saving.undo);
     else actions.replaceChildren(

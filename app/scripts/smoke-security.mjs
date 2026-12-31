@@ -9,6 +9,7 @@ const { values: o } = parseArgs({ options: { url: { type: "string" } } });
 const server = o.url ? null : await serve(5174);
 const url = o.url ?? "http://localhost:5174/";
 const EVIL = "https://evil.example";
+const SATELLITE = "https://sat.fishtopo.com/";
 const HOSTILE = [`?data=${EVIL}/`, `?region=${EVIL}/x`, "?region=//evil.example/x", `?%64ata=${EVIL}/`];
 let failed = 0;
 
@@ -21,13 +22,21 @@ async function run(type) {
   const browser = await type.launch(name === "chromium" ? { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } : {});
   const open = async (query) => {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-    const seen = { evil: [], blocked: [], manifests: [] };
+    const seen = { evil: [], blocked: [], manifests: [], satellite: 0 };
     page.on("request", (r) => {
       if (r.url().startsWith(EVIL)) seen.evil.push(r.url());
+      if (r.url().startsWith(SATELLITE)) seen.satellite++;
       if (r.url().includes("manifest.json")) seen.manifests.push(r.url());
     });
     page.on("console", (m) => /content.security.policy|refused to/i.test(m.text()) && seen.blocked.push(m.text()));
     await page.route(`${EVIL}/**`, (r) => r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }));
+    // Its CORS rules don't have this test's port. The policy is applied before a request gets here.
+    if (!o.url) await page.route(`${SATELLITE}**`, async (r) => {
+      const headers = { "access-control-allow-origin": "*" };
+      const from = r.request().url().replace(SATELLITE, "https://data.tunatemp.com/"); // the same bucket
+      const body = await fetch(from).then((a) => a.arrayBuffer(), () => null);
+      return body ? r.fulfill({ headers, body: Buffer.from(body) }) : r.fulfill({ status: 503, headers, body: "" });
+    });
     await page.addInitScript(() => localStorage.setItem("fishtopo.notice", "1")); // the first-visit notice, answered
     await page.goto(url + query);
     await page.waitForFunction(() => window.__fishtopoMap?.getLayer("marks"), null, { timeout: 30_000 });
@@ -48,6 +57,11 @@ async function run(type) {
     await page.click(`#land-switch button:text-is("${mode}")`);
     await page.waitForFunction(() => window.__fishtopoMap.areTilesLoaded(), null, { timeout: 20_000 });
   }
+  check(seen.satellite === 0, "nothing asked of the satellite host before it is wanted");
+  await page.click('#water-switch button:text-is("Temperature")');
+  const temperature = await page.waitForFunction(() => window.__fishtopoMap.getLayer("water-temp"), null, { timeout: 20_000 }).then(() => true, () => false);
+  check(temperature && seen.satellite > 0, "water temperature loads under the policy");
+  await page.click('#water-switch button:text-is("Depth")');
   await page.keyboard.press("Escape");
   await page.mouse.click(300, 400);
   await page.waitForFunction(() => /\d|Land/.test(document.querySelector("#readout-body div")?.textContent.split("·")[0] ?? ""), null, { timeout: 15_000 });

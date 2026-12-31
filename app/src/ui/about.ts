@@ -7,6 +7,10 @@ const EMAIL = "hello@fishtopo.com";
 const credits = ["Coastline, roads and place names: OpenStreetMap contributors (ODbL), OpenMapTiles, OpenFreeMap"];
 export const addCredits = (...more: string[]) => void credits.push(...more);
 
+/** More about reading the map, for layers not every build has. */
+const reading: string[] = [];
+export const addReading = (text: string) => void reading.push(text);
+
 const NOTICE_KEY = "fishtopo.notice";
 
 const section = (heading: string, ...items: (string | Node)[][]) =>
@@ -27,6 +31,7 @@ export function openAbout(sources = false) {
         [
           "Depths are in feet at mean lower low water, the average of each day's lower low tide, as on US charts. The water is usually deeper than shown, but it can be shallower on a minus tide. Red areas dry at low tide.",
         ],
+        ...reading.map((text) => [text]),
       ),
       section(
         "Where to be careful",

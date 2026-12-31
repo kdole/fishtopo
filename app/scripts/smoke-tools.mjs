@@ -2,8 +2,8 @@
 // and in, delete) and sun times. Uses a fresh browser profile, so no real marks are touched.
 //   node scripts/smoke-tools.mjs [--url http://localhost:5173/] [--browser webkit] [--width 390 --height 844]
 //     [--shots DIR]   (saves a screenshot of each tool)
-//     [--part tools|library|record|trips|view]   (a part of it: measure, marks, sun; or folders, tracks, the list; or
-//     recording; or the GPS after a lock, reminders, trim; or layers, sheets, share. They can run side by side)
+//     [--part tools|library|record|trips|view|water]   (a part of it: measure, marks, sun; or folders, tracks, the list; or
+//     recording; or the GPS after a lock, reminders, trim; or layers, sheets, share; or water temperature. They can run side by side)
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, webkit } from "playwright";
@@ -981,7 +981,7 @@ if (!o.part || o.part === "view") {
   const pinned = await readout();
   await page.click("#readout >> text=Share");
   const link = await page.inputValue('#sheet input[aria-label="Link"]');
-  check(/#map=14\/37\.6\/-122\.52&pin=37\.60\d*,-122\.51\d*&land=photo&off=navaids$/.test(link), `link: ${link}`);
+  check(/#map=14\/37\.6\/-122\.52&pin=37\.60\d*,-122\.51\d*&land=photo&water=depth&breaks=0&off=navaids$/.test(link), `link: ${link}`);
   await shot("share");
   await targets("share");
   const friend = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
@@ -1004,6 +1004,84 @@ if (!o.part || o.part === "view") {
   await friend.waitForFunction(() => window.__fishtopoMap?.getZoom() === 15);
   await opened();
   check(/37° 35\.400′ N, 122° 31\.800′ W/.test(await friend.textContent("#readout-body")), "a second link in the same tab");
+}
+
+if (!o.part || o.part === "water") {
+  // Water temperature (ADR-108), from made-up files: 59 °F by NOAA-20 in the east, clouds (61 °F estimated) in the west
+  page.setDefaultTimeout(12_000);
+  const HOST = "https://data.tunatemp.com/";
+  const hourAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+  let runAge = 0; // hours
+  let down = false;
+  let asked = 0;
+  const [NONE, OK] = [-32768, { status: "ok" }];
+  const grids = { sst_72h: [NONE, 1500], sst_72h_age: [NONE, 300], sst_72h_source: [NONE, 200], mur_bg: [1600, 1600] }; // hundredths
+  const answer = (path) => {
+    const layer = path.split(".")[0];
+    if (path === "latest.json") {
+      const files = Object.fromEntries(Object.keys(grids).map((k) => [k, { ...OK, grid: `${k}.bin`, header: `${k}.json`, data_time: hourAgo(runAge), range: [12, 18], data_date: "2026-12-29" }]));
+      return JSON.stringify({ schema: 1, runs: [{ t: `${hourAgo(runAge).slice(0, 13)}Z`, prefix: `runs/${runAge}/`, layers: { ...files, fronts_72h: { ...OK, geojson: "fronts.geojson", data_time: hourAgo(runAge) } } }] });
+    }
+    if (path === "fronts.geojson") return JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", properties: { dt_c: 2.5, grad_c_km: 0.24 }, geometry: { type: "LineString", coordinates: [[-122.56, 37.6], [-122.51, 37.6]] } }] });
+    if (path.endsWith(".json")) return JSON.stringify({ width: 2, height: 1, dtype: "int16", byte_order: "little", bbox: [-126.55, 36.2, -121.7, 40.35], nodata: NONE, scale: 0.01, offset: 0, transform: null, layer, codes: { 2: "n20" } });
+    return Buffer.from(Int16Array.from(grids[layer]).buffer);
+  };
+  await page.route(`${HOST}**`, (r) => {
+    asked++;
+    const headers = { "access-control-allow-origin": "*" };
+    return down ? r.fulfill({ status: 503, headers, body: "" }) : r.fulfill({ headers, body: answer(new URL(r.request().url()).pathname.slice(1)) });
+  });
+  const visible = (id) => page.evaluate((id) => !!window.__fishtopoMap.getLayer(id) && window.__fishtopoMap.getLayoutProperty(id, "visibility") !== "none", id);
+  const key = (re) => page.waitForFunction((re) => new RegExp(re).test(document.getElementById("water-key").innerText.replace(/\s+/g, " ")), re).then(() => true, () => false);
+  const says = (re) => page.waitForFunction((re) => new RegExp(re).test(document.getElementById("readout-body").innerText), re, { timeout: 8000 }).then(() => true, () => false);
+  const water = async (name) => {
+    await page.click('button[title="Layers"]');
+    await page.click(name === "breaks" ? "#breaks-row" : `#water-switch >> text=${name}`);
+    await shot(`water-${name}`);
+    await page.click("#sheet .close");
+    await page.waitForSelector("#sheet", { state: "hidden" });
+  };
+  await page.evaluate(() => ["fishtopo.water", "fishtopo.breaks", "fishtopo.marks"].forEach((k) => localStorage.removeItem(k)));
+  await reload();
+  await ready();
+  check(asked === 0 && (await page.isHidden("#water-key")) && (await visible("relief-baked")), "depths first, and nothing asked of the satellite host");
+  await water("Temperature");
+  check(await key("53\\.5 °F 64\\.5 °F Water temperature, 3 days to .* Striped"), `the key: ${await page.innerText("#water-key")}`);
+  check((await visible("water-temp")) && !(await visible("relief-baked")) && (await visible("contours-line")) && (await visible("breaks")), "temperature in place of the depth colours, with contours and breaks");
+  await page.waitForFunction(() => window.__fishtopoMap.isSourceLoaded("breaks"));
+  await page.waitForTimeout(500);
+  await tap(-122.523, 37.6);
+  check(await says("ft · [^]*Water 59\\.0 °F, seen .* by NOAA-20[^]*Temperature break: 4\\.5 °F, 0\\.8 °F per nm"), `a tap: ${await page.innerText("#readout-body")}`);
+  await page.click("#readout >> text=Share");
+  const link = await page.inputValue('#sheet input[aria-label="Link"]');
+  check(/&water=temp&breaks=1$/.test(link), `link: ${link}`);
+  await page.click("#sheet .close");
+  await page.evaluate(() => window.__fishtopoMap.jumpTo({ center: [-125, 38], zoom: 9 }));
+  await page.waitForFunction(() => window.__fishtopoMap.areTilesLoaded());
+  await tap(-125, 38);
+  // Also waits for the depth: the reload would cut it off, which WebKit reports as an error
+  check(await says("^(?!Depth …)[^]*Water about 61 °F: clouds for 3 days"), "an estimate is called one");
+  await reload();
+  await ready();
+  check((await key("Water temperature, 3 days")) && (await visible("water-temp")), "the choice is kept");
+  await water("Depth");
+  check((await visible("relief-baked")) && !(await visible("water-temp")) && !(await visible("breaks")), "back to depths, breaks gone with the temperature");
+  await water("breaks");
+  check((await key("^Temperature breaks, 3 days")) && (await visible("breaks")) && (await visible("relief-baked")), "breaks over the depths");
+  // No connection, then old data
+  const before = errors.length;
+  down = true;
+  await page.evaluate(() => localStorage.setItem("fishtopo.water", "temp"));
+  await reload();
+  await ready();
+  check((await key("Couldn't load water temperature")) && !(await visible("relief-baked")), "a failure is said, without depth colours that could pass for temperatures");
+  errors.splice(before, Infinity, ...errors.slice(before).filter((e) => !/503/.test(e))); // meant
+  down = false;
+  runAge = 20;
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  check((await key("Old data: water temperature to")) && (await page.isVisible("#water-key.warn")), "back by itself, and old data is called old");
+  await shot("water-old");
+  await page.evaluate(() => ["fishtopo.water", "fishtopo.breaks"].forEach((k) => localStorage.removeItem(k)));
 }
 
 await browser.close();

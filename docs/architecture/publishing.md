@@ -18,6 +18,7 @@ Part of [ARCHITECTURE.md](../ARCHITECTURE.md).
 - `www` → `https://fishtopo.com` (proxied CNAME + 301 redirect rule, 2026-12-22).
 - Email Routing for hello@fishtopo.com (2026-12-22).
 - R2 bucket `fishtopo-data` on `data.fishtopo.com` with CORS (`pipeline/r2-cors.json`) and a cache rule.
+- R2 bucket `tunatemp-data` (TunaTemp's) also on `sat.fishtopo.com`; its CORS rule also allows `https://fishtopo.com` and `capacitor://localhost` (2026-12-30, ADR-108).
 - Worker `fishtopo` on `fishtopo.com`.
 - GitHub environment `production` with the Cloudflare secrets (ADR-043); repo public (ADR-014).
 - Toolchain: GDAL 3.13, tippecanoe 2.79, pmtiles 1.31 (Homebrew), Node 26, uv 0.13, Playwright Chromium + WebKit.

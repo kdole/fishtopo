@@ -7,7 +7,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 
 ## Index by topic
 - **Repo, platforms, base map:** 001, 013, 048, 072, 088, 106
-- **Satellite data:** 107
+- **Satellite data:** 107, 108
 - **Hosting, publishing, deploys:** 002, 003, 014, 042, 043, 044, 061, 075, 077, 085, 086
 - **Security:** 071, 075, 077, 083, 087
 - **Region, grid, blocks, cache:** 006, 007, 009, 020, 024, 027, 028, 029, 031, 051, 056, 057
@@ -15,7 +15,7 @@ This file is too long to read whole: pick from the index, then read that entry (
 - **Sources and their ranking:** 005, 010, 018, 019, 036, 037, 041, 053, 058, 059, 060, 064, 068, 090, 093
 - **Merge, seams, fills:** 010, 021, 022, 032, 034, 040, 052, 054, 067, 069
 - **Land mask and coast:** 011, 039
-- **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067
+- **Relief, colours, contours, tiles:** 008, 012, 015, 016, 017, 023, 025, 026, 033, 035, 038, 063, 067, 109
 - **Layers: MPAs, hazards, low confidence:** 045, 046, 055, 062, 073, 074
 - **Land map:** 050, 066, 076
 - **App: readout, tools, layout:** 047, 049, 078, 080, 102
@@ -1132,9 +1132,12 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Consequences:** The test page and plugin go once the real recorder is there. R2's CORS rules allow the app's origin, `capacitor://localhost` (added 2026-12-30; the map then loads in the simulator). The top button sits under the phone's status bar: the page must keep clear of it. The map's location button brings a second question from iOS ("This website will use your precise location…"), as the page asks the browser: in the app `ui/gps.ts` must take its positions from the native side, for the own position, sharing and recording alike. The web app's content policy is sent as a header, which the app doesn't have: it needs one in the page before release.
 **Alternatives:** the community background-location plugin: positions only reach the page, so a sleeping page would lose them.
 **Result, 2026-12-30** (Krishna's iPhone 15 Pro Max, signed with a free Apple account, "While using the app"): about 10½ minutes locked gave 625 positions, never more than 1.0 s apart, and the page heard all of them at once. So recording with the screen locked works, and the page stayed awake that long. Locking doesn't seem to cost accuracy: 4 to 5 m in some locked minutes, 10 to 14 m in others, with the phone lying mostly still. Not explained: in the 40 s after unlocking, five gaps of 6 to 15 s. Not tested: a real walk, hours, a phone short of memory, battery use (85 % before and after). Native code still writes the track (ADR-089): nothing promises that the page stays awake for a whole trip.
+**Second result, 2026-12-30:** a 25-minute walk, 1.8 km, over 15 minutes of it locked in two stretches, 8 in the background unlocked. A position every second all the way, 1,514 in all, and the page heard every one. Accuracy 2 to 3 m, locked or not; no gaps, jumps or zig-zag after either unlock. Battery 45 → 40 % (iOS states it in steps of 5). So the gaps after the first test's unlock are not a rule; the phone was lying still then, which may be why.
+- **The first 8 s are off:** accuracy 35 m, and some 80 m of track that wasn't walked. `lib/settle.ts` is there for that; the native recorder needs the same.
+- **The phone's own speed and course can be wrong for minutes:** after a short stop it gave about 0.13 m/s for 110 s, with the course some 130° off, while the positions went on correctly at 1.1 m/s. Unlocked and locked alike. The app takes the phone's speed whenever there is one (`speedAndCourse`), so it would have shown a standstill. Proposed: use the positions' speed and course when they plainly disagree for some seconds.
 
 ## ADR-107 — Satellite data: read TunaTemp's published files
-**2026-12-30 · Accepted in outline** (Krishna: after the shell test, before the first store release; the look is still open).
+**2026-12-30 · Superseded by ADR-108**, except its place in the order of work (Krishna: after the shell test, before the first store release).
 **Context:** TunaTemp (Krishna's, tunatemp.com) publishes water temperature, temperature breaks, chlorophyll and currents every hour for nearly the same area (its `pipeline/config.yaml`). Without live updates (ADR-088), what the first store release lacks needs another one.
 **Decision:**
 - FishTopo reads the files on `data.tunatemp.com`; no second pipeline. Its CORS rules and our content policy must allow it.
@@ -1143,3 +1146,33 @@ Marks imported before this have no origin. Undoing a whole import later isn't of
 **Consequences:** FishTopo then depends on TunaTemp's hourly job and file format, which installed apps will go on reading: missing or old data must be plain to see, and the format must stay readable. The sources' credits (NOAA, NASA, Copernicus) come along.
 **Being considered** (Krishna, 2026-12-30): retire TunaTemp and bring all of it into FishTopo, which could open on temperature or on depths. Then altimetry, buoys and older runs come too, and TunaTemp's pipeline moves last. To settle before the first store release: serve the files from FishTopo's own data host, as installed apps go on asking for the address they were built with.
 **Alternatives:** after the store release: one more release, and closer to the season; a link to tunatemp.com: no marks, tracks or depths beside the temperature.
+
+## ADR-108 — TunaTemp moves into FishTopo, in stages; water temperature first
+**2026-12-30 · Accepted** (Krishna: the stages; the look and details of the first version my call, for Krishna to try). Replaces ADR-107.
+**Context:** Krishna wants to retire TunaTemp. It has three parts: a web app on GitHub Pages, an hourly job on GitHub Actions (started by a Cloudflare Worker), and the R2 bucket `tunatemp-data`. Installed apps go on asking for the address, and reading the format, they were built with.
+**Decision, in this order:**
+1. **First version in the app:** a Depth / Temperature switch in the Layers sheet; temperature breaks as lines over either; the time of the data in a key at the top left; temperature, time and satellite on tap.
+2. **The bucket stays; it gets a second address, `sat.fishtopo.com`.** Not merged into `fishtopo-data`: the hourly job's key could then overwrite the depth tiles, and its files are deleted after 30 days. Until a production build names that address (`VITE_SATELLITE_URL`, also in the content policy and the bucket's CORS rules, with the app's origin) the live site doesn't have the feature.
+3. **Chlorophyll, currents, altimetry, buoys, older runs.** Before the first store release also a small list of runs: `manifest.json`, needed for older ones, was 6.3 MB on 2026-12-30. The first version reads only `latest.json` (9 KB).
+4. **tunatemp.com redirects** to `https://fishtopo.com/#water=temp`: at first temporary, permanent after some weeks. FishTopo itself opens on depths, or on what was last chosen. The domain stays registered.
+5. **The pipeline moves to `satellite/`,** a project of its own beside `pipeline/`, which needs GDAL and runs on Krishna's Mac. Its secrets go in a GitHub environment for main only, without approval, as it runs hourly. The Worker's repo setting and token switch it over, and back; never both at once, as both write the same manifest. TunaTemp's ADR numbers in the code get the prefix `TT-`. Well before the albacore season (≈ July 2027); then the old repo is archived.
+
+**The first version:**
+- The last clear reading of three days (TunaTemp's default); where clouds hid the water all that time, the smoothed MUR map, paler and striped, called an estimate on tap.
+- The depth colours go as soon as Temperature is chosen, also when nothing can be loaded: they could pass for temperatures. Contours, hazards, protected areas, marks and tracks stay.
+- Runs over 12 h old, failed layers and failed downloads are said in the key. A newer run is looked for every 5 minutes while the page is in view.
+- Nothing is downloaded until Temperature or the breaks are switched on. Breaks go with the temperature until switched by hand.
+- Colours are fitted to each run (1st to 99th percentile), as in TunaTemp.
+**Consequences:** Code taken over from TunaTemp: the grid format and colours, with their tests; its `main.ts` is rewritten as modules. The data ends 0.2° short of our region in the north and west: grey there. SF Bay has none.
+**Alternatives:** moving the pipeline first: nothing gained for users, and a risk to a job that works. The temperature half transparent over the relief: two colour scales mixed can't be read.
+**Update 2026-12-30:** step 2 is done: address and CORS rules set up by Krishna, checked; in the production build and its content policy (`smoke:security` loads the temperature under it).
+
+## ADR-109 — Contours: fewer in deep water, a few labelled ones when zoomed out
+**2026-12-30 · Set aside, not in the code** (Krishna, on seeing it: the lines are too jagged, and more are needed to show clearly where the shelf is). ADR-063's spacing stays. The first try, for next time, is in `pipeline/data/scratch/contours-adr109/` (this Mac only): patch, tiles. Next time: smooth the lines for each zoom, and put more of them around the shelf's edge.
+**Context:** Every 50 ft down to 3,000 ft (ADR-063) covered the slopes in lines at z12, and there were none at all below z11. Over the water temperature (ADR-108), which hides the depth colours, nothing then says how deep it is.
+**Tried** (`derive.contours`):
+- **Spacing:** every 10 ft to 600 ft as before; every 100 ft to 1,200, every 200 ft to 3,000, every 500 ft below. Past 600 ft the heavier lines are every 1,000 ft.
+- **Zoomed out** (`overview`): 600 (100 fathoms, about the shelf's edge), 3,000, 6,000, 9,000 and 12,000 ft from z6, 300 ft from z8, the other thousands and 1,200 from z9. Only where a line is at least 60 px long on the screen: small rings say nothing there. These carry `overview` in the tiles, and the app labels them where they are straight enough, with "ft" below z13. At z7 to z8 few are: open, smoother lines for those zooms.
+- **Colour:** past 600 ft white on the depth colours, which are dark there; dark on the temperatures.
+**Consequences:** `contours.pmtiles` 153 → about 103 MB. The app and the data can go live in either order. A change of spacing traces every block again (25 min on `norcal`); `overview` only cuts the tiles again (~5 min).
+**Alternatives:** choosing the lines in the app: it would have to download all of them. 1,000 ft lines from z8: tried, too crowded on the slope.

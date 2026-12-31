@@ -33,10 +33,12 @@ const inputs = new Map(
   }),
 );
 const rows = new Map([...inputs].map(([name, input]) => [name, h("label", { id: `${name}-row`, className: "switch" }, SWITCHES[name]!.text, input)]));
+const water = h("div", { id: "water-row", hidden: true });
 const land = h("div", { id: "land-row", hidden: true });
 const content = h(
   "div",
   { className: "layers" },
+  water,
   land,
   ...[...rows].flatMap(([name, row]) => [row, ...(SWITCHES[name]!.key ? [SWITCHES[name]!.key] : [])]),
   button("About FishTopo", () => openAbout(), "about-link"),
@@ -73,7 +75,17 @@ export function wireLayers(map: MlMap, has: (name: string) => boolean) {
   apply();
 }
 
-/** The Plain / Topo / Photo buttons (`landmap.ts`), on top. */
+/** The Depth / Temperature buttons and the switch for temperature breaks (`water.ts`), above the land's. */
+export function addWaterSwitch(buttons: HTMLButtonElement[], breaks: HTMLInputElement) {
+  water.replaceChildren(
+    h("div", { className: "label" }, "Water"),
+    h("div", { id: "water-switch", role: "group", ariaLabel: "Water colors" }, ...buttons),
+    h("label", { id: "breaks-row", className: "switch" }, "Temperature breaks", breaks),
+  );
+  water.hidden = false;
+}
+
+/** The Plain / Topo / Photo buttons (`landmap.ts`). */
 export function addLandSwitch(buttons: HTMLButtonElement[]) {
   land.replaceChildren(h("div", { className: "label" }, "Land"), h("div", { id: "land-switch", role: "group", ariaLabel: "Land map" }, ...buttons));
   land.hidden = false;
