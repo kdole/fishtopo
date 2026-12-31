@@ -196,3 +196,4 @@ Done 2026-12-16/17 (details under In progress): ADR-038 / 039 / 040 / 041 accept
 - 2026-12-23: live location sharing (ADR-082), Layers sheet (ADR-080), audit before launch (ADR-081), deploys need approval (ADR-075), checks before publishing (ADR-077).
 - 2026-12-28: a new mark starts with the last one's type, folder and colour (ADR-092); Move, Color, Show and Hide on one line in the list's Select mode. Live; Krishna: works.
 - 2026-12-28: recording tracks with the screen on (ADR-094); live, a first try by Krishna works; still to try on a real iPhone: a whole trip, switching apps, locking, battery.
+- 2026-12-28: mark type Crab instead of Launch; old Launch marks stay as they are (ADR-092).

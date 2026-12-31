@@ -1,12 +1,14 @@
 /** The device's position as it moves, and the screen kept on meanwhile: for the
  * user's own marker (ADR-102), live sharing (ADR-082) and recording (ADR-094). */
 import { type Fix, speedAndCourse } from "../lib/live";
+import { CHECK_MS, ownTooSlow } from "../lib/motion";
 import { Settler } from "../lib/settle";
 
 const ASK_AFTER_MS = 25_000; // without news
 const ASK_EVERY_MS = 5_000;
 
-/** `speed`, `course`: the device's own, or worked out from earlier fixes. `own`: only what the device gave.
+/** `speed`, `course`: the device's own, or worked out from earlier fixes. `own`: only what the device gave,
+ * and only while its speed can be believed.
  * `settling`: the GPS is still finding itself; not for a track. */
 export interface Moving extends Fix {
   speed: number | null;
@@ -50,7 +52,7 @@ export function followGps(onFix: Follower["onFix"], onError: Follower["onError"]
 
 function watchGps() {
   const options = { enableHighAccuracy: true, maximumAge: 0 };
-  let recent: Fix[] = []; // settled ones
+  let recent: (Fix & { own: number })[] = []; // settled ones
   const settler = new Settler();
   let last = Date.now();
   let stopped = false; // an answer asked for by `ask` can still come after that
@@ -60,10 +62,12 @@ function watchGps() {
     last = f.t;
     recent = recent.filter((r) => f.t - r.t < 30_000);
     const given = (v: number | null) => (v !== null && v >= 0 ? v : NaN); // some give -1 for unknown
-    const own = { speed: given(c.speed), course: given(c.heading) };
-    const motion = speedAndCourse(c, recent, f);
+    const said = { ...f, own: given(c.speed) };
+    const wrong = ownTooSlow(recent, said);
+    const own = wrong ? { speed: NaN, course: NaN } : { speed: said.own, course: given(c.heading) };
+    const motion = wrong ? speedAndCourse({ speed: null, heading: null }, recent.filter((r) => f.t - r.t <= CHECK_MS), f) : speedAndCourse(c, recent, f);
     const moving: Moving = { ...f, ...motion, own, settling: settler.settling(f, own.speed, motion.speed ?? NaN) };
-    if (!moving.settling) recent.push(f);
+    if (!moving.settling) recent.push(said);
     for (const o of observers) o.fix(moving);
     for (const x of [...followers]) if (followers.has(x)) x.onFix(moving);
   };

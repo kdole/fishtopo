@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseCell, depthCell, elapsedCell, nextHeading, speedCell } from "./motion";
+import { courseCell, depthCell, elapsedCell, nextHeading, ownTooSlow, speedCell } from "./motion";
 
 const KN = 1852 / 3600;
 
@@ -43,4 +43,27 @@ it("the time ticks only for a minute", () => {
   expect(elapsedCell(60_000)).toEqual(["1", "min"]);
   expect(elapsedCell(3_599_000)).toEqual(["59", "min"]);
   expect(elapsedCell(6_120_000)).toEqual(["1:42", "h"]);
+});
+
+describe("the phone's own speed", () => {
+  /** One position a second northwards: how fast really, and what the phone says. */
+  const walk = (seconds: [real: number, own: number][], accuracy = 3) => {
+    let m = 0;
+    return seconds.map(([real, own], i) => ({ lat: 37.6 + (m += real) / 111_195, lon: -122.5, t: i * 1000, accuracy, own }));
+  };
+  const doubted = (w: ReturnType<typeof walk>) => w.map((f, i) => ownTooSlow(w.slice(0, i), f));
+  const times = (n: number, real: number, own: number) => Array.from({ length: n }, (): [number, number] => [real, own]);
+
+  it("is doubted when it stays near zero on a walk, and believed again once it's right", () => {
+    const d = doubted(walk([...times(15, 0, 0), ...times(60, 1.1, 0.13), ...times(20, 1.1, 1.2)]));
+    expect(d.slice(0, 15)).not.toContain(true);
+    expect(d.slice(26, 75)).not.toContain(false);
+    expect(d.slice(85)).not.toContain(true);
+  });
+  it("is believed when starting, stopping, drifting about, or not given", () => {
+    expect(doubted(walk([...times(15, 0, 0), ...times(20, 5, 5), ...times(20, 0, 0)]))).not.toContain(true);
+    expect(doubted(walk(times(30, 0.4, 0)))).not.toContain(true); // within the error
+    expect(doubted(walk(times(30, 1.1, 0), 20))).not.toContain(true);
+    expect(doubted(walk(times(30, 1.1, NaN)))).not.toContain(true);
+  });
 });

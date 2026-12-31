@@ -91,7 +91,7 @@ How it works: ARCHITECTURE.md.
 - [ ] Satellite data, and TunaTemp retired (ADR-108):
   - [x] Water temperature, breaks and the data's age, on the development server — 2026-12-30
   - [x] `sat.fishtopo.com` for TunaTemp's bucket, its CORS rules, our content policy, `VITE_SATELLITE_URL` — 2026-12-30
-  - [ ] Live, and checked on a phone
+  - [x] Live, and checked on a phone — 2026-12-30
   - [ ] Chlorophyll, currents, altimetry, buoys, older runs (with a small list of runs, before the first store release)
   - [ ] tunatemp.com redirects to the temperature view
   - [ ] TunaTemp's pipeline in `satellite/`; the old repo archived
